@@ -5,6 +5,31 @@ import { UserRole } from '../../constants/roles.js';
 
 const router = Router();
 
+// Student teammate search (Students only)
+router.get(
+  '/students/search',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  UserController.searchStudentsForInvite
+);
+
+// Authenticated user profile endpoints (All roles)
+router.get('/me/profile', authenticateToken, UserController.getMyProfile);
+router.patch('/me/profile', authenticateToken, UserController.updateMyProfile);
+
+// Student Forum privacy preference (Students only)
+router.patch(
+  '/me/forum-privacy',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  UserController.updateMyForumPrivacy
+);
+
+// Block / Unblock management (All authenticated users)
+router.get('/blocks', authenticateToken, UserController.getBlockedUsers);
+router.post('/blocks', authenticateToken, UserController.blockUser);
+router.delete('/blocks/:userId', authenticateToken, UserController.unblockUser);
+
 // GET /api/v1/users - Admin lists users in their university with filters
 router.get(
   '/',

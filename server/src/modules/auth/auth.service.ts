@@ -17,8 +17,15 @@ export interface AuthUser {
   role: UserRole;
   universityId: string;
   identifier?: string;
+  avatarUrl?: string;
+  phone?: string;
+  bio?: string;
+  skills?: string[];
+  isProfilePublic?: boolean;
+  socialLinks?: { github?: string; linkedin?: string; portfolio?: string };
   status: AccountStatus;
   isApproved: boolean;
+  hideNameInForum?: boolean;
 }
 
 export interface AuthResult {
@@ -89,8 +96,8 @@ export class AuthService {
     input: LoginInput,
     metadata?: { ipAddress?: string; userAgent?: string }
   ): Promise<AuthResult> {
-    // 1. Find User by Email
-    const user = await User.findOne({ email: input.email.toLowerCase() });
+    // 1. Find User by Email (explicitly select passwordHash)
+    const user = await User.findOne({ email: input.email.toLowerCase() }).select('+passwordHash');
     if (!user) {
       throw new Error('Invalid email or password');
     }
@@ -149,8 +156,15 @@ export class AuthService {
         role: user.role,
         universityId: user.universityId.toString(),
         identifier: user.identifier,
+        avatarUrl: user.avatarUrl,
+        phone: user.phone,
+        bio: user.bio,
+        skills: user.skills || [],
+        isProfilePublic: user.isProfilePublic !== false,
+        socialLinks: user.socialLinks || {},
         status: user.status,
         isApproved: user.isApproved,
+        hideNameInForum: Boolean(user.hideNameInForum),
       },
       accessToken,
       refreshToken: rawRefreshToken,
@@ -230,8 +244,15 @@ export class AuthService {
         role: user.role,
         universityId: user.universityId.toString(),
         identifier: user.identifier,
+        avatarUrl: user.avatarUrl,
+        phone: user.phone,
+        bio: user.bio,
+        skills: user.skills || [],
+        isProfilePublic: user.isProfilePublic !== false,
+        socialLinks: user.socialLinks || {},
         status: user.status,
         isApproved: user.isApproved,
+        hideNameInForum: Boolean(user.hideNameInForum),
       },
       accessToken,
       refreshToken: newRawRefreshToken,
@@ -259,8 +280,45 @@ export class AuthService {
       role: user.role,
       universityId: user.universityId.toString(),
       identifier: user.identifier,
+      avatarUrl: user.avatarUrl,
+      phone: user.phone,
+      bio: user.bio,
+      skills: user.skills || [],
+      isProfilePublic: user.isProfilePublic !== false,
+      socialLinks: user.socialLinks || {},
       status: user.status,
       isApproved: user.isApproved,
+      hideNameInForum: Boolean(user.hideNameInForum),
     };
+  }
+
+  public static async changePassword(
+    userId: string,
+    input: { currentPassword: string; newPassword: string }
+  ): Promise<void> {
+    const user = await User.findById(userId).select('+passwordHash');
+    if (!user) {
+      throw new ApiError(404, 'User account not found', 'USER_NOT_FOUND');
+    }
+
+    const isCurrentValid = await bcrypt.compare(input.currentPassword, user.passwordHash);
+    if (!isCurrentValid) {
+      throw new ApiError(401, 'Current password is incorrect.', 'INVALID_CURRENT_PASSWORD');
+    }
+
+    const isSamePassword = await bcrypt.compare(input.newPassword, user.passwordHash);
+    if (isSamePassword) {
+      throw new ApiError(
+        400,
+        'New password must be different from your current password.',
+        'SAME_PASSWORD'
+      );
+    }
+
+    // Assign plaintext so UserSchema.pre('save') hashes cleanly with bcrypt
+    user.passwordHash = input.newPassword;
+    await user.save();
+
+    logger.info(`Password updated successfully for user ${user.email} (${user._id})`);
   }
 }

@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { proposalService } from '../../services/proposalService.js';
 import { IFYPProposal, ProposalStatus } from '../../types/proposal.js';
+import { AdminMilestonesManager } from '../../components/admin/AdminMilestonesManager.js';
 import { Card, CardContent } from '../../components/ui/card.js';
 import { Button } from '../../components/ui/button.js';
 import { Badge } from '../../components/ui/badge.js';
@@ -18,11 +20,24 @@ import {
   FileCheck,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
+  Flag,
 } from 'lucide-react';
 
 export const AdminProposalsPage: React.FC = () => {
   const queryClient = useQueryClient();
+  const location = useLocation();
+
+  const [activeTab, setActiveTab] = useState<'PROPOSALS' | 'MILESTONES'>(() =>
+    location.pathname.includes('/admin/milestones') || location.search.includes('tab=milestones')
+      ? 'MILESTONES'
+      : 'PROPOSALS'
+  );
+
+  useEffect(() => {
+    if (location.pathname.includes('/admin/milestones') || location.search.includes('tab=milestones')) {
+      setActiveTab('MILESTONES');
+    }
+  }, [location.pathname, location.search]);
 
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -99,19 +114,48 @@ export const AdminProposalsPage: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">University FYP Proposal Governance</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Institutional oversight of Final Year Project proposals, supervisor allocations, and AI scores.
+          <h1 className="text-2xl font-bold text-heading">University FYP Proposal Governance</h1>
+          <p className="text-sm text-text mt-1">
+            Institutional oversight of Final Year Project proposals, supervisor allocations, and global FYP milestones.
           </p>
         </div>
 
-        <Badge variant="outline" className="gap-1 text-slate-600 border-slate-300 bg-white py-1">
-          <ShieldCheck className="h-4 w-4 text-sky-600" />
-          Strict Tenant Isolation Active
-        </Badge>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex rounded-xl border border-border bg-bg p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('PROPOSALS')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'PROPOSALS'
+                  ? 'bg-main text-white shadow-xs'
+                  : 'text-text hover:text-heading'
+              }`}
+            >
+              <BrainCircuit className="h-3.5 w-3.5" />
+              <span>Proposals Hub</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('MILESTONES')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                activeTab === 'MILESTONES'
+                  ? 'bg-main text-white shadow-xs'
+                  : 'text-text hover:text-heading'
+              }`}
+            >
+              <Flag className="h-3.5 w-3.5" />
+              <span>Milestones</span>
+            </button>
+          </div>
+        </div>
       </div>
+
+      {activeTab === 'MILESTONES' ? (
+        <AdminMilestonesManager />
+      ) : (
+        <>
 
       {/* Filter and Search Bar */}
       <Card className="shadow-sm">
@@ -449,6 +493,8 @@ export const AdminProposalsPage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

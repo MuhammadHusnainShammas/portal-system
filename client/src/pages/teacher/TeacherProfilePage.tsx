@@ -6,6 +6,7 @@ import { AcademicQualification, EmploymentType, ProfileVisibility } from '../../
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card.js';
 import { Button } from '../../components/ui/button.js';
 import { Badge } from '../../components/ui/badge.js';
+import { useAuthStore } from '../../store/useAuthStore.js';
 import { 
   GraduationCap, 
   Save, 
@@ -16,11 +17,15 @@ import {
   Clock, 
   ArrowLeft,
   MapPin,
-  Briefcase
+  Briefcase,
+  Mail,
+  Settings,
+  Users
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export const TeacherProfilePage: React.FC = () => {
+  const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -38,7 +43,14 @@ export const TeacherProfilePage: React.FC = () => {
     queryFn: facultyService.getMyTeacherProfile,
   });
 
+  // Fetch research interests / expertise
+  const { data: expertiseList = [] } = useQuery({
+    queryKey: ['myExpertise'],
+    queryFn: facultyService.getMyExpertise,
+  });
+
   const existingProfile = profileData?.profile;
+  const supervisorProfile = profileData?.supervisor;
 
   const [formData, setFormData] = useState({
     departmentId: '',
@@ -140,13 +152,123 @@ export const TeacherProfilePage: React.FC = () => {
     return <div className="p-8 text-center text-slate-500">Loading faculty profile...</div>;
   }
 
+  const initials = `${user?.firstName?.[0] ?? ''}${user?.lastName?.[0] ?? ''}`.toUpperCase() || 'TR';
+  const departmentObj =
+    typeof existingProfile?.departmentId === 'object' ? existingProfile.departmentId : null;
+  const departmentDisplay =
+    departmentObj?.name ||
+    deptData?.departments?.find((d) => d.id === formData.departmentId)?.name ||
+    'Faculty Department';
+  const currentLoad = supervisorProfile?.currentSupervisionLoad ?? 0;
+  const maxCapacity = supervisorProfile?.maximumSupervisionCapacity ?? 0;
+
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="max-w-5xl mx-auto space-y-6 pb-10">
+      {/* Unified Profile Summary Hero Card */}
+      <div className="rounded-xl border-2 border-border bg-card p-6 shadow-xs space-y-5">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-4">
+            {user?.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt={`${user.firstName} ${user.lastName}`}
+                className="h-18 w-18 rounded-full border-2 border-main/30 object-cover"
+              />
+            ) : (
+              <div className="flex h-18 w-18 shrink-0 items-center justify-center rounded-full bg-main text-xl font-bold text-white shadow-xs">
+                {initials}
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl font-bold text-heading">
+                  {user?.firstName} {user?.lastName}
+                </h2>
+                <span className="rounded-full bg-main/10 px-2.5 py-0.5 text-xs font-bold text-main">
+                  Teacher
+                </span>
+              </div>
+              <p className="text-xs font-medium text-text">
+                {existingProfile?.designation || formData.designation || 'Faculty Member'} •{' '}
+                <span className="text-heading font-semibold">{departmentDisplay}</span>
+              </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text">
+                <span className="inline-flex items-center gap-1">
+                  <Mail className="h-3.5 w-3.5 text-main" />
+                  {existingProfile?.contactEmail || user?.email}
+                </span>
+                {(existingProfile?.officeHours || formData.officeHours) && (
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5 text-main" />
+                    Office Hours: {existingProfile?.officeHours || formData.officeHours}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <Link
+            to="/teacher/settings"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-4 text-xs font-semibold text-heading transition-colors hover:bg-bg self-start sm:self-center"
+          >
+            <Settings className="h-3.5 w-3.5 text-main" />
+            <span>Account Settings</span>
+          </Link>
+        </div>
+
+        {(existingProfile?.professionalSummary || formData.professionalSummary) && (
+          <p className="text-xs leading-relaxed text-text border-t border-border pt-4">
+            {existingProfile?.professionalSummary || formData.professionalSummary}
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-2">
+          <div className="rounded-lg border border-border bg-bg/50 p-3.5 space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-heading">
+                <Users className="h-3.5 w-3.5 text-main" />
+                FYP Supervision Capacity
+              </span>
+              <span className="font-bold text-main">
+                {currentLoad} / {maxCapacity} slots filled
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-border">
+              <div
+                className="h-full rounded-full bg-main transition-all"
+                style={{
+                  width: `${maxCapacity > 0 ? Math.min(100, Math.round((currentLoad / maxCapacity) * 100)) : 0}%`,
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-border bg-bg/50 p-3.5 space-y-1.5">
+            <span className="block text-xs font-semibold text-heading">Research Interests</span>
+            {expertiseList.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {expertiseList.slice(0, 6).map((exp) => (
+                  <span
+                    key={exp.id}
+                    className="rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] font-medium text-heading"
+                  >
+                    {exp.expertiseName}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[11px] text-text">No research domains added yet.</p>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <Link to="/teacher/overview" className="text-slate-500 hover:text-slate-700">
+            <Link to="/teacher/dashboard" className="text-slate-500 hover:text-slate-700">
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <h1 className="text-2xl font-black text-slate-800 tracking-tight">
@@ -493,7 +615,7 @@ export const TeacherProfilePage: React.FC = () => {
 
         {/* Submit Button */}
         <div className="flex justify-end gap-3">
-          <Link to="/teacher/overview">
+          <Link to="/teacher/dashboard">
             <Button type="button" variant="outline" className="text-xs">
               Cancel
             </Button>

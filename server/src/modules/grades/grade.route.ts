@@ -21,6 +21,13 @@ router.post(
   GradeController.saveStudentSemester
 );
 
+router.patch(
+  '/semesters/:semesterId',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  GradeController.updateSemesterMetadata
+);
+
 router.delete(
   '/semesters/:semesterId',
   authenticateToken,

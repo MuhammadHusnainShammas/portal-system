@@ -3,7 +3,7 @@ import { HealthStatusCard } from '../components/common/HealthStatusCard.js';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/card.js';
 import { Badge } from '../components/ui/badge.js';
 import { Button } from '../components/ui/button.js';
-import { useAuthStore } from '../store/useAuthStore.js';
+import { useAuthStore, getRoleDashboardPath } from '../store/useAuthStore.js';
 import { Link } from 'react-router-dom';
 import { 
   ShieldCheck, 
@@ -16,7 +16,6 @@ import {
   Calendar,
   Sparkles,
   MapPin,
-  ChevronRight,
   Building2,
   Award
 } from 'lucide-react';
@@ -137,15 +136,27 @@ export const HomePage: React.FC = () => {
                     <strong className="text-amber-300 font-semibold">{user.firstName} {user.lastName}</strong>
                     <Badge variant="success" className="text-[10px] uppercase font-bold">{user.role}</Badge>
                   </div>
-                  <Link to={user.role === 'STUDENT' ? '/student/overview' : user.role === 'TEACHER' ? '/teacher/overview' : '/admin/overview'}>
+                  <Link to={getRoleDashboardPath(user.role)}>
                     <Button size="sm" className="bg-[#F5B727] hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/20 border-none transition-all duration-300 hover:scale-105">
                       <span>Enter My Dashboard</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Button>
                   </Link>
-                  <Link to="/supervisors">
+                  <Link
+                    to={
+                      user.role === 'STUDENT'
+                        ? '/student/teachers'
+                        : user.role === 'ADMIN'
+                          ? '/admin/supervisors'
+                          : '/teacher/proposals'
+                    }
+                  >
                     <Button size="sm" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs">
-                      Browse Supervisors
+                      {user.role === 'STUDENT'
+                        ? 'Find Teachers'
+                        : user.role === 'ADMIN'
+                          ? 'Supervisors'
+                          : 'Review Proposals'}
                     </Button>
                   </Link>
                 </>
@@ -159,12 +170,6 @@ export const HomePage: React.FC = () => {
                   <Link to="/register">
                     <Button size="sm" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/30 text-xs flex items-center gap-1.5 transition-all duration-300 hover:scale-105">
                       <UserPlus className="h-3.5 w-3.5" /> Register Account
-                    </Button>
-                  </Link>
-                  <Link to="/supervisors">
-                    <Button size="sm" variant="ghost" className="text-slate-300 hover:text-white hover:bg-white/10 text-xs flex items-center gap-1">
-                      <span>Faculty Directory</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
                     </Button>
                   </Link>
                 </>
@@ -363,13 +368,33 @@ export const HomePage: React.FC = () => {
           </p>
         </div>
         <div className="flex items-center gap-2.5 shrink-0">
-          <Link to="/calendar">
+          <Link
+            to={
+              isAuthenticated && user
+                ? user.role === 'TEACHER'
+                  ? '/teacher/schedule'
+                  : user.role === 'ADMIN'
+                    ? '/admin/todo-calendar'
+                    : '/student/todo-calendar'
+                : '/login'
+            }
+          >
             <Button size="sm" variant="outline" className="text-xs bg-white text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700">
               <Calendar className="h-3.5 w-3.5 mr-1" />
               Calendar
             </Button>
           </Link>
-          <Link to="/helpdesk">
+          <Link
+            to={
+              isAuthenticated && user
+                ? user.role === 'TEACHER'
+                  ? '/teacher/chatbot'
+                  : user.role === 'ADMIN'
+                    ? '/admin/chatbot'
+                    : '/student/chatbot'
+                : '/login'
+            }
+          >
             <Button size="sm" className="bg-[#F5B727] hover:bg-amber-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5">
               <span>AI Help Desk</span>
               <ArrowRight className="h-3.5 w-3.5" />

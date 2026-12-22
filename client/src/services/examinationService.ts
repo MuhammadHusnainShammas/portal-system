@@ -115,6 +115,17 @@ export const examinationService = {
     return response.data.data!;
   },
 
+  async updateSemesterMetadata(
+    semesterId: string,
+    payload: { semesterName?: string; semesterNumber?: number; academicYear?: string }
+  ): Promise<{ savedRecord: any; transcript: ITranscript }> {
+    const response = await apiClient.patch<ApiResponse<{ savedRecord: any; transcript: ITranscript }>>(
+      `/grades/semesters/${semesterId}`,
+      payload
+    );
+    return response.data.data!;
+  },
+
   async deleteSemester(semesterId: string): Promise<ITranscript> {
     const response = await apiClient.delete<ApiResponse<ITranscript>>(`/grades/semesters/${semesterId}`);
     return response.data.data!;

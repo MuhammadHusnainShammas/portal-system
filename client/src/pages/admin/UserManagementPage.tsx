@@ -82,40 +82,28 @@ export const UserManagementPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
-      {/* Header Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-sky-950 p-6 sm:p-8 text-white shadow-xl relative overflow-hidden border border-slate-800">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="text-sky-200 border-sky-400/40 bg-sky-950/40">
-                🛡️ Administrative Control
-              </Badge>
-              <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                Gatekeeper Workflow
-              </Badge>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2.5">
-              <Users className="h-7 w-7 text-sky-400" />
-              User Directory & Account Approvals
-            </h1>
-            <p className="text-xs sm:text-sm text-sky-200 max-w-2xl leading-relaxed">
-              Review, verify, and approve new student and faculty registrations before granting them access to courses, examinations, and university workspaces.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => refetch()}
-              disabled={isFetching}
-              className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs flex items-center gap-1.5"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-              <span>{isFetching ? 'Refreshing...' : 'Refresh List'}</span>
-            </Button>
-          </div>
+      {/* Clean Page Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-heading flex items-center gap-2">
+            <Users className="h-6 w-6 text-main" />
+            <span>User Directory &amp; Account Approvals</span>
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-text max-w-2xl">
+            Review, verify, and approve new student and faculty registrations before granting access to university workspaces.
+          </p>
         </div>
+
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => refetch()}
+          disabled={isFetching}
+          className="h-9 rounded-lg border border-border bg-card px-3.5 text-xs font-semibold text-heading hover:bg-bg flex items-center gap-1.5 self-start sm:self-auto"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
+          <span>{isFetching ? 'Refreshing...' : 'Refresh List'}</span>
+        </Button>
       </div>
 
       {/* KPI Summary Cards */}

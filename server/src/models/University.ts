@@ -8,6 +8,7 @@ export interface IUniversity extends Document {
   contactEmail?: string;
   phoneNumber?: string;
   isActive: boolean;
+  fypMilestonesInitialized?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -51,6 +52,10 @@ const UniversitySchema = new Schema<IUniversity>(
       type: Boolean,
       default: true,
       index: true,
+    },
+    fypMilestonesInitialized: {
+      type: Boolean,
+      default: false,
     },
   },
   {

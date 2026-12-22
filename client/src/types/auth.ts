@@ -9,8 +9,22 @@ export interface User {
   role: UserRole;
   universityId: string;
   identifier?: string;
+  avatarUrl?: string;
+  phone?: string;
+  bio?: string;
+  departmentName?: string;
+  programName?: string;
+  semesterLabel?: string;
+  skills?: string[];
+  isProfilePublic?: boolean;
+  socialLinks?: {
+    github?: string;
+    linkedin?: string;
+    portfolio?: string;
+  };
   status: AccountStatus;
   isApproved?: boolean;
+  hideNameInForum?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

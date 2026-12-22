@@ -23,8 +23,12 @@ import feeRoutes from '../modules/fees/fee.route.js';
 import voucherRoutes from '../modules/vouchers/voucher.route.js';
 import alumniRoutes from '../modules/alumni/alumni.route.js';
 import jobRoutes from '../modules/jobs/job.route.js';
+import { forumRoutes } from '../modules/forum/forum.route.js';
+import { studentRoutes } from '../modules/students/student.route.js';
 import calendarRoutes from '../modules/calendar/calendar.route.js';
 import helpdeskRoutes from '../modules/helpdesk/helpdesk.route.js';
+import { ticketRoutes } from '../modules/tickets/ticket.route.js';
+import { adminStudentRoutes } from '../modules/adminStudents/adminStudent.route.js';
 import analyticsRoutes from '../modules/analytics/analytics.route.js';
 
 const router = Router();
@@ -76,11 +80,21 @@ router.use('/calendar', calendarRoutes);
 // AI University Chatbot & Help Desk (Step 11)
 router.use('/helpdesk', helpdeskRoutes);
 
+// Student Support Tickets & Admin Student Management
+router.use('/tickets', ticketRoutes);
+router.use('/admin/students', adminStudentRoutes);
+
 // Admin Analytics, Audit Logs & Reports (Step 12)
 router.use('/analytics', analyticsRoutes);
 
 // Alumni Portal & Job Board (Step 13)
 router.use('/alumni', alumniRoutes);
 router.use('/jobs', jobRoutes);
+
+// University Text-Only Forum
+router.use('/forum', forumRoutes);
+
+// Student Profile & Privacy Controls
+router.use('/students', studentRoutes);
 
 export const apiRouter = router;

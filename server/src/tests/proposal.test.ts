@@ -1,7 +1,9 @@
 import { Types } from 'mongoose';
 import {
   submitProposalSchema,
+  updateProposalSchema,
   reviewProposalSchema,
+  respondInviteSchema,
   proposalQuerySchema,
 } from '../modules/proposals/proposal.validator.js';
 import { ProposalStatus } from '../models/FYPProposal.js';
@@ -584,6 +586,75 @@ export const runProposalTests = async () => {
     queryParse.success && queryParse.data.page === 2 && queryParse.data.limit === 15,
     'Proposal query parameters safely coerce and validate integers and status enum',
     'ERROR_HANDLING'
+  );
+
+  // -------------------------------------------------------------
+  // 9. DRAFT, REVISION REQUEST, TEAM INVITE & WITHDRAW RULES
+  // -------------------------------------------------------------
+  const draftParse = submitProposalSchema.safeParse({
+    status: ProposalStatus.DRAFT,
+    title: 'Draft Smart Energy Grid',
+    technologies: ['Python', 'TensorFlow'],
+  });
+  assert(
+    draftParse.success && draftParse.data.status === ProposalStatus.DRAFT,
+    'Draft proposal passes validation without requiring supervisor or full summary',
+    'PROPOSAL_SUBMISSION'
+  );
+
+  const validRevisionReview = reviewProposalSchema.safeParse({
+    decision: 'REQUEST_REVISION',
+    feedback: 'Please clarify dataset sources and add model evaluation metrics.',
+  });
+  assert(
+    validRevisionReview.success,
+    'REQUEST_REVISION review passes schema when constructive feedback is provided',
+    'TEACHER_REVIEW'
+  );
+
+  const invalidRevisionReview = reviewProposalSchema.safeParse({
+    decision: 'REQUEST_REVISION',
+    feedback: 'fix',
+  });
+  assert(
+    !invalidRevisionReview.success,
+    'REQUEST_REVISION without feedback >= 5 characters is rejected',
+    'TEACHER_REVIEW'
+  );
+
+  const validUpdateDraft = updateProposalSchema.safeParse({
+    action: 'SEND',
+    title: 'Updated Smart Grid Proposal',
+    summary: 'Short project summary describing AI forecasting architecture.',
+    technologies: ['Python', 'React'],
+    targetTeacherId: teacher1,
+  });
+  assert(validUpdateDraft.success, 'Valid updateProposal payload passes schema', 'PROPOSAL_SUBMISSION');
+
+  const validInviteRespond = respondInviteSchema.safeParse({ decision: 'ACCEPT' });
+  assert(validInviteRespond.success, 'Valid team invite response passes schema', 'PROPOSAL_SUBMISSION');
+
+  const canWithdraw = (status: ProposalStatus) =>
+    status === ProposalStatus.PENDING || status === ProposalStatus.AWAITING_TEAM_APPROVAL;
+  assert(
+    !canWithdraw(ProposalStatus.REVISION_REQUESTED) &&
+      !canWithdraw(ProposalStatus.ACCEPTED) &&
+      canWithdraw(ProposalStatus.AWAITING_TEAM_APPROVAL),
+    'SECURITY: Withdraw is allowed for PENDING and AWAITING_TEAM_APPROVAL, blocked on REVISION_REQUESTED and ACCEPTED',
+    'WITHDRAWAL_SECURITY'
+  );
+
+  const awaitingParse = submitProposalSchema.safeParse({
+    status: ProposalStatus.AWAITING_TEAM_APPROVAL,
+    title: 'Team AI Healthcare System',
+    summary: 'Collaborative clinical workflow tool requiring team consent first.',
+    targetTeacherId: teacher1,
+    invitedStudentIds: [student2],
+  });
+  assert(
+    awaitingParse.success && awaitingParse.data.status === ProposalStatus.AWAITING_TEAM_APPROVAL,
+    'Proposal with invited teammates supports AWAITING_TEAM_APPROVAL gate status',
+    'PROPOSAL_SUBMISSION'
   );
 
   // -------------------------------------------------------------

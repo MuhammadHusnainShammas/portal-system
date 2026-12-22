@@ -1,352 +1,346 @@
-import React, { useState, useMemo } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { helpdeskService } from '../../services/helpdeskService.js';
+import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ISupportTicket,
-  TicketStatus,
-  TicketPriority,
-  UpdateTicketPayload,
-} from '../../types/helpdesk.js';
-import { Card, CardContent } from '../../components/ui/card.js';
-import { Button } from '../../components/ui/button.js';
-import { Badge } from '../../components/ui/badge.js';
-import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Image as ImageIcon,
+  Inbox,
   LifeBuoy,
   Search,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
-  User,
   X,
-  Edit,
-  AlertTriangle,
-  Inbox,
 } from 'lucide-react';
+import { ticketService } from '../../services/ticketService.js';
+import {
+  SUPPORT_TICKET_CATEGORIES,
+  SupportTicketItem,
+  SupportTicketStatus,
+} from '../../types/ticket.js';
+import { cn } from '../../utils/cn.js';
+
+const getInitials = (name: string): string => {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'ST';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+};
+
+const STATUS_META: Record<
+  SupportTicketStatus,
+  { label: string; badgeClass: string; icon: React.ReactNode }
+> = {
+  OPEN: {
+    label: 'Open',
+    badgeClass: 'bg-main/10 text-main border-main/20',
+    icon: <Clock className="h-3 w-3" />,
+  },
+  IN_PROGRESS: {
+    label: 'In Progress',
+    badgeClass: 'bg-pending/10 text-pending border-pending/20',
+    icon: <AlertCircle className="h-3 w-3" />,
+  },
+  RESOLVED: {
+    label: 'Resolved',
+    badgeClass: 'bg-success/10 text-success border-success/20',
+    icon: <CheckCircle2 className="h-3 w-3" />,
+  },
+};
 
 export const AdminTicketsPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<TicketStatus | ''>('');
-  const [priorityFilter, setPriorityFilter] = useState<TicketPriority | ''>('');
-  const [selectedTicket, setSelectedTicket] = useState<ISupportTicket | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('');
+  const [selectedTicket, setSelectedTicket] = useState<SupportTicketItem | null>(null);
+  const [adminNote, setAdminNote] = useState('');
+  const [zoomedImage, setZoomedImage] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
+    null
+  );
 
-  // Modal Update Form State
-  const [modalStatus, setModalStatus] = useState<TicketStatus>('OPEN');
-  const [modalPriority, setModalPriority] = useState<TicketPriority>('MEDIUM');
-  const [modalResponse, setModalResponse] = useState('');
-
-  // Fetch Tickets
-  const { data: ticketsData, isLoading, isRefetching } = useQuery({
-    queryKey: ['adminTickets', { statusFilter, priorityFilter, search }],
+  const { data: tickets = [], isLoading, isError, refetch } = useQuery({
+    queryKey: ['adminSupportTickets', { statusFilter, categoryFilter, search }],
     queryFn: () =>
-      helpdeskService.getAllTickets({
+      ticketService.getAllTickets({
         status: statusFilter || undefined,
-        priority: priorityFilter || undefined,
-        search: search || undefined,
-        limit: 100,
+        category: categoryFilter || undefined,
+        search: search.trim() || undefined,
       }),
   });
 
-  const tickets = ticketsData?.tickets || [];
-
-  // Update ticket mutation
-  const updateMutation = useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: UpdateTicketPayload }) =>
-      helpdeskService.updateTicket(id, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['adminTickets'] });
+  const updateStatusMutation = useMutation({
+    mutationFn: ({
+      id,
+      status,
+      note,
+    }: {
+      id: string;
+      status: SupportTicketStatus;
+      note?: string;
+    }) => ticketService.updateTicketStatus(id, { status, adminNote: note }),
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ['adminSupportTickets'] });
+      queryClient.invalidateQueries({ queryKey: ['adminStudents'] });
+      queryClient.invalidateQueries({ queryKey: ['adminStudent', updated.student.id] });
       setSelectedTicket(null);
-      setFeedback({ type: 'success', message: 'Support ticket updated and status synchronized!' });
+      setFeedback({
+        type: 'success',
+        message: `Ticket "${updated.title}" marked as ${updated.status.replace('_', ' ')}.`,
+      });
     },
     onError: (err: any) => {
       setFeedback({
         type: 'error',
-        message: err.response?.data?.message || err.message || 'Failed to update ticket',
+        message: err?.response?.data?.message || err?.message || 'Failed to update ticket.',
       });
     },
   });
 
-  const openManageModal = (ticket: ISupportTicket) => {
-    setSelectedTicket(ticket);
-    setModalStatus(ticket.status);
-    setModalPriority(ticket.priority);
-    setModalResponse(ticket.adminResponse || '');
-  };
-
-  const handleSaveUpdate = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedTicket) return;
-
-    updateMutation.mutate({
-      id: selectedTicket._id,
-      payload: {
-        status: modalStatus,
-        priority: modalPriority,
-        adminResponse: modalResponse.trim() || undefined,
-      },
-    });
-  };
-
-  // Compute Statistics
   const stats = useMemo(() => {
-    let openCount = 0;
-    let inProgressCount = 0;
-    let resolvedCount = 0;
-
+    let open = 0;
+    let inProgress = 0;
+    let resolved = 0;
     for (const t of tickets) {
-      if (t.status === 'OPEN') openCount++;
-      else if (t.status === 'IN_PROGRESS') inProgressCount++;
-      else if (t.status === 'RESOLVED' || t.status === 'CLOSED') resolvedCount++;
+      if (t.status === 'OPEN') open++;
+      else if (t.status === 'IN_PROGRESS') inProgress++;
+      else if (t.status === 'RESOLVED') resolved++;
     }
-    return { total: tickets.length, openCount, inProgressCount, resolvedCount };
+    return { total: tickets.length, open, inProgress, resolved };
   }, [tickets]);
 
-  const getStatusBadge = (status: TicketStatus) => {
-    switch (status) {
-      case 'OPEN':
-        return <Badge className="bg-sky-100 text-sky-800 border-sky-300">Open</Badge>;
-      case 'IN_PROGRESS':
-        return <Badge className="bg-amber-100 text-amber-800 border-amber-300">In Progress</Badge>;
-      case 'RESOLVED':
-        return <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300">Resolved</Badge>;
-      case 'CLOSED':
-        return <Badge className="bg-slate-100 text-slate-700 border-slate-300">Closed</Badge>;
-      default:
-        return <Badge>{status}</Badge>;
-    }
-  };
-
-  const getPriorityBadge = (priority: TicketPriority) => {
-    switch (priority) {
-      case 'HIGH':
-        return <Badge className="bg-rose-100 text-rose-800 border-rose-300 text-[10px]">High</Badge>;
-      case 'MEDIUM':
-        return <Badge className="bg-sky-100 text-sky-800 border-sky-300 text-[10px]">Medium</Badge>;
-      case 'LOW':
-        return <Badge className="bg-slate-100 text-slate-600 border-slate-200 text-[10px]">Low</Badge>;
-      default:
-        return <Badge className="text-[10px]">{priority}</Badge>;
-    }
+  const openTicketModal = (ticket: SupportTicketItem) => {
+    setSelectedTicket(ticket);
+    setAdminNote(ticket.adminNote || '');
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      {/* Hero Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-sky-950 via-slate-900 to-indigo-950 p-6 sm:p-8 text-white shadow-xl">
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" className="text-sky-200 border-sky-400/40 bg-sky-950/40">
-              🛠️ Administrative Support Console
-            </Badge>
-            <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-              Step 11 Module
-            </Badge>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-            Support Tickets & Inquiries Management
-          </h1>
-          <p className="text-xs sm:text-sm text-sky-200 max-w-2xl">
-            Review submitted student and faculty tickets, assign priorities, manage resolution lifecycles, and post official administrative notes.
-          </p>
+    <div className="mx-auto max-w-7xl space-y-6 pb-10">
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-heading">
+          Support Tickets Management
+        </h1>
+        <p className="mt-1 text-sm text-text">
+          Review student inquiries and locked-profile update requests, inspect attachments, and resolve tickets.
+        </p>
+      </div>
+
+      {/* KPI Row */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+          <p className="text-[11px] font-bold uppercase text-text">Total Tickets</p>
+          <p className="mt-1 text-2xl font-bold text-heading">{stats.total}</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+          <p className="text-[11px] font-bold uppercase text-main">Open</p>
+          <p className="mt-1 text-2xl font-bold text-main">{stats.open}</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+          <p className="text-[11px] font-bold uppercase text-pending">In Progress</p>
+          <p className="mt-1 text-2xl font-bold text-pending">{stats.inProgress}</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
+          <p className="text-[11px] font-bold uppercase text-success">Resolved</p>
+          <p className="mt-1 text-2xl font-bold text-success">{stats.resolved}</p>
         </div>
       </div>
 
-      {/* KPI Stats Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <Card className="border-slate-200 shadow-sm">
-          <CardContent className="p-4 flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-sky-50 text-sky-600">
-              <Inbox className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-slate-400 uppercase">Total Tickets</p>
-              <p className="text-xl font-black text-slate-800">{stats.total}</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-slate-200 shadow-sm">
-          <CardContent className="p-4 flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600">
-              <AlertTriangle className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-slate-400 uppercase">Open / Pending</p>
-              <p className="text-xl font-black text-amber-700">{stats.openCount}</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-slate-200 shadow-sm">
-          <CardContent className="p-4 flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
-              <Clock className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-slate-400 uppercase">In Progress</p>
-              <p className="text-xl font-black text-indigo-700">{stats.inProgressCount}</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-slate-200 shadow-sm">
-          <CardContent className="p-4 flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
-              <CheckCircle2 className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-slate-400 uppercase">Resolved</p>
-              <p className="text-xl font-black text-emerald-600">{stats.resolvedCount}</p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`p-4 rounded-xl flex items-center justify-between text-xs sm:text-sm font-medium ${
+          className={cn(
+            'flex items-center justify-between gap-3 rounded-xl border p-3.5 text-xs font-medium',
             feedback.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border border-rose-200'
-          }`}
+              ? 'border-success/30 bg-success/10 text-success'
+              : 'border-danger/30 bg-danger/10 text-danger'
+          )}
         >
-          <div className="flex items-center gap-2">
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
-            )}
-            <span>{feedback.message}</span>
-          </div>
-          <button onClick={() => setFeedback(null)} className="text-slate-400 hover:text-slate-600">
+          <span>{feedback.message}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-text hover:text-heading cursor-pointer"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
-      {/* Filters Bar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center gap-3">
-        <div className="relative flex-1 w-full">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search tickets by subject or description keyword..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500"
-          />
+      {/* Search & Filters Toolbar */}
+      <div className="rounded-xl border-2 border-border bg-card p-4 shadow-xs space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by ticket title, student name, roll number, or email..."
+              className="h-10 w-full rounded-lg border border-border bg-bg/40 pl-10 pr-3 text-xs text-heading"
+            />
+          </div>
+
+          <select
+            aria-label="Filter by category"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="h-10 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-heading"
+          >
+            <option value="">All Categories</option>
+            {SUPPORT_TICKET_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as TicketStatus | '')}
-            className="text-xs sm:text-sm rounded-lg border border-slate-300 py-2 px-3 bg-white w-full sm:w-36"
-          >
-            <option value="">All Statuses</option>
-            <option value="OPEN">Open</option>
-            <option value="IN_PROGRESS">In Progress</option>
-            <option value="RESOLVED">Resolved</option>
-            <option value="CLOSED">Closed</option>
-          </select>
-
-          <select
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value as TicketPriority | '')}
-            className="text-xs sm:text-sm rounded-lg border border-slate-300 py-2 px-3 bg-white w-full sm:w-36"
-          >
-            <option value="">All Priorities</option>
-            <option value="HIGH">High</option>
-            <option value="MEDIUM">Medium</option>
-            <option value="LOW">Low</option>
-          </select>
-
-          {isRefetching && (
-            <span className="text-xs text-sky-600 animate-pulse font-medium shrink-0">Updating...</span>
-          )}
+        {/* Status Filter Pills */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          {[
+            { key: '', label: 'All' },
+            { key: 'OPEN', label: 'Open' },
+            { key: 'IN_PROGRESS', label: 'In Progress' },
+            { key: 'RESOLVED', label: 'Resolved' },
+          ].map((item) => (
+            <button
+              key={item.key || 'ALL'}
+              type="button"
+              onClick={() => setStatusFilter(item.key)}
+              className={cn(
+                'rounded-full border px-3.5 py-1 text-xs font-semibold transition-all cursor-pointer',
+                statusFilter === item.key
+                  ? 'border-main bg-main text-white shadow-xs'
+                  : 'border-border bg-bg text-text hover:text-heading'
+              )}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Tickets Data Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      {/* Tickets Table */}
+      <div className="overflow-hidden rounded-xl border-2 border-border bg-card shadow-xs">
         {isLoading ? (
-          <div className="p-16 text-center text-slate-400">
-            <LifeBuoy className="h-8 w-8 mx-auto text-sky-600 animate-spin mb-2" />
-            <p className="text-xs font-semibold">Loading institutional tickets...</p>
+          <div className="space-y-2 p-6">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-14 animate-pulse rounded-lg bg-bg" />
+            ))}
+          </div>
+        ) : isError ? (
+          <div className="p-10 text-center space-y-3">
+            <AlertCircle className="mx-auto h-8 w-8 text-danger" />
+            <p className="text-sm font-bold text-heading">Unable to Load Support Tickets</p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="h-9 rounded-lg bg-main px-4 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer"
+            >
+              Retry
+            </button>
           </div>
         ) : tickets.length === 0 ? (
-          <div className="p-16 text-center text-slate-400">
-            <Inbox className="h-10 w-10 mx-auto text-slate-300 mb-2" />
-            <h3 className="font-bold text-slate-700 text-sm">No Support Tickets Found</h3>
-            <p className="text-xs text-slate-400 mt-1">
-              {search || statusFilter || priorityFilter
-                ? 'Try adjusting your search query or status filter.'
-                : 'No tickets have been submitted by university members yet.'}
+          <div className="p-12 text-center space-y-2">
+            <Inbox className="mx-auto h-9 w-9 text-text/50" />
+            <p className="text-sm font-bold text-heading">No Support Tickets Found</p>
+            <p className="text-xs text-text">
+              {search || statusFilter || categoryFilter
+                ? 'Try adjusting your search or filter selections.'
+                : 'Submitted student tickets will appear here.'}
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 uppercase font-semibold text-[10px]">
-                  <th className="py-3 px-4">Subject & Category</th>
-                  <th className="py-3 px-4">Submitted By</th>
-                  <th className="py-3 px-4">Priority</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Created Date</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                <tr className="border-b border-border bg-bg/60 text-[11px] font-bold uppercase tracking-wider text-text">
+                  <th className="px-4 py-3">Student</th>
+                  <th className="px-4 py-3">Ticket Title &amp; Category</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Submitted</th>
+                  <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {tickets.map((t) => {
-                  const submitter = typeof t.userId === 'object' ? t.userId : null;
-                  const submitterName = submitter
-                    ? `${submitter.firstName} ${submitter.lastName}`
-                    : 'University Member';
-                  const submitterRole = submitter?.role;
-
+              <tbody className="divide-y divide-border">
+                {tickets.map((ticket) => {
+                  const meta = STATUS_META[ticket.status] || STATUS_META.OPEN;
                   return (
-                    <tr key={t._id} className="hover:bg-slate-50/60 transition">
-                      <td className="py-3 px-4 max-w-[260px]">
-                        <p className="font-bold text-slate-900 truncate">{t.subject}</p>
-                        <span className="text-[10px] text-slate-400 uppercase font-semibold">
-                          {t.category || 'General'}
-                        </span>
+                    <tr key={ticket.id} className="transition-colors hover:bg-bg/40">
+                      <td className="px-4 py-3">
+                        <Link
+                          to={`/admin/students/${ticket.student.id}/edit`}
+                          className="group inline-flex items-center gap-2.5 min-w-[190px]"
+                          title="Edit student profile"
+                        >
+                          {ticket.student.avatarUrl ? (
+                            <img
+                              src={ticket.student.avatarUrl}
+                              alt={ticket.student.name}
+                              className="h-9 w-9 shrink-0 rounded-full border border-border object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-main/15 text-xs font-bold text-main">
+                              {getInitials(ticket.student.name)}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate font-bold text-heading group-hover:text-main group-hover:underline">
+                              {ticket.student.name}
+                            </p>
+                            <p className="truncate font-mono text-[11px] text-text">
+                              {ticket.student.rollNo}
+                            </p>
+                          </div>
+                        </Link>
                       </td>
 
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-1.5 font-medium text-slate-800">
-                          <User className="h-3.5 w-3.5 text-slate-400" />
-                          <span>{submitterName}</span>
-                          {submitterRole && (
-                            <span className="text-[10px] px-1 py-0.5 rounded bg-slate-100 text-slate-600 font-normal">
-                              {submitterRole}
+                      <td className="px-4 py-3 max-w-[300px]">
+                        <p className="truncate font-bold text-heading">{ticket.title}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full bg-bg px-2.5 py-0.5 text-[10px] font-bold text-heading">
+                            {ticket.category}
+                          </span>
+                          {ticket.image && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-bg px-2 py-0.5 text-[10px] text-text">
+                              <ImageIcon className="h-3 w-3" />
+                              Image
                             </span>
                           )}
                         </div>
                       </td>
 
-                      <td className="py-3 px-4">{getPriorityBadge(t.priority)}</td>
-
-                      <td className="py-3 px-4">{getStatusBadge(t.status)}</td>
-
-                      <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
-                        {new Date(t.createdAt).toLocaleDateString()}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={cn(
+                            'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold',
+                            meta.badgeClass
+                          )}
+                        >
+                          {meta.icon}
+                          <span>{meta.label}</span>
+                        </span>
                       </td>
 
-                      <td className="py-3 px-4 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => openManageModal(t)}
-                          className="text-xs h-7 px-2.5 text-sky-700 border-sky-200 hover:bg-sky-50 flex items-center gap-1 ml-auto"
+                      <td className="px-4 py-3 text-text whitespace-nowrap">
+                        {new Date(ticket.createdAt).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })}
+                      </td>
+
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openTicketModal(ticket)}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-main px-3 text-xs font-semibold text-white transition-colors hover:bg-main-hover cursor-pointer"
                         >
-                          <Edit className="h-3 w-3" />
-                          Manage
-                        </Button>
+                          <LifeBuoy className="h-3.5 w-3.5" />
+                          <span>Review</span>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -357,100 +351,201 @@ export const AdminTicketsPage: React.FC = () => {
         )}
       </div>
 
-      {/* Manage Ticket Modal */}
+      {/* Review Ticket Modal */}
       {selectedTicket && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between pb-3 border-b border-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-2xl rounded-xl border-2 border-border bg-card p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
               <div className="space-y-1">
-                <h3 className="font-bold text-slate-900 text-base">{selectedTicket.subject}</h3>
-                <p className="text-xs text-slate-500">
-                  Submitted by{' '}
-                  <span className="font-semibold text-slate-800">
-                    {typeof selectedTicket.userId === 'object'
-                      ? `${selectedTicket.userId.firstName} ${selectedTicket.userId.lastName} (${selectedTicket.userId.email})`
-                      : 'University Member'}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-bg px-2.5 py-0.5 text-[11px] font-bold text-heading">
+                    {selectedTicket.category}
                   </span>
-                </p>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold',
+                      (STATUS_META[selectedTicket.status] || STATUS_META.OPEN).badgeClass
+                    )}
+                  >
+                    {(STATUS_META[selectedTicket.status] || STATUS_META.OPEN).icon}
+                    <span>{(STATUS_META[selectedTicket.status] || STATUS_META.OPEN).label}</span>
+                  </span>
+                </div>
+                <h2 className="text-base font-bold text-heading">{selectedTicket.title}</h2>
               </div>
+
               <button
+                type="button"
                 onClick={() => setSelectedTicket(null)}
-                className="text-slate-400 hover:text-slate-600"
+                className="rounded-lg p-1 text-text hover:bg-bg hover:text-heading cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            {/* Ticket Description */}
-            <div className="space-y-1">
-              <span className="text-[10px] font-bold text-slate-400 uppercase">Inquiry Description</span>
-              <p className="text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200 leading-relaxed whitespace-pre-line">
-                {selectedTicket.description}
-              </p>
+            {/* Clickable Student Summary Strip -> /admin/students/:id/edit */}
+            <div className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-bg/40 p-3.5 sm:flex-row sm:items-center">
+              <Link
+                to={`/admin/students/${selectedTicket.student.id}/edit`}
+                onClick={() => setSelectedTicket(null)}
+                className="group flex items-center gap-3 min-w-0"
+              >
+                {selectedTicket.student.avatarUrl ? (
+                  <img
+                    src={selectedTicket.student.avatarUrl}
+                    alt={selectedTicket.student.name}
+                    className="h-10 w-10 shrink-0 rounded-full border border-border object-cover"
+                  />
+                ) : (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-main/15 text-xs font-bold text-main">
+                    {getInitials(selectedTicket.student.name)}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-heading group-hover:text-main group-hover:underline">
+                    {selectedTicket.student.name}
+                  </p>
+                  <p className="truncate text-[11px] text-text">
+                    {selectedTicket.student.rollNo}
+                    {selectedTicket.student.department
+                      ? ` • ${selectedTicket.student.department}`
+                      : ''}
+                  </p>
+                </div>
+              </Link>
+
+              <Link
+                to={`/admin/students/${selectedTicket.student.id}/edit`}
+                onClick={() => setSelectedTicket(null)}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-main/30 bg-card px-3 text-xs font-semibold text-main hover:bg-main/10 self-start sm:self-center"
+              >
+                <span>Edit Student Record</span>
+                <ExternalLink className="h-3 w-3" />
+              </Link>
             </div>
 
-            {/* Update Form */}
-            <form onSubmit={handleSaveUpdate} className="space-y-3.5 text-xs pt-1">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Ticket Status</label>
-                  <select
-                    value={modalStatus}
-                    onChange={(e) => setModalStatus(e.target.value as TicketStatus)}
-                    className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
-                  >
-                    <option value="OPEN">Open</option>
-                    <option value="IN_PROGRESS">In Progress</option>
-                    <option value="RESOLVED">Resolved</option>
-                    <option value="CLOSED">Closed</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Priority</label>
-                  <select
-                    value={modalPriority}
-                    onChange={(e) => setModalPriority(e.target.value as TicketPriority)}
-                    className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
-                  >
-                    <option value="LOW">Low</option>
-                    <option value="MEDIUM">Medium</option>
-                    <option value="HIGH">High (Urgent)</option>
-                  </select>
-                </div>
+            {/* Ticket Message */}
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-text">
+                Student Message
+              </p>
+              <div className="whitespace-pre-wrap rounded-xl border border-border bg-bg/50 p-3.5 text-xs leading-relaxed text-heading">
+                {selectedTicket.body}
               </div>
+            </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Official Administrative Resolution / Response Notes
-                </label>
-                <textarea
-                  rows={4}
-                  placeholder="Provide resolution details, actions taken, or instructions for the student/faculty..."
-                  value={modalResponse}
-                  onChange={(e) => setModalResponse(e.target.value)}
-                  className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
+            {/* Attached Image with Full Preview */}
+            {selectedTicket.image && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-text">
+                    Attached Issue Image
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setZoomedImage(selectedTicket.image!)}
+                    className="text-[11px] font-semibold text-main hover:underline cursor-pointer"
+                  >
+                    Open Full Preview
+                  </button>
+                </div>
+                <button
                   type="button"
-                  variant="outline"
-                  onClick={() => setSelectedTicket(null)}
+                  onClick={() => setZoomedImage(selectedTicket.image!)}
+                  className="block w-full overflow-hidden rounded-xl border border-border bg-bg/30 p-2 cursor-zoom-in"
                 >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={updateMutation.isPending}
-                  className="bg-sky-600 hover:bg-sky-700 text-white font-semibold"
-                >
-                  {updateMutation.isPending ? 'Updating...' : 'Save & Update Ticket'}
-                </Button>
+                  <img
+                    src={selectedTicket.image}
+                    alt="Ticket attachment"
+                    className="max-h-64 w-full rounded-lg object-contain"
+                  />
+                </button>
               </div>
-            </form>
+            )}
+
+            {/* Admin Note Input */}
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-text">
+                Admin Response / Resolution Note (optional)
+              </label>
+              <textarea
+                rows={3}
+                value={adminNote}
+                onChange={(e) => setAdminNote(e.target.value)}
+                placeholder="Write a note explaining what changes were applied or next steps..."
+                className="w-full rounded-lg border border-border p-3 text-xs text-heading"
+              />
+            </div>
+
+            {/* Status Action Buttons */}
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+              <button
+                type="button"
+                onClick={() => setSelectedTicket(null)}
+                className="h-9 rounded-lg border border-border bg-card px-3.5 text-xs font-semibold text-heading hover:bg-bg cursor-pointer"
+              >
+                Close
+              </button>
+
+              {selectedTicket.status !== 'IN_PROGRESS' && (
+                <button
+                  type="button"
+                  disabled={updateStatusMutation.isPending}
+                  onClick={() =>
+                    updateStatusMutation.mutate({
+                      id: selectedTicket.id,
+                      status: 'IN_PROGRESS',
+                      note: adminNote.trim(),
+                    })
+                  }
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-pending/40 bg-pending/10 px-3.5 text-xs font-semibold text-pending hover:bg-pending/20 disabled:opacity-50 cursor-pointer"
+                >
+                  <AlertCircle className="h-3.5 w-3.5" />
+                  <span>Mark In Progress</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={updateStatusMutation.isPending}
+                onClick={() =>
+                  updateStatusMutation.mutate({
+                    id: selectedTicket.id,
+                    status: 'RESOLVED',
+                    note: adminNote.trim(),
+                  })
+                }
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-success px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>
+                  {updateStatusMutation.isPending ? 'Saving...' : 'Resolve Ticket'}
+                </span>
+              </button>
+            </div>
           </div>
+        </div>
+      )}
+
+      {/* Full Image Zoom Preview Modal */}
+      {zoomedImage && (
+        <div
+          onClick={() => setZoomedImage(null)}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 cursor-zoom-out"
+        >
+          <button
+            type="button"
+            onClick={() => setZoomedImage(null)}
+            className="absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25 cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={zoomedImage}
+            alt="Full ticket attachment preview"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] max-w-[92vw] rounded-xl object-contain shadow-2xl cursor-default"
+          />
         </div>
       )}
     </div>

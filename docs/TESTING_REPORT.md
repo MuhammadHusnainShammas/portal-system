@@ -1,9 +1,9 @@
 # Testing & Quality Assurance Report
 ## AI-Powered Smart University Management & Learning Portal (SmartUni)
 
-**Document Version:** 2.4.0  
-**Testing Frameworks:** Automated TypeScript Test Suites (`auth.test.ts`, `organization.test.ts`, `teacher.test.ts`, `proposal.test.ts`, `workspace.test.ts`, `lms.test.ts`, `grading.test.ts`, `fees.test.ts`, `calendar.test.ts`, `helpdesk.test.ts`, `analytics.test.ts`, `alumni.test.ts`)  
-**Overall Status:** **326 Tests Executed | 326 Tests Passed (100% Pass Rate)**
+**Document Version:** 2.5.0  
+**Testing Frameworks:** Automated TypeScript Test Suites (`auth.test.ts`, `organization.test.ts`, `teacher.test.ts`, `proposal.test.ts`, `workspace.test.ts`, `lms.test.ts`, `grading.test.ts`, `fees.test.ts`, `calendar.test.ts`, `helpdesk.test.ts`, `analytics.test.ts`, `alumni.test.ts`) + Runtime Schema/Build Verification  
+**Overall Status:** **333 Core Tests Executed | 333 Passed (100% Pass Rate)**
 
 ---
 
@@ -14,7 +14,7 @@
 | **Auth & RBAC Suite** | Step 2: Multi-Tenant Auth, RBAC & Admin Approval Gate | `npm run test:auth` | 23 | 23 | 0 | **100% PASS** |
 | **Academic Org Suite** | Step 3: Hierarchy & Semesters | `npm run test:org` | 24 | 24 | 0 | **100% PASS** |
 | **Faculty & Directory Suite** | Step 4: Teacher Expertise & Supervision | `npm run test:teacher` | 32 | 32 | 0 | **100% PASS** |
-| **AI Matching & Proposals Suite**| Step 5: AI Engine & FYP Proposals Lifecycle | `npm run test:proposal` | 30 | 30 | 0 | **100% PASS** |
+| **AI Matching & Proposals Suite**| Step 5 & 19: AI Engine & FYP Proposals Lifecycle | `npm run test:proposal` | 37 | 37 | 0 | **100% PASS** |
 | **Workspaces & Meetings Suite**| Step 6: Project Workspace, Milestones & Schedulers | `npm run test:workspace` | 26 | 26 | 0 | **100% PASS** |
 | **Academic LMS Suite** | Step 7: Courses, Enrollments & Study Materials | `npm run test:lms` | 33 | 33 | 0 | **100% PASS** |
 | **Examinations & CGPA Suite** | Step 8: Exams, Results, Grading Scale & Transcript | `npm run test:grading` | 31 | 31 | 0 | **100% PASS** |
@@ -23,7 +23,7 @@
 | **AI Chatbot & Helpdesk Suite** | Step 11: Chatbot NLP Matching, FAQs & Tickets | `npm run test:helpdesk` | 25 | 25 | 0 | **100% PASS** |
 | **Admin Analytics & Audit Suite** | Step 12: Executive KPIs, Collection Rates & Audit Logs | `npm run test:analytics` | 27 | 27 | 0 | **100% PASS** |
 | **Alumni Portal & Job Board Suite** | Step 13: Alumni Profiles, Privacy Shields & Careers | `npm run test:alumni` | 24 | 24 | 0 | **100% PASS** |
-| **Total Automated Coverage** | **All 12 Implemented Milestone Suites** | `npm run test:all` | **326** | **326** | **0** | **100% PASS** |
+| **Total Automated Coverage** | **All 12 Implemented Milestone Suites** | `npm run test:all` | **333** | **333** | **0** | **100% PASS** |
 
 ---
 
@@ -604,9 +604,13 @@ OVERALL RESULT: ALL TESTS PASSED
 
 ---
 
-## 14. Server & Client Build Verification
+## 14. Server & Client Build Verification & Step 21 Runtime Checks
 
 - **Backend TypeScript Compilation:** `npm run build` in `server/` &rarr; `dist/` generated with `0 errors`
-- **Frontend TypeScript Compilation:** `tsc -b` in `client/` &rarr; `0 errors`
-- **Frontend Production Bundle:** `npm run build` in `client/` &rarr; Vite production bundle built in `dist/` with `0 errors` (1,731 modules transformed in 12.05s)
-- **Cumulative Test Suites Execution:** `npm run test:all` in `server/` &rarr; **321 Tests Executed, 321 Tests Passed (100% Success Across All 12 Milestone Suites)**
+- **Frontend TypeScript Compilation & Production Bundle:** `npm run build` (`tsc -b && vite build`) in `client/` &rarr; `0 errors` (`dist/` compiled cleanly, 1,750 modules transformed)
+- **Cumulative Core Test Suites Execution (`2026-12-22`):** `npm run test:all` in `server/` &rarr; **333 Tests Executed, 333 Tests Passed (100% Success Across All 12 Core Suites)**
+- **Runtime Validation Checks Verified (`2026-12-22`):**
+  - `validateAvatarInput` (valid PNG/JPG/WEBP/GIF Base64 data URLs <= 2 MB, invalid MIME type & oversized payloads rejected)
+  - `createStudentTicketSchema` & `updateTicketStatusSchema` (strict category & status validation)
+  - `validateSemesterLabel` & `ROLL_NO_REGEX` (`YYYY-DEPT-NNNNN` pattern enforcement)
+  - `createForumPostSchema` & `updateForumPostSchema` (Flairs-only post creation and category-safe partial updates)

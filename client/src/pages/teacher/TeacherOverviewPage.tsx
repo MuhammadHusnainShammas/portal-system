@@ -16,7 +16,7 @@ import {
   CheckCircle2, 
   Clock, 
   AlertCircle,
-  Building,
+  Calendar,
   Sparkles,
   BrainCircuit
 } from 'lucide-react';
@@ -94,9 +94,9 @@ export const TeacherOverviewPage: React.FC = () => {
                   Review FYP Proposals
                 </Button>
               </Link>
-              <Link to="/teacher/courses">
+              <Link to="/teacher/projects">
                 <Button size="sm" variant="ghost" className="text-slate-200 hover:text-white hover:bg-white/10 text-xs">
-                  My Courses
+                  Supervised Projects
                 </Button>
               </Link>
             </div>
@@ -166,7 +166,7 @@ export const TeacherOverviewPage: React.FC = () => {
           <CardContent className="pt-0">
             <div className="flex items-center justify-between text-xs">
               <span className="text-slate-500 font-medium">Specializations</span>
-              <Link to="/teacher/expertise" className="text-teal-600 font-semibold hover:underline flex items-center gap-0.5">
+              <Link to="/teacher/research" state={{ tab: 'expertise' }} className="text-teal-600 font-semibold hover:underline flex items-center gap-0.5">
                 Manage <ArrowRight className="h-3 w-3" />
               </Link>
             </div>
@@ -191,7 +191,7 @@ export const TeacherOverviewPage: React.FC = () => {
           <CardContent className="pt-0">
             <div className="flex items-center justify-between text-xs">
               <span className="text-slate-500 font-medium">Papers & Books</span>
-              <Link to="/teacher/publications" className="text-sky-600 font-semibold hover:underline flex items-center gap-0.5">
+              <Link to="/teacher/research" state={{ tab: 'publications' }} className="text-sky-600 font-semibold hover:underline flex items-center gap-0.5">
                 Manage <ArrowRight className="h-3 w-3" />
               </Link>
             </div>
@@ -222,7 +222,7 @@ export const TeacherOverviewPage: React.FC = () => {
               <span className="text-emerald-700 font-medium">
                 Capacity: {supervisor?.currentSupervisionLoad ?? 0} / {supervisor?.maximumSupervisionCapacity ?? 5}
               </span>
-              <Link to="/teacher/supervisor-settings" className="text-purple-600 font-semibold hover:underline flex items-center gap-0.5">
+              <Link to="/teacher/supervisor-intake" className="text-purple-600 font-semibold hover:underline flex items-center gap-0.5">
                 Settings <ArrowRight className="h-3 w-3" />
               </Link>
             </div>
@@ -278,7 +278,7 @@ export const TeacherOverviewPage: React.FC = () => {
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-0 space-y-3">
-            <Link to="/teacher/expertise">
+            <Link to="/teacher/research" state={{ tab: 'expertise' }}>
               <Button variant="outline" className="w-full text-xs border-teal-200 text-teal-700 hover:bg-teal-50">
                 Manage Expertise ({data?.expertiseCount ?? 0}) <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
               </Button>
@@ -305,36 +305,9 @@ export const TeacherOverviewPage: React.FC = () => {
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-0 space-y-3">
-            <Link to="/teacher/publications">
+            <Link to="/teacher/research" state={{ tab: 'publications' }}>
               <Button variant="outline" className="w-full text-xs border-sky-200 text-sky-700 hover:bg-sky-50">
                 Manage Publications ({data?.publicationsCount ?? 0}) <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
-
-        {/* Module 3B: Projects */}
-        <Card className="border-slate-200 shadow-sm hover:border-indigo-300 transition-all flex flex-col justify-between">
-          <CardHeader>
-            <div className="flex items-start justify-between">
-              <div className="p-2.5 rounded-xl bg-indigo-100 text-indigo-700">
-                <FolderGit2 className="h-6 w-6" />
-              </div>
-              <Badge variant="outline" className="text-indigo-700 border-indigo-200">
-                Module 3
-              </Badge>
-            </div>
-            <CardTitle className="text-base font-bold text-slate-800 mt-2">
-              Research Projects & Grants
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Manage ongoing and completed sponsored research projects and funding sources.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-0 space-y-3">
-            <Link to="/teacher/projects">
-              <Button variant="outline" className="w-full text-xs border-indigo-200 text-indigo-700 hover:bg-indigo-50">
-                Manage Projects ({data?.projectsCount ?? 0}) <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
               </Button>
             </Link>
           </CardContent>
@@ -359,7 +332,7 @@ export const TeacherOverviewPage: React.FC = () => {
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-0 space-y-3">
-            <Link to="/teacher/supervisor-settings">
+            <Link to="/teacher/supervisor-intake">
               <Button variant="outline" className="w-full text-xs border-purple-200 text-purple-700 hover:bg-purple-50">
                 Configure Availability <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
               </Button>
@@ -394,7 +367,7 @@ export const TeacherOverviewPage: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* Module 6: Supervised Workspaces & Milestones */}
+        {/* Module 6: Supervised Projects & Milestones */}
         <Card className="border-indigo-200 shadow-sm hover:border-indigo-400 transition-all flex flex-col justify-between">
           <CardHeader>
             <div className="flex items-start justify-between">
@@ -406,14 +379,14 @@ export const TeacherOverviewPage: React.FC = () => {
               </Badge>
             </div>
             <CardTitle className="text-base font-bold text-slate-800 mt-2">
-              Supervised Workspaces & Milestones
+              Supervised Projects & Milestones
             </CardTitle>
             <CardDescription className="text-xs">
               Assign project sprint deliverables, review student submissions with feedback, and schedule check-in meetings.
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-0 space-y-3">
-            <Link to="/teacher/workspaces">
+            <Link to="/teacher/projects">
               <Button className="w-full text-xs bg-indigo-600 hover:bg-indigo-700 text-white">
                 Open Supervision Hub <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
               </Button>
@@ -421,55 +394,28 @@ export const TeacherOverviewPage: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* Module 7: Assigned Courses & Academic LMS */}
-        <Card className="border-sky-200 shadow-sm hover:border-sky-400 transition-all flex flex-col justify-between">
-          <CardHeader>
-            <div className="flex items-start justify-between">
-              <div className="p-2.5 rounded-xl bg-sky-100 text-sky-700">
-                <BookOpen className="h-6 w-6" />
-              </div>
-              <Badge variant="outline" className="text-sky-700 border-sky-300 bg-sky-50">
-                Step 7 Active
-              </Badge>
-            </div>
-            <CardTitle className="text-base font-bold text-slate-800 mt-2">
-              Assigned Courses & LMS
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Upload study materials, manage lecture slides and video links, and monitor enrolled student rosters.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-0 space-y-3">
-            <Link to="/teacher/courses">
-              <Button className="w-full text-xs bg-sky-600 hover:bg-sky-700 text-white">
-                Manage Courses & Materials <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
-
-        {/* Student Directory Preview */}
+        {/* Module 7: Faculty Schedule */}
         <Card className="border-slate-200 shadow-sm hover:border-slate-400 transition-all flex flex-col justify-between">
           <CardHeader>
             <div className="flex items-start justify-between">
               <div className="p-2.5 rounded-xl bg-slate-100 text-slate-700">
-                <Building className="h-6 w-6" />
+                <Calendar className="h-6 w-6" />
               </div>
               <Badge variant="secondary" className="text-slate-600">
-                Directory
+                Schedule
               </Badge>
             </div>
             <CardTitle className="text-base font-bold text-slate-800 mt-2">
-              Public Supervisor Directory
+              Schedule & Meetings
             </CardTitle>
             <CardDescription className="text-xs">
-              View how students and campus faculty see your profile in the live directory explorer.
+              Manage your supervision calendar, scheduled student check-ins, and personal reminders.
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-0 space-y-3">
-            <Link to="/supervisors">
+            <Link to="/teacher/schedule">
               <Button variant="outline" className="w-full text-xs border-slate-300 text-slate-700 hover:bg-slate-50">
-                Browse Faculty Directory <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
+                Open Schedule <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
               </Button>
             </Link>
           </CardContent>

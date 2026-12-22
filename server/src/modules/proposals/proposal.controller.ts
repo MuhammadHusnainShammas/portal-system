@@ -3,27 +3,73 @@ import { ProposalService } from './proposal.service.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
 
 export class ProposalController {
-  /**
-   * POST /api/v1/proposals
-   * Student submits a new proposal.
-   */
   public static async submitProposal(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const studentUserId = req.user!.userId;
       const universityId = req.user!.universityId;
       const proposal = await ProposalService.submitProposal(studentUserId, universityId, req.body);
-      ApiResponse.created(res, 'FYP proposal submitted successfully with AI compatibility analysis', {
-        proposal,
-      });
+      const msg =
+        proposal.status === 'DRAFT'
+          ? 'Proposal saved as draft'
+          : proposal.status === 'AWAITING_TEAM_APPROVAL'
+            ? 'Proposal created! Invitations sent to teammates — waiting for their acceptance before sending to supervisor.'
+            : 'FYP proposal submitted successfully with AI compatibility analysis';
+      ApiResponse.created(res, msg, { proposal });
     } catch (error) {
       next(error);
     }
   }
 
-  /**
-   * GET /api/v1/proposals/me
-   * Student views their own proposal history.
-   */
+  public static async updateProposal(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const studentUserId = req.user!.userId;
+      const universityId = req.user!.universityId;
+      const proposal = await ProposalService.updateProposal(
+        req.params.id,
+        studentUserId,
+        universityId,
+        req.body
+      );
+      ApiResponse.success(
+        res,
+        proposal.status === 'PENDING'
+          ? 'Proposal submitted to supervisor successfully'
+          : proposal.status === 'AWAITING_TEAM_APPROVAL'
+            ? 'Proposal updated! Waiting for all invited teammates to accept before sending to supervisor.'
+            : 'Proposal updated successfully',
+        { proposal }
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async duplicateProposal(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const studentUserId = req.user!.userId;
+      const universityId = req.user!.universityId;
+      const proposal = await ProposalService.duplicateProposal(
+        req.params.id,
+        studentUserId,
+        universityId
+      );
+      ApiResponse.created(res, 'Proposal duplicated as a new draft', { proposal });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async deleteProposal(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const studentUserId = req.user!.userId;
+      const universityId = req.user!.universityId;
+      await ProposalService.deleteProposal(req.params.id, studentUserId, universityId);
+      ApiResponse.success(res, 'Proposal deleted successfully', { deletedId: req.params.id });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   public static async getMyProposals(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const studentUserId = req.user!.userId;
@@ -35,10 +81,44 @@ export class ProposalController {
     }
   }
 
-  /**
-   * GET /api/v1/proposals/received
-   * Teacher views received proposals with pagination & filtering.
-   */
+  public static async getMyTeamInvites(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const studentUserId = req.user!.userId;
+      const universityId = req.user!.universityId;
+      const invites = await ProposalService.getMyTeamInvites(studentUserId, universityId);
+      ApiResponse.success(res, 'Team invitations retrieved successfully', { invites });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async respondToInvite(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const studentUserId = req.user!.userId;
+      const universityId = req.user!.universityId;
+      const proposal = await ProposalService.respondToInvite(
+        req.params.id,
+        studentUserId,
+        universityId,
+        req.body.decision
+      );
+      const allAccepted =
+        (proposal.invitedStudents || []).length > 0 &&
+        (proposal.invitedStudents || []).every((i: any) => i.status === 'ACCEPTED');
+      ApiResponse.success(
+        res,
+        req.body.decision === 'ACCEPT'
+          ? allAccepted
+            ? 'Invitation accepted! All teammates have accepted — creator can now send to supervisor.'
+            : 'You have joined this FYP proposal team'
+          : 'Team invitation declined',
+        { proposal, allTeammatesAccepted: allAccepted }
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
   public static async getReceivedProposals(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const teacherUserId = req.user!.userId;
@@ -50,10 +130,6 @@ export class ProposalController {
     }
   }
 
-  /**
-   * PATCH /api/v1/proposals/:id/review
-   * Teacher reviews (accepts/rejects) a pending proposal.
-   */
   public static async reviewProposal(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const teacherUserId = req.user!.userId;
@@ -64,20 +140,18 @@ export class ProposalController {
         universityId,
         req.body
       );
-      ApiResponse.success(
-        res,
-        `Proposal ${proposal.status === 'ACCEPTED' ? 'accepted' : 'rejected'} successfully`,
-        { proposal }
-      );
+      const statusLabel =
+        proposal.status === 'ACCEPTED'
+          ? 'accepted'
+          : proposal.status === 'REVISION_REQUESTED'
+            ? 'returned for revision'
+            : 'rejected';
+      ApiResponse.success(res, `Proposal ${statusLabel} successfully`, { proposal });
     } catch (error) {
       next(error);
     }
   }
 
-  /**
-   * PATCH /api/v1/proposals/:id/withdraw
-   * Student withdraws their own pending proposal.
-   */
   public static async withdrawProposal(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const studentUserId = req.user!.userId;
@@ -89,10 +163,25 @@ export class ProposalController {
     }
   }
 
-  /**
-   * PATCH /api/v1/proposals/:id/complete
-   * Admin or Teacher marks proposal completed, releasing supervisor capacity.
-   */
+  public static async sendToSupervisor(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const studentUserId = req.user!.userId;
+      const universityId = req.user!.universityId;
+      const proposal = await ProposalService.sendToSupervisor(
+        req.params.id,
+        studentUserId,
+        universityId
+      );
+      ApiResponse.success(
+        res,
+        'Proposal sent to supervisor successfully with AI compatibility analysis',
+        { proposal }
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
   public static async completeProposal(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const callerUserId = req.user!.userId;
@@ -112,10 +201,6 @@ export class ProposalController {
     }
   }
 
-  /**
-   * GET /api/v1/proposals/admin
-   * Admin views university-wide proposals with pagination and filters.
-   */
   public static async getAdminProposals(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const universityId = req.user!.universityId;
@@ -126,10 +211,6 @@ export class ProposalController {
     }
   }
 
-  /**
-   * GET /api/v1/proposals/:id
-   * Get single proposal by ID with authorization checks.
-   */
   public static async getProposalById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const callerUserId = req.user!.userId;

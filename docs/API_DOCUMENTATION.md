@@ -1,7 +1,7 @@
 # REST API Specification & Architecture Conventions
 ## AI-Powered Smart University Management & Learning Portal (SmartUni)
 
-**Document Version:** 1.5.0  
+**Document Version:** 2.1.0  
 **Base URL:** `/api/v1`  
 **Standard:** RESTful JSON with Standardized Envelope
 
@@ -1123,6 +1123,55 @@ or
 * **Access:** Authenticated (`ADMIN` or opportunity author)
 * **Description:** Permanently deletes a job posting from the university job board.
 * **Response:** `{ success: true, message: "Job posting deleted successfully" }`
+
+---
+
+## 14. Dynamic CGPA & Semester Persistence Endpoints (`/api/v1/grading`, `/api/v1/grades`)
+
+* `GET /api/v1/grading/transcript` / `GET /api/v1/grades/transcript/my` — Returns multi-semester records, per-semester SGPA, cumulative CGPA, and earned credits.
+* `POST /api/v1/grading/semesters` — Saves a student semester record supporting both standard letter grades and explicit decimal `gradePoints` (`0.00 – 4.00`).
+* `PATCH /api/v1/grading/semesters/:semesterId` — Updates semester metadata or subject list.
+* `DELETE /api/v1/grading/semesters/:semesterId` — Deletes a saved semester record and recalculates CGPA.
+
+---
+
+## 15. FYP Team Approval Gate, Global Milestones & Shared Workspace Endpoints
+
+* `POST /api/v1/proposals/:id/send-to-supervisor` (`STUDENT` owner) — Verifies 100% of invited teammates have `ACCEPTED`, enforces single active proposal & supervisor capacity checks, and transitions `AWAITING_TEAM_APPROVAL` &rarr; `PENDING`.
+* `GET /api/v1/workspaces/milestones/templates` (`ADMIN`, `TEACHER`, `STUDENT`) — Lists Admin-defined global `MilestoneTemplate` deadlines.
+* `POST / PATCH / DELETE /api/v1/workspaces/milestones/templates/:id` (`ADMIN` only) — Manages global FYP milestone templates.
+* Shared Project Workspace endpoints enforce **read-only (`403 Forbidden`)** on mutating requests from `TEACHER` users while allowing team students to manage Kanban board tasks and toggle milestone completion.
+
+---
+
+## 16. Text-Only Campus Forum (`/api/v1/forum`)
+
+* `GET /api/v1/forum/posts` — Lists paginated posts filterable by `flair`, `search`, and `sort` (`newest`, `mostLiked`, `mostDiscussed`). Masks student names when `hideNameInForum === true`.
+* `POST /api/v1/forum/posts` — Creates a text-only post (`title`, `body`, `flair`, optional `category`).
+* `GET /api/v1/forum/posts/:id` — Returns post detail and nested reply tree.
+* `PATCH / DELETE /api/v1/forum/posts/:id` — Author-only edit and delete (`403 Forbidden` otherwise).
+* `POST /api/v1/forum/posts/:id/vote` & `POST /api/v1/forum/replies/:id/vote` — Upvote/downvote toggles (`{ vote: "up" | "down" }`).
+* `POST /api/v1/forum/posts/:id/replies`, `PATCH /api/v1/forum/replies/:id`, `DELETE /api/v1/forum/replies/:id` — Nested replies with author-only mutation guards.
+
+---
+
+## 17. Student Profiles, Support Tickets & Admin Student Management
+
+### 17.1 Student Profile & Privacy (`/api/v1/students`)
+* `GET /api/v1/students/:id/profile` — Privacy-enforced student profile lookup (`403 Forbidden` to peer students when `isProfilePublic === false`; accessible to owner, `TEACHER`, and `ADMIN`).
+* `PATCH /api/v1/students/profile` (`STUDENT` only) — Updates editable fields (`bio`, `skills`, `avatarUrl` max 2 MB Base64, `phone`, `semesterLabel`, `isProfilePublic`, `hideNameInForum`, `socialLinks`). Rejects locked identity modifications (`firstName`, `lastName`, `rollNo`, `departmentName`, `programName`) with `403 Forbidden`.
+
+### 17.2 Student Support Tickets (`/api/v1/tickets`)
+* `POST /api/v1/tickets` (`STUDENT` only) — Creates a ticket (`title`, `category`, `body`, optional `image` Base64 max 2 MB).
+* `GET /api/v1/tickets/my` (`STUDENT` only) — Lists tickets created by the authenticated student, newest first.
+* `GET /api/v1/tickets` (`ADMIN` only) — Lists all university tickets with populated student metadata, filterable by `status`, `category`, and `search`.
+* `GET /api/v1/tickets/:id` (`STUDENT` owner or `ADMIN`) — Fetches single ticket details.
+* `PATCH /api/v1/tickets/:id/status` (`ADMIN` only) — Updates ticket `status` (`OPEN`, `IN_PROGRESS`, `RESOLVED`) and optional `adminNote`.
+
+### 17.3 Admin Students Directory (`/api/v1/admin/students`)
+* `GET /api/v1/admin/students` (`ADMIN` only) — Lists all active approved students with computed `openTicketCount` and `hasOpenTicket` indicators (`status !== RESOLVED`).
+* `GET /api/v1/admin/students/:id` (`ADMIN` only) — Fetches a student's official identity and academic fields.
+* `PATCH /api/v1/admin/students/:id` (`ADMIN` only) — Updates student's locked fields (`firstName`, `lastName`, `rollNo` enforcing `YYYY-DEPT-NNNNN` + unique 5-digit suffix, `departmentName`, `programName`, `semesterLabel`).
 
 
 

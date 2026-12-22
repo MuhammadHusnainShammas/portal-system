@@ -108,11 +108,21 @@ const SupervisorProfileSchema = new Schema<ISupervisorProfile>(
     toJSON: {
       transform(_doc, ret) {
         const record = ret as Record<string, any>;
+        const normalizeRef = (val: any) => {
+          if (!val) return val;
+          if (val instanceof mongoose.Types.ObjectId || val._bsontype === 'ObjectId') {
+            return val.toString();
+          }
+          if (typeof val === 'object' && val._id && !val.id) {
+            val.id = val._id.toString();
+          }
+          return val;
+        };
         record.id = record._id.toString();
-        record.universityId = record.universityId?.toString();
-        record.teacherProfileId = record.teacherProfileId?.toString();
-        record.userId = record.userId?.toString();
-        record.departmentId = record.departmentId?.toString();
+        record.universityId = normalizeRef(record.universityId);
+        record.teacherProfileId = normalizeRef(record.teacherProfileId);
+        record.userId = normalizeRef(record.userId);
+        record.departmentId = normalizeRef(record.departmentId);
         delete record.__v;
         return record;
       },

@@ -150,4 +150,22 @@ export class AuthController {
       ApiResponse.error(res, message, 500);
     }
   }
+
+  public static async changePassword(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = (req as any).user?.userId;
+      if (!userId) {
+        ApiResponse.unauthorized(res, 'Unauthenticated');
+        return;
+      }
+
+      await AuthService.changePassword(userId, req.body);
+      ApiResponse.success(res, 'Password changed successfully');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to change password';
+      const statusCode = (error as any)?.statusCode || 500;
+      const code = (error as any)?.code || 'CHANGE_PASSWORD_FAILED';
+      ApiResponse.error(res, message, statusCode, undefined, code);
+    }
+  }
 }

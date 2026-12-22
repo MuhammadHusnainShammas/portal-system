@@ -1,11 +1,23 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 
 export enum ProposalStatus {
+  DRAFT = 'DRAFT',
+  AWAITING_TEAM_APPROVAL = 'AWAITING_TEAM_APPROVAL',
   PENDING = 'PENDING',
+  REVISION_REQUESTED = 'REVISION_REQUESTED',
   ACCEPTED = 'ACCEPTED',
   REJECTED = 'REJECTED',
   WITHDRAWN = 'WITHDRAWN',
   COMPLETED = 'COMPLETED',
+}
+
+export type InviteStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
+
+export interface IInvitedStudent {
+  studentId: Types.ObjectId;
+  status: InviteStatus;
+  invitedAt: Date;
+  respondedAt?: Date;
 }
 
 export interface IAIAnalysis {
@@ -19,24 +31,55 @@ export interface IAIAnalysis {
 
 export interface IFYPProposal extends Document {
   _id: Types.ObjectId;
+  proposalCode: string;
   studentId: Types.ObjectId;
-  targetTeacherId: Types.ObjectId;
+  targetTeacherId?: Types.ObjectId;
   universityId: Types.ObjectId;
   departmentId?: Types.ObjectId;
   programId?: Types.ObjectId;
   academicSemesterId?: Types.ObjectId;
   title: string;
-  abstract: string;
-  objectives: string;
-  methodology: string;
+  summary?: string;
+  abstract?: string;
+  objectives?: string;
+  methodology?: string;
+  category?: string;
+  projectType?: string;
+  technologies: string[];
+  invitedStudents: IInvitedStudent[];
   status: ProposalStatus;
   rejectionReason?: string;
-  aiAnalysis: IAIAnalysis;
+  revisionFeedback?: string;
+  sentAt?: Date;
+  aiAnalysis?: IAIAnalysis;
   reviewedAt?: Date;
   reviewedBy?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
+
+const InvitedStudentSchema = new Schema<IInvitedStudent>(
+  {
+    studentId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
+    status: {
+      type: String,
+      enum: ['PENDING', 'ACCEPTED', 'REJECTED'],
+      default: 'PENDING',
+    },
+    invitedAt: {
+      type: Date,
+      default: Date.now,
+    },
+    respondedAt: {
+      type: Date,
+    },
+  },
+  { _id: false }
+);
 
 const AIAnalysisSchema = new Schema<IAIAnalysis>(
   {
@@ -52,6 +95,11 @@ const AIAnalysisSchema = new Schema<IAIAnalysis>(
 
 const FYPProposalSchema = new Schema<IFYPProposal>(
   {
+    proposalCode: {
+      type: String,
+      trim: true,
+      index: true,
+    },
     studentId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
@@ -60,7 +108,6 @@ const FYPProposalSchema = new Schema<IFYPProposal>(
     targetTeacherId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
-      required: [true, 'Target teacher reference is required'],
       index: true,
     },
     universityId: {
@@ -88,29 +135,46 @@ const FYPProposalSchema = new Schema<IFYPProposal>(
       type: String,
       required: [true, 'Proposal title is required'],
       trim: true,
-      minlength: [5, 'Title must be at least 5 characters'],
+      minlength: [3, 'Title must be at least 3 characters'],
       maxlength: [200, 'Title cannot exceed 200 characters'],
+    },
+    summary: {
+      type: String,
+      trim: true,
+      maxlength: [1000, 'Summary cannot exceed 1000 characters'],
     },
     abstract: {
       type: String,
-      required: [true, 'Proposal abstract is required'],
       trim: true,
-      minlength: [20, 'Abstract must be at least 20 characters'],
       maxlength: [4000, 'Abstract cannot exceed 4000 characters'],
     },
     objectives: {
       type: String,
-      required: [true, 'Research objectives are required'],
       trim: true,
-      minlength: [10, 'Objectives must be at least 10 characters'],
       maxlength: [3000, 'Objectives cannot exceed 3000 characters'],
     },
     methodology: {
       type: String,
-      required: [true, 'Research methodology is required'],
       trim: true,
-      minlength: [10, 'Methodology must be at least 10 characters'],
       maxlength: [3000, 'Methodology cannot exceed 3000 characters'],
+    },
+    category: {
+      type: String,
+      trim: true,
+      default: 'Software Engineering',
+    },
+    projectType: {
+      type: String,
+      trim: true,
+      default: 'Individual FYP',
+    },
+    technologies: {
+      type: [String],
+      default: [],
+    },
+    invitedStudents: {
+      type: [InvitedStudentSchema],
+      default: [],
     },
     status: {
       type: String,
@@ -122,9 +186,15 @@ const FYPProposalSchema = new Schema<IFYPProposal>(
       type: String,
       trim: true,
     },
+    revisionFeedback: {
+      type: String,
+      trim: true,
+    },
+    sentAt: {
+      type: Date,
+    },
     aiAnalysis: {
       type: AIAnalysisSchema,
-      required: true,
     },
     reviewedAt: {
       type: Date,
@@ -140,11 +210,19 @@ const FYPProposalSchema = new Schema<IFYPProposal>(
       transform(_doc, ret) {
         const record = ret as Record<string, any>;
         record.id = record._id.toString();
-        record.studentId = record.studentId?.toString();
-        record.targetTeacherId = record.targetTeacherId?.toString();
+        if (record.studentId && !record.studentId.firstName) {
+          record.studentId = record.studentId.toString();
+        }
+        if (record.targetTeacherId && !record.targetTeacherId.firstName) {
+          record.targetTeacherId = record.targetTeacherId.toString();
+        }
         record.universityId = record.universityId?.toString();
-        if (record.departmentId) record.departmentId = record.departmentId.toString();
-        if (record.programId) record.programId = record.programId.toString();
+        if (record.departmentId && !record.departmentId.name) {
+          record.departmentId = record.departmentId.toString();
+        }
+        if (record.programId && !record.programId.name) {
+          record.programId = record.programId.toString();
+        }
         if (record.academicSemesterId) record.academicSemesterId = record.academicSemesterId.toString();
         if (record.reviewedBy) record.reviewedBy = record.reviewedBy.toString();
         delete record.__v;
@@ -154,23 +232,40 @@ const FYPProposalSchema = new Schema<IFYPProposal>(
   }
 );
 
+// Auto-generate readable proposalCode if missing
+FYPProposalSchema.pre('save', function (next) {
+  if (!this.proposalCode) {
+    const year = new Date().getFullYear();
+    const suffix = this._id.toString().slice(-4).toUpperCase();
+    this.proposalCode = `PROP-${year}-${suffix}`;
+  }
+  next();
+});
+
 // Database-level enforcement of Single Active Proposal Rule
-// A student can only have ONE proposal with status PENDING or ACCEPTED at any given time.
+// A student can only have ONE active proposal at any time.
 FYPProposalSchema.index(
   { studentId: 1 },
   {
     unique: true,
     partialFilterExpression: {
-      status: { $in: [ProposalStatus.PENDING, ProposalStatus.ACCEPTED] },
+      status: {
+        $in: [
+          ProposalStatus.AWAITING_TEAM_APPROVAL,
+          ProposalStatus.PENDING,
+          ProposalStatus.REVISION_REQUESTED,
+          ProposalStatus.ACCEPTED,
+        ],
+      },
     },
   }
 );
 
-// Composite query indexes for high performance
 FYPProposalSchema.index({ universityId: 1, status: 1 });
 FYPProposalSchema.index({ targetTeacherId: 1, status: 1 });
 FYPProposalSchema.index({ universityId: 1, departmentId: 1 });
 FYPProposalSchema.index({ studentId: 1, createdAt: -1 });
+FYPProposalSchema.index({ 'invitedStudents.studentId': 1 });
 
 export const FYPProposal: Model<IFYPProposal> =
   mongoose.models.FYPProposal || mongoose.model<IFYPProposal>('FYPProposal', FYPProposalSchema);

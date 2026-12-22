@@ -50,4 +50,13 @@ export const authService = {
     const res = await apiClient.get<ApiResponse<{ universities: UniversityOption[] }>>('/auth/universities');
     return res.data.data?.universities || [];
   },
+
+  changePassword: async (payload: {
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  }): Promise<string> => {
+    const res = await apiClient.patch<ApiResponse<void>>('/auth/change-password', payload);
+    return res.data.message || 'Password updated successfully.';
+  },
 };

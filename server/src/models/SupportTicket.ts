@@ -13,6 +13,16 @@ export enum TicketPriority {
   HIGH = 'HIGH',
 }
 
+export const SUPPORT_TICKET_CATEGORIES = [
+  'Profile Update',
+  'Academic',
+  'Technical',
+  'FYP / Proposal',
+  'General',
+] as const;
+
+export type SupportTicketCategory = (typeof SUPPORT_TICKET_CATEGORIES)[number];
+
 export interface ISupportTicket extends Document {
   _id: Types.ObjectId;
   userId: Types.ObjectId;
@@ -22,6 +32,7 @@ export interface ISupportTicket extends Document {
   status: TicketStatus;
   priority: TicketPriority;
   category?: string;
+  image?: string;
   adminResponse?: string;
   resolvedAt?: Date;
   resolvedBy?: Types.ObjectId;
@@ -45,17 +56,17 @@ const SupportTicketSchema = new Schema<ISupportTicket>(
     },
     subject: {
       type: String,
-      required: [true, 'Ticket subject is required'],
+      required: [true, 'Ticket title is required'],
       trim: true,
-      minlength: [3, 'Subject must be at least 3 characters'],
-      maxlength: [200, 'Subject cannot exceed 200 characters'],
+      minlength: [3, 'Title must be at least 3 characters'],
+      maxlength: [200, 'Title cannot exceed 200 characters'],
       index: true,
     },
     description: {
       type: String,
       required: [true, 'Ticket description is required'],
       trim: true,
-      minlength: [10, 'Description must be at least 10 characters'],
+      minlength: [5, 'Description must be at least 5 characters'],
       maxlength: [5000, 'Description cannot exceed 5000 characters'],
     },
     status: {
@@ -73,7 +84,11 @@ const SupportTicketSchema = new Schema<ISupportTicket>(
     category: {
       type: String,
       trim: true,
-      default: 'GENERAL',
+      default: 'General',
+    },
+    image: {
+      type: String,
+      trim: true,
     },
     adminResponse: {
       type: String,

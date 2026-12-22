@@ -1,8 +1,8 @@
 # Development Progress Tracker
 ## AI-Powered Smart University Management & Learning Portal (SmartUni)
 
-**Current Status:** ALL 15 STEPS COMPLETED — 100% VERIFIED, RIPHAH BRANDING INTEGRATED & PRODUCTION READY FOR FYP PRESENTATION  
-**Total Cumulative Automated Tests:** **326 / 326 Passed (100% Pass Rate)** across 12 full-stack test suites.
+**Current Status:** STEPS 0–21 IMPLEMENTED — 100% VERIFIED BUILDS & CORE TEST SUITES PASSING  
+**Total Core Automated Tests Run (`npm run test:all`):** **333 / 333 Passed (100% Pass Rate)** across 12 backend test suites.
 
 ---
 
@@ -26,7 +26,12 @@
 | **13**| **Alumni Portal & Job Board** | Graduate profiles, student privacy shields, job & internship board, lifecycle closure | **COMPLETED** | 100% Passed (24/24 Checks) | 2026-11-13 |
 | **14**| **System Diagnostics, Bug Fixes & Dark Mode UI Polish**| Zustand theme store, localStorage persistence, FOUC prevention, dynamic dark class, accessible Sun/Moon navbar toggle, universal component contrast, 321-test regression verification | **COMPLETED** | 100% Passed (321/321 System-Wide Checks) | 2026-11-13 |
 | **15**| **University Theme, Branding & Smooth Animations (Riphah)**| Official Riphah Royal Navy & Gold branding, Islamic arch crest logo, hero banner with tagline, 6-photo campus gallery, watermark overlay, smooth keyframe animations | **COMPLETED** | 100% Verified (0 Build & 326/326 Test Checks) | 2026-11-23 |
-| **16**| **Dynamic CGPA Tracker & Printable Academic Transcript**| Backend semester GPA & CGPA calculation, multi-semester seed curriculum, interactive What-If simulator, printable official transcript with letterhead | **COMPLETED** | 100% Verified (326/326 Tests Passed) | 2026-11-29 |
+| **16**| **Dynamic CGPA Tracker & Printable Academic Transcript**| Backend semester GPA & CGPA calculation, multi-semester seed curriculum, interactive What-If simulator, printable official transcript with letterhead | **COMPLETED** | Verified | 2026-11-29 |
+| **17**| **UI Shell & Tailwind v4 Design System** | `DashboardsLayout`, collapsible `Sidebar`, Header profile/notifications/logout dropdown, Tailwind v4 `@theme inline` tokens | **COMPLETED** | Verified | 2026-12-18 |
+| **18**| **Supervisors Explorer, Rebuilt CGPA Tracker & Consolidated Nav** | `/student/teachers` & `/student/teachers/:id`, rebuilt `/student/cgpa-tracking` with Recharts & Transcript removed, role navigation cleanup | **COMPLETED** | Verified | 2026-12-19 |
+| **19**| **4-Step FYP Proposal Wizard & Team Approval Gate** | Multi-step proposal wizard, `AWAITING_TEAM_APPROVAL` lock, `POST /proposals/:id/send-to-supervisor`, dynamic teacher discovery | **COMPLETED** | 100% Passed (37/37 Checks) | 2026-12-20 |
+| **20**| **Shared FYP Projects Workspace & Global Milestones** | Auto-created shared workspace, Admin `MilestoneTemplate` deadlines, read-only Teacher view, 4-col Kanban + Calendar switcher | **COMPLETED** | Verified | 2026-12-21 |
+| **21**| **Flairs Forum, Student Profiles, Locked Fields & Support Tickets** | Flair-only `ForumPost`/`ForumReply`, Student public/private profiles + 2 MB upload, backend locked identity enforcement, `/tickets` & `/admin/students` directory, centered Chatbot, `ScrollToTop` & role login redirect | **COMPLETED** | Verified (`npm run build`) | 2026-12-22 |
 
 ---
 
@@ -375,6 +380,41 @@
   - Server test suite: **326 / 326 tests passing (100% pass rate)**.
   - Client TypeScript lint & production build: **0 errors** (`tsc -b && vite build` built in 8.58s).
   - Server TypeScript compilation: **0 errors**.
+
+---
+
+## 15. Steps 17–19: Tailwind v4 Shell, Teacher Directory, Rebuilt CGPA Tracker & 4-Step Proposal Lifecycle
+
+- [x] **Tailwind v4 Dashboard Shell & Consolidated Navigation:**
+  - Added `@theme inline` tokens in `client/src/index.css` (`--main`, `--bg-whole`, `--card`, `--bg`, `--color-border`, `--heading`, `--text`, `--success`, `--pending`, `--danger`).
+  - Implemented `DashboardsLayout.tsx`, collapsible `Sidebar.tsx`, dynamic `Header.tsx` (with notification bell, Light/Dark toggle, and Profile/Update Profile/Logout dropdown), and `ScrollToTop` router handler.
+  - Consolidated Student (`11` items), Teacher (`9` items), and Admin (`15` items) navigation, merging Teacher Expertise & Publications into `TeacherResearchPage.tsx` and Admin Departments & Programs into `AdminAcademicsPage.tsx`.
+- [x] **Supervisors Explorer & Teacher Profile (`/student/teachers`, `/student/teachers/:id`):**
+  - Connected `FindTeachersPage.tsx` and `TeacherDetailPage.tsx` to live faculty/supervisor endpoints with slot progress bars, research tags, publications/projects tabs, and direct handoff to `/student/proposals/new`.
+- [x] **Rebuilt CGPA Tracker & Transcript Removal (`/student/cgpa-tracking`):**
+  - Replaced static/transcript views with `CgpaTrackerPage.tsx` featuring KPI stack, Recharts `SGPA Progression` area chart, selectable semester cards, inline/modal subject editing, and real-time DB sync (`StudentSemesterRecord`).
+- [x] **4-Step FYP Proposal Wizard & Team Approval Gate (`/student/proposals`, `/student/proposals/new`):**
+  - Built 4-step `ProposalWizardPage.tsx` and `MyProposalsPage.tsx` with search, sort, status filter pills, team invites tab, withdraw/duplicate/delete controls, and backend `AWAITING_TEAM_APPROVAL` gate (`POST /api/v1/proposals/:id/send-to-supervisor`).
+
+---
+
+## 16. Steps 20–21: Shared Projects Workspace, Text-Only Forum, Student Privacy & Support Ticket System
+
+- [x] **Shared FYP Project Workspace & Admin Global Milestones:**
+  - Auto-creates a single shared `ProjectWorkspace` when a supervisor accepts a proposal and enforces post-acceptance locks for team members.
+  - Admin manages global deadlines via `MilestoneTemplate` inside `AdminProposalsPage.tsx` (`/admin/fyp-proposal`, `/admin/milestones`); students toggle completion (`Green`/`Orange`/`Red` status coding) and manage tasks across a 4-column Kanban board + **Milestones/Board vs. Calendar View** switcher; teachers inspect in strictly read-only mode (`403` on mutations).
+- [x] **Text-Only Campus Forum (`server/src/modules/forum/`, `client/src/pages/forum/`):**
+  - `ForumPost` & `ForumReply` schemas with nested replies, upvotes/downvotes score, author-only edit/delete (`403`), Student Roll-Number-only privacy toggle (`hideNameInForum`), and Flair-only filtering (`Discussion`, `Help`, `Question`, `Resource`, `Bug/Issue`, `Announcement`).
+- [x] **Student Profile, Privacy & Locked Identity Enforcement (`server/src/modules/students/`, `client/src/pages/student/`):**
+  - Implemented `StudentProfilePage.tsx` and `StudentProfileEditPage.tsx` with Public/Private profile visibility (`403` backend block for peers when private), 2 MB validated Base64 photo upload (`avatarValidation.ts`), and clickable student profile links across Forum, Proposals, and Workspaces.
+  - Locked `firstName`, `lastName`, `rollNo`, `department`, and `program` on both backend (`403 Forbidden` on `PATCH /api/v1/students/profile` & `PATCH /api/v1/users/me/profile` for `STUDENT`) and frontend (`Request Profile Change` CTA).
+- [x] **Support Ticket System, Centered Chatbot & Admin Students Directory:**
+  - Added `/api/v1/tickets` (`POST /`, `GET /my`, `GET /`, `GET /:id`, `PATCH /:id/status`) with selectable categories (`Profile Update`, `Academic`, `Technical`, `FYP / Proposal`, `General`) and optional 2 MB image attachment.
+  - Built Student `StudentSupportPage.tsx` (`/student/support`) and `NewSupportTicketPage.tsx` (`/student/support/new`), centered `HelpDeskPage.tsx` (`max-w-4xl mx-auto` without embedded ticket tabs), Admin `AdminStudentsPage.tsx` (`/admin/students` with live `Open Ticket (N)` badges), `AdminEditStudentPage.tsx` (`/admin/students/:id/edit` enforcing `YYYY-DEPT-NNNNN` + unique 5-digit roll suffix), and upgraded `AdminTicketsPage.tsx`.
+- [x] **Verification:**
+  - `npm run build` in `server/` (`tsc`) &rarr; **0 errors**.
+  - `npm run build` in `client/` (`tsc -b && vite build`) &rarr; **0 errors**.
+  - `npm run test:all` in `server/` &rarr; **333 / 333 assertions passed (100% pass rate)**.
 
 
 

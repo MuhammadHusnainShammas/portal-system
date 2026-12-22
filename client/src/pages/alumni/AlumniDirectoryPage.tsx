@@ -129,38 +129,26 @@ export const AlumniDirectoryPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
-      {/* Hero Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-sky-900 via-indigo-950 to-slate-900 p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="text-sky-200 border-sky-400/40 bg-sky-950/40">
-                🎓 Alumni Network & Directory
-              </Badge>
-              <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                Step 13 Alumni & Career Hub
-              </Badge>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-              Connect With University Graduates & Leaders
-            </h1>
-            <p className="text-xs sm:text-sm text-sky-200 max-w-2xl">
-              Explore graduate career trajectories, connect with alumni working across top global companies, and access industry mentorship opportunities.
-            </p>
-          </div>
-
-          {user?.role === 'STUDENT' && (
-            <div className="flex items-center gap-3">
-              <Button
-                onClick={openEditModal}
-                className="bg-sky-500 hover:bg-sky-600 text-white font-semibold shadow-md flex items-center gap-2"
-              >
-                <Edit className="h-4 w-4" />
-                {myProfile ? 'Update My Alumni Profile' : 'Create Alumni Profile'}
-              </Button>
-            </div>
-          )}
+      {/* Clean Page Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-heading">
+            Alumni Network &amp; Directory
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-text max-w-2xl">
+            Explore graduate career trajectories, connect with alumni across leading organizations, and review mentorship profiles.
+          </p>
         </div>
+
+        {user?.role === 'STUDENT' && (
+          <Button
+            onClick={openEditModal}
+            className="bg-main hover:bg-main-hover text-white font-semibold flex items-center gap-2 text-xs h-10 px-4 rounded-xl self-start sm:self-auto"
+          >
+            <Edit className="h-4 w-4" />
+            {myProfile ? 'Update My Alumni Profile' : 'Create Alumni Profile'}
+          </Button>
+        )}
       </div>
 
       {/* Feedback Banner */}

@@ -1,5 +1,9 @@
 export type WorkspaceStatus = 'IN_PROGRESS' | 'COMPLETED' | 'ON_HOLD';
 
+export type ProjectMilestoneStatus = 'COMPLETED' | 'PENDING' | 'OVERDUE';
+export type BoardTaskStatus = 'TODO' | 'IN_PROGRESS' | 'UNDER_REVIEW' | 'COMPLETED';
+export type BoardTaskPriority = 'HIGH' | 'MEDIUM' | 'LOW';
+
 export type MilestoneStatus =
   | 'PENDING'
   | 'SUBMITTED'
@@ -8,31 +12,81 @@ export type MilestoneStatus =
 
 export type MeetingStatus = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
 
+export interface WorkspaceUserRef {
+  id?: string;
+  _id?: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  identifier?: string;
+}
+
+export interface IMilestoneTemplate {
+  id: string;
+  _id?: string;
+  universityId: string;
+  title: string;
+  description?: string;
+  dueDate: string;
+  order: number;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface IProjectMilestoneItem {
+  id: string;
+  milestoneId: string;
+  _id?: string;
+  order: number;
+  title: string;
+  description: string;
+  dueDate: string;
+  isCompleted: boolean;
+  completedAt?: string;
+  completedBy?: string;
+  status: ProjectMilestoneStatus;
+}
+
+export interface IBoardTaskItem {
+  id: string;
+  _id?: string;
+  title: string;
+  description?: string;
+  status: BoardTaskStatus;
+  priority: BoardTaskPriority;
+  tags: string[];
+  dueDate?: string;
+  assigneeId?: WorkspaceUserRef | string;
+  order?: number;
+  createdBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface IProjectWorkspace {
   id: string;
   proposalId: {
     id: string;
     title: string;
-    abstract: string;
-    objectives: string;
-    methodology: string;
+    summary?: string;
+    abstract?: string;
+    objectives?: string;
+    methodology?: string;
+    category?: string;
+    technologies?: string[];
     status: string;
   };
-  studentId: {
-    id: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-    identifier?: string;
-  };
-  supervisorId: {
-    id: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-    identifier?: string;
-  };
+  studentId: WorkspaceUserRef;
+  members?: WorkspaceUserRef[];
+  supervisorId: WorkspaceUserRef;
   universityId: string;
+  title?: string;
+  summary?: string;
+  category?: string;
+  technologies?: string[];
+  projectMilestones?: IProjectMilestoneItem[];
+  boardTasks?: IBoardTaskItem[];
   status: WorkspaceStatus;
   createdAt: string;
   updatedAt: string;
@@ -61,20 +115,8 @@ export interface IMeeting {
   id: string;
   workspaceId: string;
   universityId: string;
-  supervisorId: {
-    id: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-    identifier?: string;
-  };
-  studentId: {
-    id: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-    identifier?: string;
-  };
+  supervisorId: WorkspaceUserRef;
+  studentId: WorkspaceUserRef;
   title: string;
   agenda: string;
   scheduledAt: string;

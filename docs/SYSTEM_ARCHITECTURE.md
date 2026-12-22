@@ -1,9 +1,9 @@
 # System Architecture Document
 ## AI-Powered Smart University Management & Learning Portal (SmartUni)
 
-**Document Version:** 1.3.0  
-**Status:** Step 4 Completed & Verified  
-**Architecture Pattern:** Clean Layered Modular Architecture (Multi-Tenant MERN with TypeScript)
+**Document Version:** 2.1.0  
+**Status:** Steps 0–21 Implemented & Verified  
+**Architecture Pattern:** Clean Layered Modular Architecture (Multi-Tenant MERN with TypeScript + Tailwind CSS v4)
 
 ---
 
@@ -169,3 +169,21 @@ university-portal/
 │   │   │   └── teacher.test.ts                         # 32 Step 4 automated faculty & supervisor tests
 │   │   └── server.ts
 ```
+
+---
+
+## 5. Current Full-Stack Module Architecture (Steps 17 – 21)
+
+### 5.1 Frontend Design System & Navigation Shell (`client/src/`)
+- **Design Tokens (`index.css`):** Tailwind CSS v4 `@theme inline` palette (`--main: #3b82f6`, `--bg-whole: #f9fafb`, `--card: #ffffff`, `--bg: #f3f4f6`, `--color-border: #e5e7eb`, `--heading: #000000`, `--text: #6b7280`, `--success: #22c55e`, `--pending: #f97316`, `--danger: #d4183d`) with `.dark` theme overrides.
+- **Unified Dashboard Shell:** `components/layouts/DashboardsLayout.tsx`, collapsible `components/shared/Sidebar.tsx`, dynamic `components/shared/Header.tsx` (Notifications + Theme Toggle + Account Dropdown), and `ScrollToTop` inside `App.tsx`.
+- **Active Frontend Pages (`client/src/pages/`):**
+  - **Student:** `StudentOverviewPage.tsx`, `FindTeachersPage.tsx`, `TeacherDetailPage.tsx`, `MyProposalsPage.tsx`, `ProposalWizardPage.tsx`, `MyProjectWorkspacePage.tsx`, `CgpaTrackerPage.tsx`, `StudentCoursesPage.tsx`, `CourseViewerPage.tsx`, `StudentProfilePage.tsx`, `StudentProfileEditPage.tsx`, `StudentSupportPage.tsx`, `NewSupportTicketPage.tsx`
+  - **Teacher:** `TeacherOverviewPage.tsx`, `TeacherProfilePage.tsx`, `TeacherResearchPage.tsx`, `SupervisorSettingsPage.tsx`, `ProposalReviewPage.tsx`, `SupervisionWorkspacePage.tsx`, `SupervisorProjectDetailPage.tsx`
+  - **Admin:** `AdminOverviewPage.tsx`, `UserManagementPage.tsx`, `AdminAcademicsPage.tsx`, `SemesterManagementPage.tsx`, `TeacherDirectoryAdminPage.tsx`, `PublicationVerificationAdminPage.tsx`, `SupervisorDirectoryAdminPage.tsx`, `AdminProposalsPage.tsx`, `AdminCoursesPage.tsx`, `AdminStudentsPage.tsx`, `AdminEditStudentPage.tsx`, `AdminTicketsPage.tsx`, `AlumniDirectoryPage.tsx`
+  - **Shared / Cross-Role:** `ForumFeedPage.tsx`, `ForumPostDetailPage.tsx`, `ForumPostEditorPage.tsx`, `MyCalendarPage.tsx`, `HelpDeskPage.tsx` (centered `max-w-4xl mx-auto` AI Chatbot), `AccountSettingsPage.tsx`
+
+### 5.2 Backend Layered Architecture (`server/src/`)
+- **Models (`models/`):** 34 Mongoose schema files including `User`, `University`, `Department`, `Program`, `AcademicSemester`, `TeacherProfile`, `SupervisorProfile`, `FYPProposal`, `ProjectWorkspace`, `MilestoneTemplate`, `StudentSemesterRecord`, `ForumPost`, `ForumReply`, `BlockedUser`, `SupportTicket`, `Course`, `Enrollment`, `CourseMaterial`, `Exam`, `Result`, `Grade`, `FeeStructure`, `FeeVoucher`, `CalendarEvent`, `FAQ`, `AuditLog`, `AlumniProfile`, and `JobPosting`.
+- **Shared Validation Helpers (`utils/`):** `avatarValidation.ts` (2 MB PNG/JPG/WEBP/GIF Base64 + URL checks) and `studentAcademicValidation.ts` (`YYYY-DEPT-NNNNN` + unique 5-digit roll suffix, department/program/semester validation).
+- **Security Boundaries:** Strict `req.user.universityId` tenant isolation, `403` locks on student identity mutations, `403` read-only enforcement for Teachers in Project Workspaces, `403` privacy gate on private student profiles, and team approval checks before FYP supervisor submission.

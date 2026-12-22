@@ -27,7 +27,6 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const from = location.state?.from?.pathname;
   const registeredMessage = location.state?.registeredMessage || location.state?.message;
 
   const {
@@ -51,7 +50,7 @@ export const LoginPage: React.FC = () => {
       const result = await authService.login(data);
       setAuth(result.user, result.accessToken);
 
-      const targetPath = from || getRoleDashboardPath(result.user.role);
+      const targetPath = getRoleDashboardPath(result.user.role);
       navigate(targetPath, { replace: true });
     } catch (err: any) {
       setErrorMessage(

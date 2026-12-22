@@ -5,21 +5,16 @@ import {
   Users, 
   BrainCircuit, 
   BookOpen, 
-  Award, 
-  CreditCard, 
   ShieldCheck,
   Calendar,
   UserCheck,
-  Building2,
   Layers,
   GraduationCap,
   FileText,
   FolderGit2,
-  Briefcase,
   LifeBuoy,
   MessageSquare,
   TrendingUp,
-  Activity,
   LogIn,
   UserPlus
 } from 'lucide-react';
@@ -58,76 +53,55 @@ export const Sidebar: React.FC = () => {
     sections.push({
       title: 'Student Portal',
       items: [
-        { name: 'Student Workspace', href: '/student/overview', icon: UserCheck, badge: 'Active' },
-        { name: 'Browse Supervisors', href: '/supervisors', icon: Users, badge: 'Directory' },
-        { name: 'Submit FYP Proposal', href: '/student/submit-proposal', icon: BrainCircuit, badge: 'AI Engine' },
-        { name: 'My Proposals', href: '/student/my-proposals', icon: FileText },
-        { name: 'Project Workspace', href: '/student/workspace', icon: FolderGit2, badge: 'Projects' },
-        { name: 'My Courses & LMS', href: '/student/courses', icon: BookOpen, badge: 'LMS' },
-        { name: 'My Transcript & CGPA', href: '/student/transcript', icon: Award, badge: 'Grades' },
-        { name: 'CGPA Tracker & Simulator', href: '/student/cgpa-tracker', icon: TrendingUp, badge: 'Target' },
-        { name: 'Fee Ledger & Challans', href: '/student/fees', icon: CreditCard, badge: 'Fees' },
+        { name: 'Dashboard', href: '/student/dashboard', icon: UserCheck },
+        { name: 'Teachers', href: '/student/teachers', icon: Users },
+        { name: 'Proposals', href: '/student/proposals', icon: FileText },
+        { name: 'Project', href: '/student/project', icon: FolderGit2 },
+        { name: 'CGPA Tracking', href: '/student/cgpa-tracking', icon: TrendingUp },
+        { name: 'Courses', href: '/student/courses', icon: BookOpen },
+        { name: 'Forum', href: '/student/forum', icon: MessageSquare },
+        { name: 'Todo Calendar', href: '/student/todo-calendar', icon: Calendar },
+        { name: 'Chatbot', href: '/student/chatbot', icon: LifeBuoy },
       ],
     });
   } else if (isAuthenticated && user?.role === 'TEACHER') {
     sections.push({
       title: 'Faculty Portal',
       items: [
-        { name: 'Teacher Workspace', href: '/teacher/overview', icon: UserCheck, badge: 'Active' },
-        { name: 'Academic Profile', href: '/teacher/profile', icon: GraduationCap },
-        { name: 'Research Expertise', href: '/teacher/expertise', icon: BrainCircuit },
-        { name: 'Publications', href: '/teacher/publications', icon: BookOpen },
-        { name: 'Research Projects', href: '/teacher/projects', icon: Calendar },
-        { name: 'Supervisor Intake', href: '/teacher/supervisor-settings', icon: Users },
-        { name: 'Proposal Reviews', href: '/teacher/proposals', icon: BrainCircuit, badge: 'Proposals' },
-        { name: 'Supervised Projects', href: '/teacher/workspaces', icon: FolderGit2, badge: 'Projects' },
-        { name: 'Assigned Courses & LMS', href: '/teacher/courses', icon: BookOpen, badge: 'LMS' },
-        { name: 'Examinations & Grading', href: '/teacher/exams', icon: Award, badge: 'Grading' },
+        { name: 'Dashboard', href: '/teacher/dashboard', icon: UserCheck },
+        { name: 'Update Profile', href: '/teacher/profile', icon: GraduationCap },
+        { name: 'Research', href: '/teacher/research', icon: BrainCircuit },
+        { name: 'Supervisor Intake', href: '/teacher/supervisor-intake', icon: Users },
+        { name: 'Proposals', href: '/teacher/proposals', icon: BrainCircuit },
+        { name: 'Projects', href: '/teacher/projects', icon: FolderGit2 },
+        { name: 'Schedule', href: '/teacher/schedule', icon: Calendar },
+        { name: 'Chatbot', href: '/teacher/chatbot', icon: LifeBuoy },
       ],
     });
   } else if (isAuthenticated && user?.role === 'ADMIN') {
     sections.push({
       title: 'Administration',
       items: [
-        { name: 'Admin Console', href: '/admin/overview', icon: ShieldCheck, badge: 'Console' },
-        { name: 'User Approvals', href: '/admin/users', icon: UserCheck, badge: 'Gate' },
-        { name: 'University Profile', href: '/admin/university', icon: Building2 },
-        { name: 'Departments', href: '/admin/departments', icon: Layers },
-        { name: 'Degree Programs', href: '/admin/programs', icon: GraduationCap },
-        { name: 'Academic Semesters', href: '/admin/semesters', icon: Calendar },
-        { name: 'Faculty Directory', href: '/admin/teachers', icon: Users },
-        { name: 'Verify Publications', href: '/admin/publications', icon: BookOpen },
-        { name: 'Supervisor Roster', href: '/admin/supervisors', icon: ShieldCheck },
-        { name: 'FYP Proposal Hub', href: '/admin/proposals', icon: BrainCircuit },
-        { name: 'Course Catalog & LMS', href: '/admin/courses', icon: BookOpen },
-        { name: 'Fee Structures', href: '/admin/fee-structures', icon: CreditCard },
-        { name: 'Accounts & Vouchers', href: '/admin/accounts', icon: CreditCard, badge: 'Finance' },
-        { name: 'Support Tickets', href: '/admin/tickets', icon: MessageSquare, badge: 'Desk' },
-        { name: 'Analytics & KPIs', href: '/admin/analytics', icon: TrendingUp, badge: 'Reports' },
-        { name: 'System Audit Logs', href: '/admin/audit-logs', icon: Activity, badge: 'Audit' },
-      ],
-    });
-  }
-
-  // Campus Services (visible to authenticated users)
-  if (isAuthenticated) {
-    sections.push({
-      title: 'Campus Services',
-      items: [
-        { name: 'To-Do Calendar', href: '/calendar', icon: Calendar },
-        { name: 'AI Help Desk', href: '/helpdesk', icon: LifeBuoy },
-        { name: 'Alumni Network', href: '/alumni', icon: Users },
-        { name: 'Job Board & Careers', href: '/jobs', icon: Briefcase },
+        { name: 'Dashboard', href: '/admin/dashboard', icon: ShieldCheck },
+        { name: 'User Approvals', href: '/admin/user-approvals', icon: UserCheck },
+        { name: 'Academics', href: '/admin/academics', icon: Layers },
+        { name: 'Semesters', href: '/admin/semesters', icon: Calendar },
+        { name: 'Faculties', href: '/admin/faculties', icon: Users },
+        { name: 'Verify Publications', href: '/admin/verify-publications', icon: BookOpen },
+        { name: 'Supervisors', href: '/admin/supervisors', icon: ShieldCheck },
+        { name: 'FYP Proposal', href: '/admin/fyp-proposal', icon: BrainCircuit },
+        { name: 'Courses', href: '/admin/courses', icon: BookOpen },
+        { name: 'Support Ticket', href: '/admin/support-tickets', icon: MessageSquare },
+        { name: 'Todo Calendar', href: '/admin/todo-calendar', icon: Calendar },
+        { name: 'Chatbot', href: '/admin/chatbot', icon: LifeBuoy },
+        { name: 'Alumni Network', href: '/admin/alumni-network', icon: GraduationCap },
       ],
     });
   } else {
-    // Unauthenticated / Guest state: Public discoverability only
+    // Unauthenticated / Guest state: Public access only
     sections.push({
-      title: 'Discover & Access',
+      title: 'Access Portal',
       items: [
-        { name: 'Browse Supervisors', href: '/supervisors', icon: Users },
-        { name: 'Alumni Network', href: '/alumni', icon: Users },
-        { name: 'Job Board', href: '/jobs', icon: Briefcase },
         { name: 'Sign In', href: '/login', icon: LogIn },
         { name: 'Register Account', href: '/register', icon: UserPlus },
       ],

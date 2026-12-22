@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-export const TeacherPublicationsPage: React.FC = () => {
+export const TeacherPublicationsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const queryClient = useQueryClient();
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -170,9 +170,11 @@ export const TeacherPublicationsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <Link to="/teacher/overview" className="text-slate-500 hover:text-slate-700">
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
+            {!embedded && (
+              <Link to="/teacher/dashboard" className="text-slate-500 hover:text-slate-700">
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+            )}
             <h1 className="text-2xl font-black text-slate-800 tracking-tight">
               Research Publications & Papers
             </h1>

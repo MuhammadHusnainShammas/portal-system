@@ -85,19 +85,19 @@ export const AdminOverviewPage: React.FC = () => {
             </div>
 
             <div className="pt-2 flex flex-wrap gap-2.5">
-              <Link to="/admin/users">
+              <Link to="/admin/user-approvals">
                 <Button size="sm" className="bg-[#F5B727] hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 border-none transition-all duration-300 hover:scale-105">
                   <Users className="h-3.5 w-3.5" /> User Approvals
                 </Button>
               </Link>
-              <Link to="/admin/university">
+              <Link to="/admin/settings" state={{ tab: 'university' }}>
                 <Button size="sm" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/25 text-xs">
                   <Settings className="h-3.5 w-3.5 mr-1" /> Configure University
                 </Button>
               </Link>
-              <Link to="/admin/analytics">
+              <Link to="/admin/support-tickets">
                 <Button size="sm" variant="ghost" className="text-slate-200 hover:text-white hover:bg-white/10 text-xs">
-                  Financial Analytics
+                  Support Tickets
                 </Button>
               </Link>
             </div>
@@ -144,7 +144,7 @@ export const AdminOverviewPage: React.FC = () => {
               <span className="text-emerald-700 font-medium">
                 {stats?.activeDepartments ?? 0} Active
               </span>
-              <Link to="/admin/departments" className="text-indigo-600 font-semibold hover:underline flex items-center gap-0.5">
+              <Link to="/admin/academics" state={{ tab: 'departments' }} className="text-indigo-600 font-semibold hover:underline flex items-center gap-0.5">
                 Manage <ArrowRight className="h-3 w-3" />
               </Link>
             </div>
@@ -171,7 +171,7 @@ export const AdminOverviewPage: React.FC = () => {
               <span className="text-emerald-700 font-medium">
                 {stats?.activePrograms ?? 0} Active
               </span>
-              <Link to="/admin/programs" className="text-sky-600 font-semibold hover:underline flex items-center gap-0.5">
+              <Link to="/admin/academics" state={{ tab: 'programs' }} className="text-sky-600 font-semibold hover:underline flex items-center gap-0.5">
                 Manage <ArrowRight className="h-3 w-3" />
               </Link>
             </div>
@@ -272,7 +272,7 @@ export const AdminOverviewPage: React.FC = () => {
                 <span>Phone: <strong>{university?.phoneNumber || 'Not configured'}</strong></span>
               </div>
             </div>
-            <Link to="/admin/university">
+            <Link to="/admin/settings" state={{ tab: 'university' }}>
               <Button variant="outline" className="w-full text-xs border-purple-200 text-purple-700 hover:bg-purple-50">
                 Edit Institutional Profile <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
               </Button>
@@ -308,7 +308,7 @@ export const AdminOverviewPage: React.FC = () => {
               <p>• Referential protection: Deletion blocked if degree programs are attached</p>
               <p>• Real-time search, active/inactive filtering, and pagination</p>
             </div>
-            <Link to="/admin/departments">
+            <Link to="/admin/academics" state={{ tab: 'departments' }}>
               <Button variant="outline" className="w-full text-xs border-indigo-200 text-indigo-700 hover:bg-indigo-50">
                 Manage Departments ({stats?.totalDepartments ?? 0}) <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
               </Button>
@@ -344,7 +344,7 @@ export const AdminOverviewPage: React.FC = () => {
               <p>• Enforced bounds: Duration (1-7 yrs), Credits (30-250), Semesters (1-14)</p>
               <p>• Parent department validation across multi-tenant boundaries</p>
             </div>
-            <Link to="/admin/programs">
+            <Link to="/admin/academics" state={{ tab: 'programs' }}>
               <Button variant="outline" className="w-full text-xs border-sky-200 text-sky-700 hover:bg-sky-50">
                 Manage Degree Programs ({stats?.totalPrograms ?? 0}) <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
               </Button>
@@ -407,7 +407,7 @@ export const AdminOverviewPage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Link to="/admin/teachers" className="p-4 rounded-xl border border-slate-200 hover:border-purple-300 hover:shadow-sm transition-all bg-slate-50/50 block">
+          <Link to="/admin/faculties" className="p-4 rounded-xl border border-slate-200 hover:border-purple-300 hover:shadow-sm transition-all bg-slate-50/50 block">
             <h3 className="text-xs font-bold text-slate-800 flex items-center justify-between">
               Teacher Profiles <ArrowRight className="h-3 w-3 text-purple-600" />
             </h3>
@@ -416,7 +416,7 @@ export const AdminOverviewPage: React.FC = () => {
             </p>
           </Link>
 
-          <Link to="/admin/publications" className="p-4 rounded-xl border border-slate-200 hover:border-purple-300 hover:shadow-sm transition-all bg-slate-50/50 block">
+          <Link to="/admin/verify-publications" className="p-4 rounded-xl border border-slate-200 hover:border-purple-300 hover:shadow-sm transition-all bg-slate-50/50 block">
             <h3 className="text-xs font-bold text-slate-800 flex items-center justify-between">
               Verify Publications <ArrowRight className="h-3 w-3 text-purple-600" />
             </h3>
@@ -460,7 +460,7 @@ export const AdminOverviewPage: React.FC = () => {
               Inspect student submissions across all departments, track acceptance statuses, audit AI matching explanations, and authorize completions.
             </p>
           </div>
-          <Link to="/admin/proposals">
+          <Link to="/admin/fyp-proposal">
             <Button size="sm" className="bg-sky-600 hover:bg-sky-700 text-white gap-1.5 text-xs">
               Open Proposal Hub <ArrowRight className="h-3.5 w-3.5" />
             </Button>

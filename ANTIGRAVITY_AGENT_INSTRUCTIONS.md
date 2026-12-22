@@ -9,9 +9,9 @@
 
 - **Project Name:** SmartUni — AI-Powered Enterprise Multi-Tenant University Management & LMS Portal (Riphah International University)
 - **Architecture:** Monorepo (`client/` and `server/`)
-- **Current Completion Status:** **Steps 1 through 16.3 are 100% complete and fully verified.**
-- **Test Suite Pass Rate:** **326 / 326 Automated Tests Passing (100% across all 12 test suites)**
-- **TypeScript Status:** **0 compilation errors** on both client (`tsc -b && vite build`) and server (`tsc`).
+- **Current Completion Status:** **Steps 1 through 21 are implemented and verified.**
+- **Test Suite Pass Rate:** **333 / 333 Automated Tests Passing (100% across all 12 core backend suites)**
+- **TypeScript & Build Status:** **0 compilation errors** on both client (`tsc -b && vite build`) and server (`npm run build`).
 
 ---
 
@@ -66,7 +66,13 @@
 | **Step 14** | System Diagnostics & Dark Mode Polish | End-to-end bug fixes, dark mode toggle, strict role-based sidebar visibility | Full build & test passes |
 | **Step 15** | University Theme, Branding & Smooth Animations | Official Riphah International University Navy & Gold branding, Islamic arch crest logo, hero banner with tagline, 6-photo campus gallery, watermark overlay, smooth keyframe animations | 0 errors & 326 tests pass |
 | **Step 16** | Dynamic CGPA Tracker & Printable Academic Transcript | Backend GPA/CGPA engine, 4-semester realistic seed curriculum, Target CGPA & What-If simulator, printable official academic transcript | 0 errors & 326 tests pass |
-| **Step 16.2** | Save Semester Persistence & Multi-Semester CGPA | `StudentSemesterRecord` model, `POST/DELETE /grades/semesters`, interactive "Save Semester Result" UI, multi-semester accumulation | 0 errors & 330 tests pass |
+| **Step 16.2** | Save Semester Persistence & Multi-Semester CGPA | `StudentSemesterRecord` model, `POST/DELETE /grades/semesters`, interactive "Save Semester Result" UI, multi-semester accumulation | Verified (`npm run build`) |
+| **Step 16.3** | Custom Decimal Grade Points | Hybrid letter grade + decimal GPA (`0.00-4.00`) persistence and SGPA/CGPA recalculation | Verified (`npm run build`) |
+| **Step 17** | Dashboard Shell & Tailwind v4 Design System | `DashboardsLayout`, collapsible `Sidebar`, dynamic `Header` dropdown, Tailwind v4 `@theme inline` tokens | Verified (`npm run build`) |
+| **Step 18** | Teachers Explorer, CGPA Rebuild & Consolidated Nav | `/student/teachers` + `/student/teachers/:id`, rebuilt `/student/cgpa-tracking` with Recharts & removed Transcript, consolidated role navigation | Verified (`npm run build`) |
+| **Step 19** | 4-Step FYP Proposal Wizard & Team Approval Gate | `/student/proposals/new`, `AWAITING_TEAM_APPROVAL` status gate, `POST /proposals/:id/send-to-supervisor` | `proposal.test.ts` (37 tests) |
+| **Step 20** | Shared FYP Projects Workspace & Global Milestones | Auto-created shared workspace on proposal accept, Admin `MilestoneTemplate` deadlines, read-only Teacher view, 4-col Kanban + Calendar switcher | Verified (`npm run build`) |
+| **Step 21** | Text-Only Forum, Student Profiles & Support Tickets | Flair-only `ForumPost`/`ForumReply` with upvotes/downvotes & privacy mask, Student public/private profiles + 2 MB Base64 upload, locked identity fields (`403`), `/tickets` + `/admin/students` directory, centered Chatbot | Verified (`npm run build`) |
 
 ---
 
@@ -87,10 +93,16 @@ Whenever you extend or modify this codebase, **you must uphold these rules**:
    - Unauthorized navigation items MUST NOT be rendered.
    - Do NOT use disabled or greyed-out visual states (`isPlanned: true`). If a module is Admin-only, Students and Teachers must not see the icon or link at all.
 
-4. **Single Active FYP Proposal Lock (Step 5):**
-   - A student can only have ONE pending proposal at any time. Submitting another while one is pending will be rejected.
+4. **Single Active FYP Proposal Lock & Team Approval Gate:**
+   - A student can only have ONE active proposal (`AWAITING_TEAM_APPROVAL`, `PENDING`, `REVISION_REQUIRED`, or `ACCEPTED`) at a time.
+   - Proposals with invited teammates remain in `AWAITING_TEAM_APPROVAL` until 100% of teammates accept and the creator triggers `POST /api/v1/proposals/:id/send-to-supervisor`.
 
-5. **Token Security:**
+5. **Student Identity Lock, Project Read-Only & Privacy Guards:**
+   - `STUDENT` callers cannot directly modify `firstName`, `lastName`, `rollNo`/`identifier`, `departmentName`, or `programName` via `PATCH /api/v1/students/profile` or `PATCH /api/v1/users/me/profile` (`403 Forbidden`); changes go through Support Tickets (`/student/support/new?category=Profile+Update`) and Admin Students (`/admin/students/:id/edit`).
+   - Teachers have strictly read-only access to shared FYP Project Workspaces (`403 Forbidden` on mutating workspace calls).
+   - Private student profiles (`isProfilePublic: false`) return `403 Forbidden` to other students while remaining accessible to the owner, teachers, and admins.
+
+6. **Token Security:**
    - Do NOT store JWT access tokens in `localStorage`. They are stored in Zustand memory.
    - Refresh tokens are transmitted only via HttpOnly SameSite cookies.
 
@@ -100,19 +112,21 @@ Whenever you extend or modify this codebase, **you must uphold these rules**:
 
 To verify that the system remains healthy after making any code changes:
 
-### Run Complete Backend Test Suite (All 12 Modules):
+### Run Complete Backend Test Suite (All 12 Core Suites):
 ```powershell
 cd server
 npm run test:all
 ```
-*(Expected output: 326 / 326 tests passing, 0 failures).*
+*(Latest observed run: 333 / 333 assertions passing, 0 failures across the 12 core test suites).*
 
-### Test Frontend Build & Typecheck:
+### Build Backend & Frontend:
 ```powershell
-cd client
+cd server
+npm run build
+cd ../client
 npm run build
 ```
-*(Expected output: `tsc -b && vite build` completes with 0 errors).*
+*(Expected output: `tsc` and `tsc -b && vite build` complete with 0 errors).*
 
 ### Run Development Servers:
 - **Backend:**

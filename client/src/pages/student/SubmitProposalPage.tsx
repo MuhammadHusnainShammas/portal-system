@@ -19,13 +19,22 @@ import {
   Send,
 } from 'lucide-react';
 
-export const SubmitProposalPage: React.FC = () => {
+interface SubmitProposalProps {
+  initialSupervisorId?: string;
+  onBack?: () => void;
+}
+
+export const SubmitProposalPage: React.FC<SubmitProposalProps> = ({
+  initialSupervisorId: propSupervisorId,
+  onBack,
+}) => {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
 
-  // Check if supervisor was pre-selected from directory (via query param or state)
-  const initialSupervisorId = (location.state as any)?.supervisorId || '';
+  // Check if supervisor was pre-selected from directory (via prop or router state)
+  const initialSupervisorId =
+    propSupervisorId || (location.state as { supervisorId?: string } | null)?.supervisorId || '';
 
   const [step, setStep] = useState<number>(1);
   const [formData, setFormData] = useState({
@@ -166,7 +175,10 @@ export const SubmitProposalPage: React.FC = () => {
             </div>
 
             <div className="flex gap-3">
-              <Button onClick={() => navigate('/student/my-proposals')} className="gap-2">
+              <Button
+                onClick={() => (onBack ? onBack() : navigate('/student/proposals'))}
+                className="gap-2"
+              >
                 <FileText className="h-4 w-4" />
                 View & Manage My Active Proposal
               </Button>
@@ -234,7 +246,10 @@ export const SubmitProposalPage: React.FC = () => {
             )}
 
             <div className="flex justify-center gap-4">
-              <Button onClick={() => navigate('/student/my-proposals')} className="gap-2">
+              <Button
+                onClick={() => (onBack ? onBack() : navigate('/student/proposals'))}
+                className="gap-2"
+              >
                 <FileText className="h-4 w-4" />
                 Go to My Proposals
               </Button>
@@ -250,6 +265,16 @@ export const SubmitProposalPage: React.FC = () => {
       {/* Header */}
       <div className="flex items-center justify-between border-b border-slate-200 pb-5">
         <div>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-text hover:text-heading cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to My Proposals
+            </button>
+          )}
           <h1 className="text-2xl font-bold text-slate-900">Submit FYP Proposal</h1>
           <p className="text-sm text-slate-500 mt-1">
             Author your Final Year Project proposal with integrated AI compatibility matching.
@@ -379,7 +404,7 @@ export const SubmitProposalPage: React.FC = () => {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => navigate('/supervisors')}
+                  onClick={() => navigate('/student/teachers')}
                   className="text-xs gap-1"
                 >
                   <GraduationCap className="h-3.5 w-3.5" />

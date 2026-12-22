@@ -1,8 +1,22 @@
 import { Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { User } from '../../models/User.js';
+import { BlockedUser } from '../../models/BlockedUser.js';
+import { FYPProposal, ProposalStatus } from '../../models/FYPProposal.js';
+import { ProjectWorkspace, WorkspaceStatus } from '../../models/ProjectWorkspace.js';
+import { University } from '../../models/University.js';
+import { Enrollment } from '../../models/Enrollment.js';
+import { Department } from '../../models/Department.js';
+import { Program } from '../../models/Program.js';
+import { AcademicSemester } from '../../models/AcademicSemester.js';
+import { StudentSemesterRecord } from '../../models/StudentSemesterRecord.js';
+import { UserRole } from '../../constants/roles.js';
+import { TeacherProfileService } from '../teacherProfiles/teacherProfile.service.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
 import { logger } from '../../utils/logger.js';
+import { validateAvatarInput } from '../../utils/avatarValidation.js';
+
+const escapeRegex = (val: string) => val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export class UserController {
   /**
@@ -33,6 +47,13 @@ export class UserController {
 
       user.isApproved = true;
       await user.save();
+
+      if (user.role === UserRole.TEACHER) {
+        await TeacherProfileService.ensureProfilesForApprovedTeacher(
+          user,
+          (req as any).user?.userId
+        );
+      }
 
       logger.info(`User ${user.email} (${user._id}) approved by admin ${(req as any).user?.userId}`);
 
@@ -177,6 +198,487 @@ export class UserController {
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to retrieve user';
+      ApiResponse.error(res, message, 500);
+    }
+  }
+
+  /**
+   * GET /api/v1/users/students/search
+   * Search classmates within university for teammate invitations.
+   * Excludes blocked users and flags students already in an active FYP or active proposal.
+   */
+  public static async searchStudentsForInvite(req: Request, res: Response): Promise<void> {
+    try {
+      const callerId = req.user!.userId;
+      const universityId = req.user!.universityId;
+      const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+
+      const callerObjId = new Types.ObjectId(callerId);
+      const uniObjId = new Types.ObjectId(universityId);
+
+      // Gather bidirectional block relationships involving caller
+      const blockLinks = await BlockedUser.find({
+        universityId: uniObjId,
+        $or: [{ blockerId: callerObjId }, { blockedId: callerObjId }],
+      }).lean();
+
+      const excludedIds = new Set<string>([callerId]);
+      blockLinks.forEach((b) => {
+        excludedIds.add(b.blockerId.toString());
+        excludedIds.add(b.blockedId.toString());
+      });
+
+      const filter: any = {
+        universityId: uniObjId,
+        role: UserRole.STUDENT,
+        isApproved: true,
+        _id: { $nin: Array.from(excludedIds).map((id) => new Types.ObjectId(id)) },
+      };
+
+      if (search) {
+        const regex = new RegExp(escapeRegex(search), 'i');
+        filter.$or = [
+          { firstName: regex },
+          { lastName: regex },
+          { email: regex },
+          { identifier: regex },
+          {
+            $expr: {
+              $regexMatch: {
+                input: { $concat: ['$firstName', ' ', '$lastName'] },
+                regex: regex.source,
+                options: 'i',
+              },
+            },
+          },
+        ];
+      }
+
+      const students = await User.find(filter)
+        .select('firstName lastName email identifier')
+        .sort({ firstName: 1, lastName: 1 })
+        .limit(25)
+        .lean();
+
+      const studentIds = students.map((s) => s._id);
+
+      // Detect students busy in an active proposal or active FYP workspace
+      const [activeProposals, activeWorkspaces] = await Promise.all([
+        FYPProposal.find({
+          universityId: uniObjId,
+          status: {
+            $in: [
+              ProposalStatus.AWAITING_TEAM_APPROVAL,
+              ProposalStatus.PENDING,
+              ProposalStatus.REVISION_REQUESTED,
+              ProposalStatus.ACCEPTED,
+            ],
+          },
+          $or: [
+            { studentId: { $in: studentIds } },
+            {
+              invitedStudents: {
+                $elemMatch: { studentId: { $in: studentIds }, status: 'ACCEPTED' },
+              },
+            },
+          ],
+        })
+          .select('studentId invitedStudents')
+          .lean(),
+        ProjectWorkspace.find({
+          universityId: uniObjId,
+          status: { $in: [WorkspaceStatus.IN_PROGRESS, WorkspaceStatus.COMPLETED] },
+          $or: [{ studentId: { $in: studentIds } }, { members: { $in: studentIds } }],
+        })
+          .select('studentId members')
+          .lean(),
+      ]);
+
+      const busyStudentIds = new Set<string>();
+      activeProposals.forEach((p: any) => {
+        if (p.studentId) busyStudentIds.add(p.studentId.toString());
+        (p.invitedStudents || []).forEach((inv: any) => {
+          if (inv.status === 'ACCEPTED' && inv.studentId) {
+            busyStudentIds.add(inv.studentId.toString());
+          }
+        });
+      });
+      activeWorkspaces.forEach((w: any) => {
+        if (w.studentId) busyStudentIds.add(w.studentId.toString());
+        (w.members || []).forEach((m: any) => {
+          if (m) busyStudentIds.add(m.toString());
+        });
+      });
+
+      const formatted = students.map((s: any) => {
+        const idStr = s._id.toString();
+        return {
+          id: idStr,
+          firstName: s.firstName,
+          lastName: s.lastName,
+          email: s.email,
+          identifier: s.identifier,
+          isBusyInActiveFyp: busyStudentIds.has(idStr),
+        };
+      });
+
+      ApiResponse.success(res, 'Students retrieved successfully', { students: formatted });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to search students';
+      ApiResponse.error(res, message, 500);
+    }
+  }
+
+  /**
+   * GET /api/v1/users/blocks
+   * Lists users blocked by the authenticated user.
+   */
+  public static async getBlockedUsers(req: Request, res: Response): Promise<void> {
+    try {
+      const blockerId = req.user!.userId;
+      const universityId = req.user!.universityId;
+
+      const records = await BlockedUser.find({
+        blockerId: new Types.ObjectId(blockerId),
+        universityId: new Types.ObjectId(universityId),
+      })
+        .populate('blockedId', 'firstName lastName email role identifier')
+        .sort({ createdAt: -1 })
+        .lean();
+
+      const blockedUsers = records
+        .filter((r: any) => r.blockedId)
+        .map((r: any) => ({
+          blockId: r._id.toString(),
+          userId: r.blockedId._id.toString(),
+          firstName: r.blockedId.firstName,
+          lastName: r.blockedId.lastName,
+          email: r.blockedId.email,
+          role: r.blockedId.role,
+          identifier: r.blockedId.identifier,
+          reason: r.reason,
+          blockedAt: r.createdAt,
+        }));
+
+      ApiResponse.success(res, 'Blocked users retrieved', { blockedUsers });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to load blocked users';
+      ApiResponse.error(res, message, 500);
+    }
+  }
+
+  /**
+   * POST /api/v1/users/blocks
+   * Blocks a target user within the same university.
+   */
+  public static async blockUser(req: Request, res: Response): Promise<void> {
+    try {
+      const blockerId = req.user!.userId;
+      const universityId = req.user!.universityId;
+      const { blockedUserId, reason } = req.body;
+
+      if (!blockedUserId || !Types.ObjectId.isValid(blockedUserId)) {
+        ApiResponse.badRequest(res, 'Valid target user ID is required');
+        return;
+      }
+
+      if (blockedUserId === blockerId) {
+        ApiResponse.badRequest(res, 'You cannot block yourself');
+        return;
+      }
+
+      const target = await User.findOne({
+        _id: new Types.ObjectId(blockedUserId),
+        universityId: new Types.ObjectId(universityId),
+      }).select('firstName lastName email role');
+
+      if (!target) {
+        ApiResponse.notFound(res, 'Target user not found in your university');
+        return;
+      }
+
+      if (target.role === UserRole.ADMIN) {
+        ApiResponse.forbidden(res, 'Administrators cannot be blocked');
+        return;
+      }
+
+      await BlockedUser.findOneAndUpdate(
+        {
+          blockerId: new Types.ObjectId(blockerId),
+          blockedId: new Types.ObjectId(blockedUserId),
+        },
+        {
+          universityId: new Types.ObjectId(universityId),
+          blockerId: new Types.ObjectId(blockerId),
+          blockedId: new Types.ObjectId(blockedUserId),
+          reason: typeof reason === 'string' ? reason.trim() : undefined,
+        },
+        { upsert: true, new: true }
+      );
+
+      ApiResponse.success(res, `${target.firstName} ${target.lastName} has been blocked`, {
+        blockedUserId,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to block user';
+      ApiResponse.error(res, message, 500);
+    }
+  }
+
+  /**
+   * DELETE /api/v1/users/blocks/:userId
+   * Unblocks a previously blocked user.
+   */
+  public static async unblockUser(req: Request, res: Response): Promise<void> {
+    try {
+      const blockerId = req.user!.userId;
+      const universityId = req.user!.universityId;
+      const targetUserId = req.params.userId;
+
+      if (!Types.ObjectId.isValid(targetUserId)) {
+        ApiResponse.badRequest(res, 'Invalid user ID format');
+        return;
+      }
+
+      await BlockedUser.findOneAndDelete({
+        blockerId: new Types.ObjectId(blockerId),
+        blockedId: new Types.ObjectId(targetUserId),
+        universityId: new Types.ObjectId(universityId),
+      });
+
+      ApiResponse.success(res, 'User unblocked successfully', { userId: targetUserId });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to unblock user';
+      ApiResponse.error(res, message, 500);
+    }
+  }
+
+  /**
+   * PATCH /api/v1/users/me/forum-privacy
+   * Updates Student's Forum name visibility preference (hideNameInForum).
+   */
+  public static async updateMyForumPrivacy(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user!.userId;
+      const { hideNameInForum } = req.body;
+
+      if (typeof hideNameInForum !== 'boolean') {
+        ApiResponse.badRequest(res, 'hideNameInForum boolean value is required');
+        return;
+      }
+
+      const user = await User.findByIdAndUpdate(
+        userId,
+        { $set: { hideNameInForum } },
+        { new: true }
+      ).select('-passwordHash');
+
+      if (!user) {
+        ApiResponse.notFound(res, 'User not found');
+        return;
+      }
+
+      ApiResponse.success(res, 'Forum privacy setting updated', {
+        hideNameInForum: Boolean(user.hideNameInForum),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to update forum privacy';
+      ApiResponse.error(res, message, 500);
+    }
+  }
+
+  /**
+   * GET /api/v1/users/me/profile
+   * Returns authenticated user's profile and institutional academic details.
+   */
+  public static async getMyProfile(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user!.userId;
+      const universityId = req.user!.universityId;
+
+      const [user, university] = await Promise.all([
+        User.findById(userId).lean(),
+        University.findById(universityId).select('name code').lean(),
+      ]);
+
+      if (!user) {
+        ApiResponse.notFound(res, 'User not found');
+        return;
+      }
+
+      let resolvedDepartment = user.departmentName || '';
+      let resolvedProgram = user.programName || '';
+      let resolvedSemester = user.semesterLabel || '';
+
+      if (user.role === UserRole.STUDENT) {
+        const [latestEnrollment, latestSemRecord, activeSemester, defaultProgram, defaultDepartment] =
+          await Promise.all([
+            Enrollment.findOne({ studentId: user._id, universityId: user.universityId })
+              .sort({ createdAt: -1 })
+              .populate({
+                path: 'courseId',
+                select: 'departmentId programId',
+                populate: [
+                  { path: 'departmentId', select: 'name code' },
+                  { path: 'programId', select: 'name code degreeLevel' },
+                ],
+              })
+              .populate('semesterId', 'name')
+              .lean(),
+            StudentSemesterRecord.findOne({ studentId: user._id, universityId: user.universityId })
+              .sort({ semesterNumber: -1, createdAt: -1 })
+              .lean(),
+            AcademicSemester.findOne({ universityId: user.universityId, isActive: true })
+              .select('name')
+              .lean(),
+            Program.findOne({ universityId: user.universityId, isActive: true })
+              .select('name code degreeLevel')
+              .lean(),
+            Department.findOne({ universityId: user.universityId, isActive: true })
+              .select('name code')
+              .lean(),
+          ]);
+
+        const enrolledCourse: any = latestEnrollment?.courseId;
+        if (!resolvedDepartment) {
+          resolvedDepartment =
+            enrolledCourse?.departmentId?.name || defaultDepartment?.name || 'Software Engineering';
+        }
+        if (!resolvedProgram) {
+          resolvedProgram =
+            enrolledCourse?.programId?.name || defaultProgram?.name || 'BS Software Engineering';
+        }
+        if (!resolvedSemester) {
+          resolvedSemester =
+            (latestEnrollment?.semesterId as any)?.name ||
+            latestSemRecord?.semesterName ||
+            activeSemester?.name ||
+            'Current Semester';
+        }
+      }
+
+      ApiResponse.success(res, 'Profile retrieved successfully', {
+        user: {
+          id: user._id.toString(),
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          role: user.role,
+          universityId: user.universityId.toString(),
+          identifier: user.identifier,
+          avatarUrl: user.avatarUrl || '',
+          phone: user.phone || '',
+          bio: user.bio || '',
+          departmentName: resolvedDepartment,
+          programName: resolvedProgram,
+          semesterLabel: resolvedSemester,
+          status: user.status,
+          isApproved: user.isApproved,
+          hideNameInForum: Boolean(user.hideNameInForum),
+        },
+        academic: {
+          universityName: university?.name || 'Riphah International University',
+          universityCode: university?.code || '',
+          department: resolvedDepartment,
+          program: resolvedProgram,
+          semester: resolvedSemester,
+          rollNumber: user.identifier || 'Not Assigned',
+        },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to load profile';
+      ApiResponse.error(res, message, 500);
+    }
+  }
+
+  /**
+   * PATCH /api/v1/users/me/profile
+   * Updates editable personal fields on the logged-in user's document.
+   */
+  public static async updateMyProfile(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = req.user!.userId;
+      const { firstName, lastName, avatarUrl, phone, bio, departmentName, programName, semesterLabel } =
+        req.body;
+
+      const user = await User.findById(userId);
+      if (!user) {
+        ApiResponse.notFound(res, 'User not found');
+        return;
+      }
+
+      if (user.role === UserRole.STUDENT) {
+        const lockedAttempt =
+          (firstName !== undefined && String(firstName).trim() !== user.firstName) ||
+          (lastName !== undefined && String(lastName).trim() !== user.lastName) ||
+          (departmentName !== undefined &&
+            String(departmentName).trim() !== (user.departmentName || '')) ||
+          (programName !== undefined &&
+            String(programName).trim() !== (user.programName || ''));
+        if (lockedAttempt) {
+          ApiResponse.error(
+            res,
+            'Name, Department, and Program are locked for students. Please submit a Profile Update support ticket.',
+            403
+          );
+          return;
+        }
+      } else {
+        if (typeof firstName === 'string' && firstName.trim().length >= 2) {
+          user.firstName = firstName.trim();
+        }
+        if (typeof lastName === 'string' && lastName.trim().length >= 2) {
+          user.lastName = lastName.trim();
+        }
+        if (departmentName !== undefined) {
+          user.departmentName = typeof departmentName === 'string' ? departmentName.trim().slice(0, 120) : '';
+        }
+        if (programName !== undefined) {
+          user.programName = typeof programName === 'string' ? programName.trim().slice(0, 120) : '';
+        }
+      }
+      if (avatarUrl !== undefined) {
+        const avatarCheck = validateAvatarInput(avatarUrl);
+        if (!avatarCheck.ok) {
+          ApiResponse.badRequest(res, avatarCheck.message);
+          return;
+        }
+        user.avatarUrl = avatarCheck.value;
+      }
+      if (phone !== undefined) {
+        user.phone = typeof phone === 'string' ? phone.trim().slice(0, 30) : '';
+      }
+      if (bio !== undefined) {
+        user.bio = typeof bio === 'string' ? bio.trim().slice(0, 600) : '';
+      }
+      if (semesterLabel !== undefined) {
+        user.semesterLabel = typeof semesterLabel === 'string' ? semesterLabel.trim().slice(0, 60) : '';
+      }
+
+      await user.save();
+
+      ApiResponse.success(res, 'Profile updated successfully', {
+        user: {
+          id: user._id.toString(),
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          role: user.role,
+          universityId: user.universityId.toString(),
+          identifier: user.identifier,
+          avatarUrl: user.avatarUrl || '',
+          phone: user.phone || '',
+          bio: user.bio || '',
+          departmentName: user.departmentName || '',
+          programName: user.programName || '',
+          semesterLabel: user.semesterLabel || '',
+          status: user.status,
+          isApproved: user.isApproved,
+          hideNameInForum: Boolean(user.hideNameInForum),
+        },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to update profile';
       ApiResponse.error(res, message, 500);
     }
   }

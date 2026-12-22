@@ -2,6 +2,7 @@ import { apiClient } from './apiClient.js';
 import {
   IProjectWorkspace,
   IMilestone,
+  IMilestoneTemplate,
   IMeeting,
   WorkspaceStatus,
   CreateMilestoneInput,
@@ -10,6 +11,8 @@ import {
   CreateMeetingInput,
   UpdateMeetingInput,
   MilestoneStats,
+  BoardTaskStatus,
+  BoardTaskPriority,
 } from '../types/workspace.js';
 
 interface ApiResponse<T> {
@@ -42,6 +45,8 @@ export const workspaceService = {
       stats: {
         totalMilestones: number;
         approvedMilestones: number;
+        totalTasks?: number;
+        completedTasks?: number;
         submittedAwaitingReview: number;
         progressPercentage: number;
       };
@@ -55,6 +60,8 @@ export const workspaceService = {
           stats: {
             totalMilestones: number;
             approvedMilestones: number;
+            totalTasks?: number;
+            completedTasks?: number;
             submittedAwaitingReview: number;
             progressPercentage: number;
           };
@@ -78,7 +85,120 @@ export const workspaceService = {
     return res.data.data!.workspace;
   },
 
-  // --- Milestones ---
+  // --- Admin-Managed Global FYP Milestone Templates ---
+
+  getMilestoneTemplates: async (): Promise<IMilestoneTemplate[]> => {
+    const res = await apiClient.get<ApiResponse<{ templates: IMilestoneTemplate[] }>>(
+      '/workspaces/milestone-templates'
+    );
+    return res.data.data?.templates || [];
+  },
+
+  createMilestoneTemplate: async (payload: {
+    title: string;
+    description?: string;
+    dueDate: string;
+    order?: number;
+    isActive?: boolean;
+  }): Promise<IMilestoneTemplate> => {
+    const res = await apiClient.post<ApiResponse<{ template: IMilestoneTemplate }>>(
+      '/workspaces/milestone-templates',
+      payload
+    );
+    return res.data.data!.template;
+  },
+
+  updateMilestoneTemplate: async (
+    templateId: string,
+    payload: {
+      title?: string;
+      description?: string;
+      dueDate?: string;
+      order?: number;
+      isActive?: boolean;
+    }
+  ): Promise<IMilestoneTemplate> => {
+    const res = await apiClient.patch<ApiResponse<{ template: IMilestoneTemplate }>>(
+      `/workspaces/milestone-templates/${templateId}`,
+      payload
+    );
+    return res.data.data!.template;
+  },
+
+  deleteMilestoneTemplate: async (templateId: string): Promise<void> => {
+    await apiClient.delete(`/workspaces/milestone-templates/${templateId}`);
+  },
+
+  reorderMilestoneTemplates: async (orderedIds: string[]): Promise<IMilestoneTemplate[]> => {
+    const res = await apiClient.patch<ApiResponse<{ templates: IMilestoneTemplate[] }>>(
+      '/workspaces/milestone-templates/reorder',
+      { orderedIds }
+    );
+    return res.data.data?.templates || [];
+  },
+
+  // --- Shared Project Milestones Toggle & Kanban Board ---
+
+  toggleWorkspaceMilestone: async (
+    workspaceId: string,
+    milestoneId: string,
+    completed: boolean
+  ): Promise<IProjectWorkspace> => {
+    const res = await apiClient.patch<ApiResponse<{ workspace: IProjectWorkspace }>>(
+      `/workspaces/${workspaceId}/milestones/${milestoneId}/toggle`,
+      { completed }
+    );
+    return res.data.data!.workspace;
+  },
+
+  createBoardTask: async (
+    workspaceId: string,
+    payload: {
+      title: string;
+      description?: string;
+      status?: BoardTaskStatus;
+      priority?: BoardTaskPriority;
+      tags?: string[];
+      dueDate?: string | null;
+      assigneeId?: string | null;
+    }
+  ): Promise<IProjectWorkspace> => {
+    const res = await apiClient.post<ApiResponse<{ workspace: IProjectWorkspace }>>(
+      `/workspaces/${workspaceId}/tasks`,
+      payload
+    );
+    return res.data.data!.workspace;
+  },
+
+  updateBoardTask: async (
+    workspaceId: string,
+    taskId: string,
+    payload: {
+      title?: string;
+      description?: string;
+      status?: BoardTaskStatus;
+      priority?: BoardTaskPriority;
+      tags?: string[];
+      dueDate?: string | null;
+      assigneeId?: string | null;
+      order?: number;
+    }
+  ): Promise<IProjectWorkspace> => {
+    const res = await apiClient.patch<ApiResponse<{ workspace: IProjectWorkspace }>>(
+      `/workspaces/${workspaceId}/tasks/${taskId}`,
+      payload
+    );
+    return res.data.data!.workspace;
+  },
+
+  deleteBoardTask: async (workspaceId: string, taskId: string): Promise<IProjectWorkspace> => {
+    const res = await apiClient.delete<ApiResponse<{ workspace: IProjectWorkspace }>>(
+      `/workspaces/${workspaceId}/tasks/${taskId}`
+    );
+    return res.data.data!.workspace;
+  },
+
+  // --- Legacy / Academic Milestones & Meetings ---
 
   getWorkspaceMilestones: async (workspaceId: string): Promise<IMilestone[]> => {
     const res = await apiClient.get<ApiResponse<{ milestones: IMilestone[] }>>(
@@ -113,8 +233,6 @@ export const workspaceService = {
     );
     return res.data.data!.milestone;
   },
-
-  // --- Meetings ---
 
   getWorkspaceMeetings: async (workspaceId: string): Promise<IMeeting[]> => {
     const res = await apiClient.get<ApiResponse<{ meetings: IMeeting[] }>>(

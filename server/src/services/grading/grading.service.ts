@@ -288,10 +288,10 @@ export class GradingService {
       throw error;
     }
 
-    if (!payload.courses || !Array.isArray(payload.courses) || payload.courses.length === 0) {
-      const error: any = new Error('At least one course is required to save a semester record.');
+    if (!payload.courses || !Array.isArray(payload.courses)) {
+      const error: any = new Error('Courses array is required.');
       error.statusCode = 400;
-      error.code = 'NO_COURSES_PROVIDED';
+      error.code = 'INVALID_COURSES_PAYLOAD';
       throw error;
     }
 
@@ -413,6 +413,58 @@ export class GradingService {
     const updatedTranscript = await this.getStudentTranscript(universityId, studentId);
     return {
       savedRecord: recordDoc,
+      transcript: updatedTranscript,
+      ...updatedTranscript,
+    };
+  }
+
+  /**
+   * Updates semester metadata (name, semester number, academic year) without overwriting courses.
+   */
+  public static async updateSemesterMetadata(
+    universityId: string,
+    studentId: string,
+    semesterId: string,
+    payload: {
+      semesterName?: string;
+      semesterNumber?: number;
+      academicYear?: string;
+    }
+  ): Promise<any> {
+    if (!Types.ObjectId.isValid(semesterId)) {
+      const error: any = new Error('Invalid semester ID.');
+      error.statusCode = 400;
+      error.code = 'INVALID_SEMESTER_ID';
+      throw error;
+    }
+
+    const existing = await StudentSemesterRecord.findOne({
+      _id: new Types.ObjectId(semesterId),
+      studentId: new Types.ObjectId(studentId),
+      universityId: new Types.ObjectId(universityId),
+    });
+
+    if (!existing) {
+      const error: any = new Error('Semester record not found.');
+      error.statusCode = 404;
+      error.code = 'SEMESTER_NOT_FOUND';
+      throw error;
+    }
+
+    if (payload.semesterName !== undefined && payload.semesterName.trim()) {
+      existing.semesterName = payload.semesterName.trim();
+    }
+    if (payload.semesterNumber !== undefined && !isNaN(Number(payload.semesterNumber))) {
+      existing.semesterNumber = Number(payload.semesterNumber);
+    }
+    if (payload.academicYear !== undefined) {
+      existing.academicYear = payload.academicYear.trim();
+    }
+
+    await existing.save();
+    const updatedTranscript = await this.getStudentTranscript(universityId, studentId);
+    return {
+      savedRecord: existing,
       transcript: updatedTranscript,
       ...updatedTranscript,
     };

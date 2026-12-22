@@ -1,7 +1,7 @@
 # Database Architecture & Schema Specification
 ## AI-Powered Smart University Management & Learning Portal (SmartUni)
 
-**Document Version:** 1.5.0  
+**Document Version:** 2.1.0  
 **Database Engine:** MongoDB 6.0+ (Mongoose ODM)  
 **Multi-Tenant Strategy:** Shared Database with Tenant-Discriminator Compound Indexing (`universityId`)
 
@@ -981,6 +981,109 @@ export interface IJobPosting {
 - **Student Privacy Shield:** Profiles with `isPublic: false` are strictly omitted from public directory queries.
 - **Auto-Expiration Filter:** Job board queries automatically restrict listings to `isActive: true` and `expiresAt: { $gte: new Date() }` unless explicitly overridden by authorized posters/admins.
 - **Opportunity Ownership Guard:** Only the author of the job posting or an administrator can close (`isActive: false`) or permanently delete an opportunity.
+
+---
+
+## 14. Dynamic CGPA Persistence (`studentsemesterrecords`) (Step 16.2 – 16.3)
+
+Stores student-managed semester coursework and exact decimal grade points (`0.00 – 4.00`) to compute SGPA and cumulative CGPA across semesters.
+
+```typescript
+interface IStudentSemesterRecord {
+  _id: ObjectId;
+  studentId: ObjectId;          // Ref: User
+  universityId: ObjectId;       // Ref: University
+  semesterName: string;         // e.g., "Fall 2024"
+  semesterNumber: number;
+  courses: Array<{
+    courseCode?: string;
+    courseTitle: string;
+    creditHours: number;
+    marks?: number;
+    gradeLetter: string;
+    gradePoints: number;        // Explicit decimal 0.00 - 4.00 supported
+    qualityPoints: number;
+  }>;
+  sgpa: number;
+  semesterCredits: number;
+  earnedCredits: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+```
+
+---
+
+## 15. Global FYP Milestones, Text-Only Forum & Blocking (Steps 20 – 21)
+
+### 15.1 MilestoneTemplate (`milestonetemplates`)
+Admin-managed global university FYP deadlines tracked per `ProjectWorkspace`.
+```typescript
+interface IMilestoneTemplate {
+  _id: ObjectId;
+  universityId: ObjectId;
+  title: string;
+  description?: string;
+  dueDate: Date;
+  order: number;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+```
+
+### 15.2 ForumPost (`forumposts`) & ForumReply (`forumreplies`)
+Text-only campus forum models supporting flair filtering (`Discussion`, `Help`, `Question`, `Resource`, `Bug/Issue`, `Announcement`), nested replies (`parentReplyId`), and upvote/downvote arrays.
+```typescript
+interface IForumPost {
+  _id: ObjectId;
+  universityId: ObjectId;
+  title: string;                // max 180 chars
+  body: string;                 // text-only, max 10,000 chars
+  category?: string;            // optional legacy field (default: "General")
+  flair: 'Discussion' | 'Help' | 'Question' | 'Resource' | 'Bug/Issue' | 'Announcement';
+  author: ObjectId;             // Ref: User
+  upvotes: ObjectId[];
+  downvotes: ObjectId[];
+  replyCount: number;
+  editedAt?: Date;
+}
+
+interface IForumReply {
+  _id: ObjectId;
+  universityId: ObjectId;
+  postId: ObjectId;             // Ref: ForumPost
+  parentReplyId: ObjectId | null;
+  body: string;
+  author: ObjectId;             // Ref: User
+  upvotes: ObjectId[];
+  downvotes: ObjectId[];
+  editedAt?: Date;
+}
+```
+
+### 15.3 BlockedUser (`blockedusers`)
+Prevents blocked users from proposing or inviting across FYP workflows.
+
+---
+
+## 16. Student Profile Extensions & Support Ticket Attachments (Step 21)
+
+### 16.1 User Profile & Privacy Fields (`users`)
+Extended `User` (`User.ts`) with:
+- `avatarUrl?: string` (validated Base64 data URL up to 2 MB or HTTP/relative path)
+- `phone?: string`, `bio?: string`, `skills?: string[]`
+- `departmentName?: string`, `programName?: string`, `semesterLabel?: string`
+- `isProfilePublic: boolean` (default `true`; enforced on `GET /api/v1/students/:id/profile`)
+- `hideNameInForum: boolean` (default `false`; masks name for student peers in Forum responses)
+- `socialLinks?: { github?: string; linkedin?: string; portfolio?: string }`
+
+### 16.2 SupportTicket Extensions (`supporttickets`)
+Extended `SupportTicket` (`SupportTicket.ts`) with:
+- `category` supporting `"Profile Update"`, `"Academic"`, `"Technical"`, `"FYP / Proposal"`, `"General"`
+- `image?: string` (validated Base64 PNG/JPG/WEBP/GIF up to 2 MB)
+- `status`: `OPEN | IN_PROGRESS | RESOLVED | CLOSED`
+- `adminResponse?: string`, `resolvedAt?: Date`, `resolvedBy?: ObjectId`
 
 
 

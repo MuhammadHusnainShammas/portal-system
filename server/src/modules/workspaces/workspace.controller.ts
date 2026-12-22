@@ -201,4 +201,131 @@ export class WorkspaceController {
       next(error);
     }
   }
+
+  // ============================================================
+  // ADMIN-MANAGED GLOBAL FYP MILESTONE TEMPLATES
+  // ============================================================
+
+  public static async getMilestoneTemplates(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const templates = await WorkspaceService.getMilestoneTemplates(
+        req.user!.universityId,
+        req.user!.role
+      );
+      ApiResponse.success(res, 'Global FYP milestone templates retrieved', { templates });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async createMilestoneTemplate(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const template = await WorkspaceService.createMilestoneTemplate(
+        req.user!.universityId,
+        req.user!.userId,
+        req.body
+      );
+      ApiResponse.created(res, 'Global milestone created successfully', { template });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async updateMilestoneTemplate(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const template = await WorkspaceService.updateMilestoneTemplate(
+        req.params.templateId,
+        req.user!.universityId,
+        req.body
+      );
+      ApiResponse.success(res, 'Global milestone updated successfully', { template });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async deleteMilestoneTemplate(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await WorkspaceService.deleteMilestoneTemplate(req.params.templateId, req.user!.universityId);
+      ApiResponse.success(res, 'Global milestone deleted successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async reorderMilestoneTemplates(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const templates = await WorkspaceService.reorderMilestoneTemplates(
+        req.user!.universityId,
+        req.body.orderedIds
+      );
+      ApiResponse.success(res, 'Global milestones reordered successfully', { templates });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // --- Shared FYP Project Board & Student Milestone Toggle (Teacher Read-Only) ---
+
+  public static async toggleWorkspaceMilestone(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const workspace = await WorkspaceService.toggleWorkspaceMilestone(
+        req.params.workspaceId,
+        req.params.milestoneId,
+        req.user!.userId,
+        req.user!.role,
+        req.user!.universityId,
+        Boolean(req.body.completed)
+      );
+      ApiResponse.success(res, 'Project milestone completion updated', { workspace });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async createBoardTask(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const workspace = await WorkspaceService.createBoardTask(
+        req.params.workspaceId,
+        req.user!.userId,
+        req.user!.role,
+        req.user!.universityId,
+        req.body
+      );
+      ApiResponse.created(res, 'Board task created', { workspace });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async updateBoardTask(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const workspace = await WorkspaceService.updateBoardTask(
+        req.params.workspaceId,
+        req.params.taskId,
+        req.user!.userId,
+        req.user!.role,
+        req.user!.universityId,
+        req.body
+      );
+      ApiResponse.success(res, 'Board task updated', { workspace });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async deleteBoardTask(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const workspace = await WorkspaceService.deleteBoardTask(
+        req.params.workspaceId,
+        req.params.taskId,
+        req.user!.userId,
+        req.user!.role,
+        req.user!.universityId
+      );
+      ApiResponse.success(res, 'Board task deleted', { workspace });
+    } catch (error) {
+      next(error);
+    }
+  }
 }

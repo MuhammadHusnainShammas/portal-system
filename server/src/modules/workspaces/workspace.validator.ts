@@ -7,6 +7,50 @@ export const updateWorkspaceStatusSchema = z.object({
   status: z.nativeEnum(WorkspaceStatus),
 });
 
+export const createMilestoneTemplateSchema = z.object({
+  title: z.string().trim().min(2, 'Milestone title must be at least 2 characters').max(180),
+  description: z.string().trim().max(1000).optional().default(''),
+  dueDate: z.string().or(z.date()).transform((val) => new Date(val)),
+  order: z.number().int().min(1).optional(),
+  isActive: z.boolean().optional().default(true),
+});
+
+export const updateMilestoneTemplateSchema = createMilestoneTemplateSchema.partial();
+
+export const reorderMilestoneTemplatesSchema = z.object({
+  orderedIds: z.array(z.string().trim().min(1)).min(1, 'At least one milestone ID is required'),
+});
+
+export const toggleWorkspaceMilestoneSchema = z.object({
+  completed: z.boolean(),
+});
+
+export const createBoardTaskSchema = z.object({
+  title: z.string().trim().min(2, 'Task title must be at least 2 characters').max(200),
+  description: z.string().trim().max(2000).optional().default(''),
+  status: z.enum(['TODO', 'IN_PROGRESS', 'UNDER_REVIEW', 'COMPLETED']).optional().default('TODO'),
+  priority: z.enum(['HIGH', 'MEDIUM', 'LOW']).optional().default('MEDIUM'),
+  tags: z.array(z.string().trim().min(1).max(30)).max(8).optional().default([]),
+  dueDate: z
+    .string()
+    .or(z.date())
+    .nullable()
+    .optional()
+    .transform((val) => (val ? new Date(val) : undefined)),
+  assigneeId: z.string().trim().optional().nullable(),
+});
+
+export const updateBoardTaskSchema = createBoardTaskSchema.partial().extend({
+  order: z.number().int().optional(),
+});
+
+export type CreateMilestoneTemplateInput = z.infer<typeof createMilestoneTemplateSchema>;
+export type UpdateMilestoneTemplateInput = z.infer<typeof updateMilestoneTemplateSchema>;
+export type ReorderMilestoneTemplatesInput = z.infer<typeof reorderMilestoneTemplatesSchema>;
+export type ToggleWorkspaceMilestoneInput = z.infer<typeof toggleWorkspaceMilestoneSchema>;
+export type CreateBoardTaskInput = z.infer<typeof createBoardTaskSchema>;
+export type UpdateBoardTaskInput = z.infer<typeof updateBoardTaskSchema>;
+
 export const createMilestoneSchema = z.object({
   title: z
     .string()

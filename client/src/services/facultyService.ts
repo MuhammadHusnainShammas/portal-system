@@ -320,8 +320,8 @@ export const facultyService = {
     return res.data.data.supervisor;
   },
 
-  getSupervisorDetails: async (id: string): Promise<any> => {
-    const res = await apiClient.get<ApiResponse<{ supervisor: any }>>(`/supervisors/${id}`);
+  getSupervisorDetails: async (id: string): Promise<SupervisorProfile> => {
+    const res = await apiClient.get<ApiResponse<{ supervisor: SupervisorProfile }>>(`/supervisors/${id}`);
     if (!res.data.data) throw new Error(res.data.message || 'Supervisor not found');
     return res.data.data.supervisor;
   },
@@ -330,6 +330,8 @@ export const facultyService = {
     departmentId?: string;
     degreeLevel?: string;
     isAvailable?: boolean;
+    availability?: 'AVAILABLE' | 'LIMITED' | 'FULL';
+    specialization?: string;
     search?: string;
     page?: number;
     limit?: number;

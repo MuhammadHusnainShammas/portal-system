@@ -1,0 +1,31 @@
+import React from 'react';
+import { cn } from '../../utils/cn.js';
+
+interface LogoProps {
+  onlyLogo?: boolean;
+  className?: string;
+}
+
+export const Logo: React.FC<LogoProps> = ({ onlyLogo = false, className }) => {
+  return (
+    <div className={cn('inline-flex items-center gap-2.5 select-none', className)}>
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-card p-0.5 shadow-xs">
+        <img
+          src="/images/riphah-logo.png"
+          alt="SmartUni Logo"
+          className="h-full w-full object-contain"
+        />
+      </div>
+      {!onlyLogo && (
+        <div className="flex flex-col leading-tight">
+          <span className="text-sm font-bold tracking-tight text-heading">
+            SmartUni
+          </span>
+          <span className="text-[10px] font-medium text-text">
+            Riphah Portal
+          </span>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -10,9 +10,53 @@ import {
   createMeetingSchema,
   updateMeetingSchema,
   updateWorkspaceStatusSchema,
+  createMilestoneTemplateSchema,
+  updateMilestoneTemplateSchema,
+  reorderMilestoneTemplatesSchema,
+  toggleWorkspaceMilestoneSchema,
+  createBoardTaskSchema,
+  updateBoardTaskSchema,
 } from './workspace.validator.js';
 
 const router = Router();
+
+// --- Admin-Managed Global University FYP Milestone Templates ---
+router.get(
+  '/milestone-templates',
+  authenticateToken,
+  WorkspaceController.getMilestoneTemplates
+);
+
+router.post(
+  '/milestone-templates',
+  authenticateToken,
+  requireRole([UserRole.ADMIN]),
+  validateRequest(createMilestoneTemplateSchema),
+  WorkspaceController.createMilestoneTemplate
+);
+
+router.patch(
+  '/milestone-templates/reorder',
+  authenticateToken,
+  requireRole([UserRole.ADMIN]),
+  validateRequest(reorderMilestoneTemplatesSchema),
+  WorkspaceController.reorderMilestoneTemplates
+);
+
+router.patch(
+  '/milestone-templates/:templateId',
+  authenticateToken,
+  requireRole([UserRole.ADMIN]),
+  validateRequest(updateMilestoneTemplateSchema),
+  WorkspaceController.updateMilestoneTemplate
+);
+
+router.delete(
+  '/milestone-templates/:templateId',
+  authenticateToken,
+  requireRole([UserRole.ADMIN]),
+  WorkspaceController.deleteMilestoneTemplate
+);
 
 // --- Student Workspace ---
 router.get(
@@ -98,6 +142,38 @@ router.patch(
   requireRole([UserRole.TEACHER, UserRole.ADMIN]),
   validateRequest(updateWorkspaceStatusSchema),
   WorkspaceController.updateWorkspaceStatus
+);
+
+// --- Shared FYP Project Milestones Toggle & Kanban Board (STUDENT ONLY for mutations) ---
+router.patch(
+  '/:workspaceId/milestones/:milestoneId/toggle',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  validateRequest(toggleWorkspaceMilestoneSchema),
+  WorkspaceController.toggleWorkspaceMilestone
+);
+
+router.post(
+  '/:workspaceId/tasks',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  validateRequest(createBoardTaskSchema),
+  WorkspaceController.createBoardTask
+);
+
+router.patch(
+  '/:workspaceId/tasks/:taskId',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  validateRequest(updateBoardTaskSchema),
+  WorkspaceController.updateBoardTask
+);
+
+router.delete(
+  '/:workspaceId/tasks/:taskId',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  WorkspaceController.deleteBoardTask
 );
 
 router.get(

@@ -41,6 +41,7 @@ export interface TeacherProfile {
   personalWebsite?: string;
   linkedInUrl?: string;
   googleScholarUrl?: string;
+  githubUrl?: string;
   orcidId?: string;
   profileVisibility: ProfileVisibility;
   verificationStatus: VerificationStatus;
@@ -125,8 +126,12 @@ export interface SupervisorProfile {
   maximumSupervisionCapacity: number;
   currentSupervisionLoad: number;
   availableSlots?: number;
+  supervisedCount?: number;
   verifiedPublicationsCount?: number;
-  expertise?: Array<{ expertiseName: string; category: string; proficiencyLevel: ProficiencyLevel }>;
+  expertise?: Array<{ expertiseName: string; category: string; proficiencyLevel: ProficiencyLevel; researchKeywords?: string[] }>;
+  publications?: ResearchPublication[];
+  ongoingProjects?: ResearchProject[];
+  featuredProjects?: ResearchProject[];
   preferredResearchTopics: string[];
   supervisorStatus: VerificationStatus;
   isActive: boolean;

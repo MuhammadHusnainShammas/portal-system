@@ -220,56 +220,46 @@ export const MyCalendarPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
-      {/* Hero Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-sky-900 via-indigo-950 to-slate-900 p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="text-sky-200 border-sky-400/40 bg-sky-950/40">
-                📅 Unified Schedule & Tasks Hub
-              </Badge>
-              <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                Step 10 Module
-              </Badge>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-              To-Do Calendar & Academic Deadlines
-            </h1>
-            <p className="text-xs sm:text-sm text-sky-200 max-w-2xl">
-              Centralized institutional calendar consolidating your personal to-dos, academic exams, FYP milestone deadlines, and supervisor meetings in one interactive workspace.
-            </p>
-          </div>
+      {/* Page Header & Month Toolbar */}
+      <div className="flex flex-col justify-between gap-4 rounded-xl border-2 border-border bg-card p-5 shadow-xs sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-heading">
+            To-Do Calendar &amp; Academic Deadlines
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-text">
+            Manage personal to-dos, exams, FYP milestone deadlines, and scheduled meetings in one place.
+          </p>
+        </div>
 
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            onClick={jumpToToday}
+            variant="outline"
+            size="sm"
+            className="h-9 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-heading hover:bg-bg"
+          >
+            Today
+          </Button>
+          <div className="flex items-center rounded-lg border border-border bg-bg/50 p-1">
             <Button
-              onClick={jumpToToday}
-              variant="outline"
+              variant="ghost"
               size="sm"
-              className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs"
+              onClick={prevMonth}
+              className="h-7 w-7 p-0 text-heading hover:bg-card"
             >
-              Today
+              <ChevronLeft className="h-4 w-4" />
             </Button>
-            <div className="flex items-center bg-white/10 rounded-lg p-1 border border-white/15">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={prevMonth}
-                className="h-8 w-8 p-0 text-white hover:bg-white/10"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <span className="px-3 text-xs sm:text-sm font-bold min-w-[130px] text-center">
-                {MONTH_NAMES[currentMonth - 1]} {currentYear}
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={nextMonth}
-                className="h-8 w-8 p-0 text-white hover:bg-white/10"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
+            <span className="min-w-[130px] px-3 text-center text-xs sm:text-sm font-bold text-heading">
+              {MONTH_NAMES[currentMonth - 1]} {currentYear}
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={nextMonth}
+              className="h-7 w-7 p-0 text-heading hover:bg-card"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
           </div>
         </div>
       </div>

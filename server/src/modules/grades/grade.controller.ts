@@ -47,6 +47,22 @@ export class GradeController {
     }
   }
 
+  public static async updateSemesterMetadata(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const universityId = req.user!.universityId;
+      const studentId = req.user!.userId;
+      const data = await GradingService.updateSemesterMetadata(
+        universityId,
+        studentId,
+        req.params.semesterId,
+        req.body
+      );
+      ApiResponse.success(res, 'Semester metadata updated successfully', data);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   public static async deleteStudentSemester(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const universityId = req.user!.universityId;

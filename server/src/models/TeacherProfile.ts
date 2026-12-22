@@ -32,6 +32,7 @@ export interface ITeacherProfile extends Document {
   personalWebsite?: string;
   linkedInUrl?: string;
   googleScholarUrl?: string;
+  githubUrl?: string;
   orcidId?: string;
   profileVisibility: ProfileVisibility;
   verificationStatus: VerificationStatus;
@@ -137,6 +138,10 @@ const TeacherProfileSchema = new Schema<ITeacherProfile>(
       type: String,
       trim: true,
     },
+    githubUrl: {
+      type: String,
+      trim: true,
+    },
     orcidId: {
       type: String,
       trim: true,
@@ -170,10 +175,20 @@ const TeacherProfileSchema = new Schema<ITeacherProfile>(
     toJSON: {
       transform(_doc, ret) {
         const record = ret as Record<string, any>;
+        const normalizeRef = (val: any) => {
+          if (!val) return val;
+          if (val instanceof mongoose.Types.ObjectId || val._bsontype === 'ObjectId') {
+            return val.toString();
+          }
+          if (typeof val === 'object' && val._id && !val.id) {
+            val.id = val._id.toString();
+          }
+          return val;
+        };
         record.id = record._id.toString();
-        record.userId = record.userId?.toString();
-        record.universityId = record.universityId?.toString();
-        record.departmentId = record.departmentId?.toString();
+        record.userId = normalizeRef(record.userId);
+        record.universityId = normalizeRef(record.universityId);
+        record.departmentId = normalizeRef(record.departmentId);
         delete record.__v;
         return record;
       },

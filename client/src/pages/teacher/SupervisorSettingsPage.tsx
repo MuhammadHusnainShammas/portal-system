@@ -115,7 +115,7 @@ export const SupervisorSettingsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <Link to="/teacher/overview" className="text-slate-500 hover:text-slate-700">
+            <Link to="/teacher/dashboard" className="text-slate-500 hover:text-slate-700">
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <h1 className="text-2xl font-black text-slate-800 tracking-tight">
@@ -347,7 +347,7 @@ export const SupervisorSettingsPage: React.FC = () => {
 
         {/* Submit Button */}
         <div className="flex justify-end gap-3">
-          <Link to="/teacher/overview">
+          <Link to="/teacher/dashboard">
             <Button type="button" variant="outline" className="text-xs">
               Cancel
             </Button>

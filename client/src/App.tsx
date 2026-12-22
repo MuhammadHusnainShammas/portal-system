@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BaseLayout } from './components/layout/BaseLayout.js';
+import { DashboardsLayout } from './components/layouts/DashboardsLayout.js';
 import { HomePage } from './pages/HomePage.js';
 import { NotFoundPage } from './pages/NotFoundPage.js';
 import { LoginPage } from './pages/auth/LoginPage.js';
@@ -10,44 +11,42 @@ import { StudentOverviewPage } from './pages/student/StudentOverviewPage.js';
 import { TeacherOverviewPage } from './pages/teacher/TeacherOverviewPage.js';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage.js';
 import { UserManagementPage } from './pages/admin/UserManagementPage.js';
-import { UniversityProfilePage } from './pages/admin/UniversityProfilePage.js';
-import { DepartmentManagementPage } from './pages/admin/DepartmentManagementPage.js';
-import { ProgramManagementPage } from './pages/admin/ProgramManagementPage.js';
+import { AdminAcademicsPage } from './pages/admin/AdminAcademicsPage.js';
 import { SemesterManagementPage } from './pages/admin/SemesterManagementPage.js';
 import { TeacherProfilePage } from './pages/teacher/TeacherProfilePage.js';
-import { TeacherExpertisePage } from './pages/teacher/TeacherExpertisePage.js';
-import { TeacherPublicationsPage } from './pages/teacher/TeacherPublicationsPage.js';
-import { TeacherProjectsPage } from './pages/teacher/TeacherProjectsPage.js';
+import { TeacherResearchPage } from './pages/teacher/TeacherResearchPage.js';
 import { SupervisorSettingsPage } from './pages/teacher/SupervisorSettingsPage.js';
 import { TeacherDirectoryAdminPage } from './pages/admin/TeacherDirectoryAdminPage.js';
 import { PublicationVerificationAdminPage } from './pages/admin/PublicationVerificationAdminPage.js';
 import { SupervisorDirectoryAdminPage } from './pages/admin/SupervisorDirectoryAdminPage.js';
-import { SupervisorDirectoryPage } from './pages/student/SupervisorDirectoryPage.js';
-import { SubmitProposalPage } from './pages/student/SubmitProposalPage.js';
+import { FindTeachersPage } from './pages/student/FindTeachersPage.js';
+import { TeacherDetailPage } from './pages/student/TeacherDetailPage.js';
 import { MyProposalsPage } from './pages/student/MyProposalsPage.js';
+import { ProposalWizardPage } from './pages/student/ProposalWizardPage.js';
 import { ProposalReviewPage } from './pages/teacher/ProposalReviewPage.js';
 import { AdminProposalsPage } from './pages/admin/AdminProposalsPage.js';
 import { MyProjectWorkspacePage } from './pages/student/MyProjectWorkspacePage.js';
 import { SupervisionWorkspacePage } from './pages/teacher/SupervisionWorkspacePage.js';
+import { SupervisorProjectDetailPage } from './pages/teacher/SupervisorProjectDetailPage.js';
 import { AdminCoursesPage } from './pages/admin/AdminCoursesPage.js';
-import { TeacherCoursesPage } from './pages/teacher/TeacherCoursesPage.js';
-import { CourseManagerPage } from './pages/teacher/CourseManagerPage.js';
 import { StudentCoursesPage } from './pages/student/StudentCoursesPage.js';
 import { CourseViewerPage } from './pages/student/CourseViewerPage.js';
-import { ExamManagerPage } from './pages/teacher/ExamManagerPage.js';
-import { GradingPage } from './pages/teacher/GradingPage.js';
-import { MyTranscriptPage } from './pages/student/MyTranscriptPage.js';
 import { CgpaTrackerPage } from './pages/student/CgpaTrackerPage.js';
-import { FeeStructuresPage } from './pages/admin/FeeStructuresPage.js';
-import { AccountsDashboardPage } from './pages/admin/AccountsDashboardPage.js';
-import { MyFeeLedgerPage } from './pages/student/MyFeeLedgerPage.js';
+import { StudentForumPage } from './pages/student/StudentForumPage.js';
+import { ForumFeedPage } from './pages/forum/ForumFeedPage.js';
+import { ForumPostDetailPage } from './pages/forum/ForumPostDetailPage.js';
+import { ForumPostEditorPage } from './pages/forum/ForumPostEditorPage.js';
 import { AlumniDirectoryPage } from './pages/alumni/AlumniDirectoryPage.js';
-import { JobBoardPage } from './pages/alumni/JobBoardPage.js';
 import { MyCalendarPage } from './pages/calendar/MyCalendarPage.js';
 import { HelpDeskPage } from './pages/helpdesk/HelpDeskPage.js';
 import { AdminTicketsPage } from './pages/admin/AdminTicketsPage.js';
-import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage.js';
-import { AuditLogsPage } from './pages/admin/AuditLogsPage.js';
+import { AccountSettingsPage } from './pages/shared/AccountSettingsPage.js';
+import { StudentProfilePage } from './pages/student/StudentProfilePage.js';
+import { StudentProfileEditPage } from './pages/student/StudentProfileEditPage.js';
+import { StudentSupportPage } from './pages/student/StudentSupportPage.js';
+import { NewSupportTicketPage } from './pages/student/NewSupportTicketPage.js';
+import { AdminStudentsPage } from './pages/admin/AdminStudentsPage.js';
+import { AdminEditStudentPage } from './pages/admin/AdminEditStudentPage.js';
 import { ProtectedRoute } from './components/auth/ProtectedRoute.js';
 import { useAuthStore } from './store/useAuthStore.js';
 import { authService } from './services/authService.js';
@@ -61,6 +60,22 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+const ScrollToTop: React.FC = () => {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    const mainEl = document.querySelector('main');
+    if (mainEl) {
+      mainEl.scrollTop = 0;
+    }
+  }, [pathname]);
+
+  return null;
+};
 
 export const App: React.FC = () => {
   const { setAuth, setInitialized } = useAuthStore();
@@ -83,6 +98,7 @@ export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <ScrollToTop />
         <Routes>
           <Route path="/" element={<BaseLayout />}>
             {/* Public Routes */}
@@ -91,248 +107,83 @@ export const App: React.FC = () => {
             <Route path="register" element={<RegisterPage />} />
             <Route path="docs" element={<Navigate to="/" replace />} />
 
-            {/* Protected Role-Restricted Routes (Step 2) */}
+            {/* 404 Route */}
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+
+          {/* Authenticated Role-Based Dashboard Routes wrapped with DashboardsLayout */}
+          <Route
+            element={
+              <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER', 'ADMIN']}>
+                <DashboardsLayout />
+              </ProtectedRoute>
+            }
+          >
+            {/* --- STUDENT DASHBOARD ROUTES (10 sidebar items + detail sub-routes) --- */}
             <Route
-              path="student/overview"
+              path="student/dashboard"
               element={
                 <ProtectedRoute allowedRoles={['STUDENT']}>
                   <StudentOverviewPage />
                 </ProtectedRoute>
               }
             />
-
             <Route
-              path="teacher/overview"
-              element={
-                <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <TeacherOverviewPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="admin/overview"
-              element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <AdminOverviewPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="admin/users"
-              element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <UserManagementPage />
-                </ProtectedRoute>
-              }
-            />
-
-            {/* Academic Organization Admin Routes (Step 3) */}
-            <Route
-              path="admin/university"
-              element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <UniversityProfilePage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="admin/departments"
-              element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <DepartmentManagementPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="admin/programs"
-              element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <ProgramManagementPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="admin/semesters"
-              element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <SemesterManagementPage />
-                </ProtectedRoute>
-              }
-            />
-
-            {/* Teacher Expertise & Research Pages (Step 4) */}
-            <Route
-              path="teacher/profile"
-              element={
-                <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <TeacherProfilePage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="teacher/expertise"
-              element={
-                <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <TeacherExpertisePage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="teacher/publications"
-              element={
-                <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <TeacherPublicationsPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="teacher/projects"
-              element={
-                <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <TeacherProjectsPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="teacher/supervisor-settings"
-              element={
-                <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <SupervisorSettingsPage />
-                </ProtectedRoute>
-              }
-            />
-
-            {/* Admin Faculty Management (Step 4) */}
-            <Route
-              path="admin/teachers"
-              element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <TeacherDirectoryAdminPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="admin/publications"
-              element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <PublicationVerificationAdminPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="admin/supervisors"
-              element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <SupervisorDirectoryAdminPage />
-                </ProtectedRoute>
-              }
-            />
-
-            {/* Student & Campus Supervisor Directory (Step 4) */}
-            <Route
-              path="supervisors"
-              element={
-                <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER', 'ADMIN']}>
-                  <SupervisorDirectoryPage />
-                </ProtectedRoute>
-              }
-            />
-
-            {/* AI Supervisor Selection Engine & FYP Proposals (Step 5) */}
-            <Route
-              path="student/submit-proposal"
+              path="student/teachers"
               element={
                 <ProtectedRoute allowedRoles={['STUDENT']}>
-                  <SubmitProposalPage />
+                  <FindTeachersPage />
                 </ProtectedRoute>
               }
             />
-
             <Route
-              path="student/my-proposals"
+              path="student/teachers/:id"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <TeacherDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/proposals"
               element={
                 <ProtectedRoute allowedRoles={['STUDENT']}>
                   <MyProposalsPage />
                 </ProtectedRoute>
               }
             />
-
             <Route
-              path="teacher/proposals"
+              path="student/proposals/new"
               element={
-                <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <ProposalReviewPage />
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <ProposalWizardPage />
                 </ProtectedRoute>
               }
             />
-
             <Route
-              path="admin/proposals"
+              path="student/proposals/:id/edit"
               element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <AdminProposalsPage />
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <ProposalWizardPage />
                 </ProtectedRoute>
               }
             />
-
-            {/* Project Workspace, Milestones & Meeting Scheduler (Step 6) */}
             <Route
-              path="student/workspace"
+              path="student/project"
               element={
                 <ProtectedRoute allowedRoles={['STUDENT']}>
                   <MyProjectWorkspacePage />
                 </ProtectedRoute>
               }
             />
-
             <Route
-              path="teacher/workspaces"
+              path="student/cgpa-tracking"
               element={
-                <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <SupervisionWorkspacePage />
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <CgpaTrackerPage />
                 </ProtectedRoute>
               }
             />
-
-            {/* Academic LMS, Course Enrollment & Study Materials (Step 7) */}
-            <Route
-              path="admin/courses"
-              element={
-                <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <AdminCoursesPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="teacher/courses"
-              element={
-                <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <TeacherCoursesPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="teacher/courses/:id"
-              element={
-                <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <CourseManagerPage />
-                </ProtectedRoute>
-              }
-            />
-
             <Route
               path="student/courses"
               element={
@@ -341,7 +192,6 @@ export const App: React.FC = () => {
                 </ProtectedRoute>
               }
             />
-
             <Route
               path="student/courses/:id"
               element={
@@ -350,141 +200,394 @@ export const App: React.FC = () => {
                 </ProtectedRoute>
               }
             />
-
-            {/* Examinations, Grading System & CGPA Calculator (Step 8) */}
             <Route
-              path="teacher/exams"
+              path="student/forum"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <StudentForumPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/forum/new"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <ForumPostEditorPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/forum/:id"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <ForumPostDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/forum/:id/edit"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <ForumPostEditorPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/forum"
               element={
                 <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <ExamManagerPage />
+                  <ForumFeedPage />
                 </ProtectedRoute>
               }
             />
-
             <Route
-              path="teacher/exams/:examId/grade"
+              path="teacher/forum/new"
               element={
                 <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <GradingPage />
+                  <ForumPostEditorPage />
                 </ProtectedRoute>
               }
             />
-
             <Route
-              path="student/transcript"
+              path="teacher/forum/:id"
               element={
-                <ProtectedRoute allowedRoles={['STUDENT']}>
-                  <MyTranscriptPage />
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <ForumPostDetailPage />
                 </ProtectedRoute>
               }
             />
-
             <Route
-              path="student/cgpa-tracker"
+              path="teacher/forum/:id/edit"
               element={
-                <ProtectedRoute allowedRoles={['STUDENT']}>
-                  <CgpaTrackerPage />
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <ForumPostEditorPage />
                 </ProtectedRoute>
               }
             />
-
-            {/* Fee Management, Challan Generation & Accounts (Step 9) */}
             <Route
-              path="admin/fee-structures"
+              path="admin/forum"
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <FeeStructuresPage />
+                  <ForumFeedPage />
                 </ProtectedRoute>
               }
             />
-
             <Route
-              path="admin/accounts"
+              path="admin/forum/new"
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <AccountsDashboardPage />
+                  <ForumPostEditorPage />
                 </ProtectedRoute>
               }
             />
-
             <Route
-              path="student/fees"
+              path="admin/forum/:id"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <ForumPostDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/forum/:id/edit"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <ForumPostEditorPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/todo-calendar"
               element={
                 <ProtectedRoute allowedRoles={['STUDENT']}>
-                  <MyFeeLedgerPage />
-                </ProtectedRoute>
-              }
-            />
-
-            {/* Alumni Portal & Job Board (Step 13) */}
-            <Route
-              path="alumni"
-              element={
-                <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER', 'ADMIN']}>
-                  <AlumniDirectoryPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="jobs"
-              element={
-                <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER', 'ADMIN']}>
-                  <JobBoardPage />
-                </ProtectedRoute>
-              }
-            />
-
-            {/* To-Do Calendar & Academic Deadlines (Step 10) */}
-            <Route
-              path="calendar"
-              element={
-                <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER', 'ADMIN']}>
                   <MyCalendarPage />
                 </ProtectedRoute>
               }
             />
-
-            {/* AI University Chatbot & Help Desk (Step 11) */}
             <Route
-              path="helpdesk"
+              path="student/chatbot"
               element={
-                <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER', 'ADMIN']}>
+                <ProtectedRoute allowedRoles={['STUDENT']}>
                   <HelpDeskPage />
                 </ProtectedRoute>
               }
             />
-
             <Route
-              path="admin/tickets"
+              path="student/support"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <StudentSupportPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/support/new"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <NewSupportTicketPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/profile"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <StudentProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/profile/edit"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <StudentProfileEditPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="students/:id"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER', 'ADMIN']}>
+                  <StudentProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/students/:id"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER', 'ADMIN']}>
+                  <StudentProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/settings"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <AccountSettingsPage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* --- TEACHER DASHBOARD ROUTES (9 sidebar items) --- */}
+            <Route
+              path="teacher/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <TeacherOverviewPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/profile"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <TeacherProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/research"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <TeacherResearchPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/supervisor-intake"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <SupervisorSettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/proposals"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <ProposalReviewPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/projects"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <SupervisionWorkspacePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/projects/:id"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <SupervisorProjectDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/schedule"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <MyCalendarPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/chatbot"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <HelpDeskPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/settings"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <AccountSettingsPage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* --- ADMIN DASHBOARD ROUTES (14 sidebar items) --- */}
+            <Route
+              path="admin/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <AdminOverviewPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/user-approvals"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <UserManagementPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/academics"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <AdminAcademicsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/semesters"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <SemesterManagementPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/faculties"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <TeacherDirectoryAdminPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/verify-publications"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <PublicationVerificationAdminPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/supervisors"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <SupervisorDirectoryAdminPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/fyp-proposal"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <AdminProposalsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/milestones"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <AdminProposalsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/courses"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <AdminCoursesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/students"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <AdminStudentsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/students/:id/edit"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <AdminEditStudentPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/support-tickets"
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
                   <AdminTicketsPage />
                 </ProtectedRoute>
               }
             />
-
-            {/* Admin Analytics, Audit Logs & Reports (Step 12) */}
             <Route
-              path="admin/analytics"
+              path="admin/todo-calendar"
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <AdminAnalyticsPage />
+                  <MyCalendarPage />
                 </ProtectedRoute>
               }
             />
-
             <Route
-              path="admin/audit-logs"
+              path="admin/chatbot"
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <AuditLogsPage />
+                  <HelpDeskPage />
                 </ProtectedRoute>
               }
             />
-
-            {/* 404 Route */}
-            <Route path="*" element={<NotFoundPage />} />
+            <Route
+              path="admin/alumni-network"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <AlumniDirectoryPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/settings"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <AccountSettingsPage />
+                </ProtectedRoute>
+              }
+            />
           </Route>
         </Routes>
       </BrowserRouter>

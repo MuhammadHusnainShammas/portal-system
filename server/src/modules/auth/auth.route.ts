@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { AuthController } from './auth.controller.js';
 import { validateRequest } from '../../middleware/requestValidator.js';
-import { registerSchema, loginSchema } from './auth.validator.js';
+import { registerSchema, loginSchema, changePasswordSchema } from './auth.validator.js';
 import { authenticateToken, requireRole, requireTenant } from '../../middleware/auth.js';
 import { UserRole } from '../../constants/roles.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
@@ -17,6 +17,18 @@ router.get('/universities', AuthController.getPublicUniversities);
 
 // Authenticated Endpoints
 router.get('/me', authenticateToken, AuthController.getMe);
+router.patch(
+  '/change-password',
+  authenticateToken,
+  validateRequest({ body: changePasswordSchema }),
+  AuthController.changePassword
+);
+router.post(
+  '/change-password',
+  authenticateToken,
+  validateRequest({ body: changePasswordSchema }),
+  AuthController.changePassword
+);
 
 // Verification & RBAC Test Endpoints (Used for testing and role verification)
 router.get(

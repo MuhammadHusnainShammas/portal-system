@@ -1,9 +1,30 @@
 export type ProposalStatus =
+  | 'DRAFT'
+  | 'AWAITING_TEAM_APPROVAL'
   | 'PENDING'
+  | 'REVISION_REQUESTED'
   | 'ACCEPTED'
   | 'REJECTED'
   | 'WITHDRAWN'
   | 'COMPLETED';
+
+export type InviteStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
+
+export interface ProposalStudentRef {
+  id?: string;
+  _id?: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  identifier?: string;
+}
+
+export interface InvitedStudentEntry {
+  studentId: ProposalStudentRef;
+  status: InviteStatus;
+  invitedAt: string;
+  respondedAt?: string;
+}
 
 export interface IAIAnalysis {
   summary: string;
@@ -16,39 +37,38 @@ export interface IAIAnalysis {
 
 export interface IFYPProposal {
   id: string;
-  studentId: {
-    id: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-    identifier?: string;
-  };
-  targetTeacherId: {
-    id: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-    identifier?: string;
-  };
+  _id?: string;
+  proposalCode?: string;
+  studentId: ProposalStudentRef;
+  targetTeacherId?: ProposalStudentRef;
   universityId: string;
   departmentId?: {
-    id: string;
+    id?: string;
+    _id?: string;
     name: string;
     code: string;
   };
   programId?: {
-    id: string;
+    id?: string;
+    _id?: string;
     name: string;
     code: string;
   };
   academicSemesterId?: string;
   title: string;
-  abstract: string;
-  objectives: string;
-  methodology: string;
+  summary?: string;
+  abstract?: string;
+  objectives?: string;
+  methodology?: string;
+  category?: string;
+  projectType?: string;
+  technologies?: string[];
+  invitedStudents?: InvitedStudentEntry[];
   status: ProposalStatus;
   rejectionReason?: string;
-  aiAnalysis: IAIAnalysis;
+  revisionFeedback?: string;
+  sentAt?: string;
+  aiAnalysis?: IAIAnalysis;
   reviewedAt?: string;
   reviewedBy?: string;
   createdAt: string;
@@ -56,19 +76,43 @@ export interface IFYPProposal {
 }
 
 export interface SubmitProposalInput {
-  targetTeacherId: string;
+  status?: 'DRAFT' | 'AWAITING_TEAM_APPROVAL' | 'PENDING';
+  targetTeacherId?: string;
   departmentId?: string;
   programId?: string;
   academicSemesterId?: string;
   title: string;
-  abstract: string;
-  objectives: string;
-  methodology: string;
+  summary?: string;
+  abstract?: string;
+  objectives?: string;
+  methodology?: string;
+  category?: string;
+  projectType?: string;
+  technologies?: string[];
+  invitedStudentIds?: string[];
+}
+
+export interface UpdateProposalInput {
+  action?: 'SAVE_DRAFT' | 'SEND';
+  targetTeacherId?: string | null;
+  departmentId?: string;
+  programId?: string;
+  academicSemesterId?: string;
+  title?: string;
+  summary?: string;
+  abstract?: string;
+  objectives?: string;
+  methodology?: string;
+  category?: string;
+  projectType?: string;
+  technologies?: string[];
+  invitedStudentIds?: string[];
 }
 
 export interface ReviewProposalInput {
-  decision: 'ACCEPT' | 'REJECT';
+  decision: 'ACCEPT' | 'REJECT' | 'REQUEST_REVISION';
   rejectionReason?: string;
+  feedback?: string;
 }
 
 export interface ProposalQueryInput {

@@ -33,6 +33,7 @@ export const createTeacherProfileSchema = z.object({
   personalWebsite: z.string().url('Must be a valid URL').optional().or(z.literal('')),
   linkedInUrl: z.string().url('Must be a valid URL').optional().or(z.literal('')),
   googleScholarUrl: z.string().url('Must be a valid URL').optional().or(z.literal('')),
+  githubUrl: z.string().url('Must be a valid URL').optional().or(z.literal('')),
   orcidId: z.string().optional(),
   profileVisibility: z.nativeEnum(ProfileVisibility).optional().default(ProfileVisibility.CAMPUS_ONLY),
 });

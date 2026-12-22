@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 import { UserRole, AccountStatus } from '../constants/roles.js';
 
@@ -10,9 +11,23 @@ export interface IUser extends Document {
   firstName: string;
   lastName: string;
   identifier?: string; // Roll number for student or Employee ID for teacher
+  avatarUrl?: string;
+  phone?: string;
+  bio?: string;
+  departmentName?: string;
+  programName?: string;
+  semesterLabel?: string;
+  skills?: string[];
+  isProfilePublic: boolean;
+  socialLinks?: {
+    github?: string;
+    linkedin?: string;
+    portfolio?: string;
+  };
   status: AccountStatus;
   isEmailVerified: boolean;
   isApproved: boolean;
+  hideNameInForum: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -35,6 +50,7 @@ const UserSchema = new Schema<IUser>(
     passwordHash: {
       type: String,
       required: [true, 'Password hash is required'],
+      select: false,
     },
     role: {
       type: String,
@@ -57,6 +73,48 @@ const UserSchema = new Schema<IUser>(
       trim: true,
       index: true,
     },
+    avatarUrl: {
+      type: String,
+      trim: true,
+    },
+    phone: {
+      type: String,
+      trim: true,
+      maxlength: 30,
+    },
+    bio: {
+      type: String,
+      trim: true,
+      maxlength: 600,
+    },
+    departmentName: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+    },
+    programName: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+    },
+    semesterLabel: {
+      type: String,
+      trim: true,
+      maxlength: 60,
+    },
+    skills: {
+      type: [String],
+      default: [],
+    },
+    isProfilePublic: {
+      type: Boolean,
+      default: true,
+    },
+    socialLinks: {
+      github: { type: String, trim: true, maxlength: 300 },
+      linkedin: { type: String, trim: true, maxlength: 300 },
+      portfolio: { type: String, trim: true, maxlength: 300 },
+    },
     status: {
       type: String,
       enum: Object.values(AccountStatus),
@@ -71,6 +129,10 @@ const UserSchema = new Schema<IUser>(
       type: Boolean,
       default: false,
       index: true,
+    },
+    hideNameInForum: {
+      type: Boolean,
+      default: false,
     },
   },
   {
@@ -94,6 +156,19 @@ UserSchema.index({ universityId: 1, email: 1 }, { unique: true });
 UserSchema.index({ universityId: 1, isApproved: 1 });
 // Global email index for fast lookup
 UserSchema.index({ email: 1 });
+
+UserSchema.pre('save', async function (next) {
+  if (!this.isModified('passwordHash') || !this.passwordHash) {
+    return next();
+  }
+  // Avoid double-hashing when pre-hashed by registration or seeders
+  if (/^\$2[aby]\$\d{2}\$.{53}$/.test(this.passwordHash)) {
+    return next();
+  }
+  const salt = await bcrypt.genSalt(12);
+  this.passwordHash = await bcrypt.hash(this.passwordHash, salt);
+  next();
+});
 
 export const User: Model<IUser> =
   mongoose.models.User || mongoose.model<IUser>('User', UserSchema);
