@@ -6,15 +6,16 @@ import { TeacherProfile, VerificationStatus } from '../../types/faculty.js';
 import { Card, CardContent } from '../../components/ui/card.js';
 import { Button } from '../../components/ui/button.js';
 import { Badge } from '../../components/ui/badge.js';
-import { 
-  Search, 
-  CheckCircle2, 
-  AlertCircle, 
-  Clock, 
+import {
+  CheckCircle2,
+  AlertCircle,
+  Clock,
   ArrowLeft,
-  Eye
+  Eye,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
+import { AdminFilterToolbar } from '../../components/admin/AdminFilterToolbar.js';
 
 export const TeacherDirectoryAdminPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -114,58 +115,52 @@ export const TeacherDirectoryAdminPage: React.FC = () => {
       </div>
 
       {successMessage && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          {successMessage}
-        </div>
+        <FeedbackBanner
+          type="success"
+          message={successMessage}
+          onDismiss={() => setSuccessMessage(null)}
+        />
       )}
 
       {errorMessage && (
-        <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-rose-600" />
-          {errorMessage}
-        </div>
+        <FeedbackBanner
+          type="error"
+          message={errorMessage}
+          onDismiss={() => setErrorMessage(null)}
+        />
       )}
 
       {/* Filter Bar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center gap-3">
-        <div className="relative flex-1 w-full">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search by faculty designation or employee ID..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full text-xs pl-9 pr-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-500"
-          />
-        </div>
+      <AdminFilterToolbar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search by faculty designation or employee ID..."
+        searchClassName="[&_input]:text-xs"
+      >
+        <select
+          value={deptFilter}
+          onChange={(e) => setDeptFilter(e.target.value)}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+        >
+          <option value="">All Departments</option>
+          {deptData?.departments?.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name} ({d.code})
+            </option>
+          ))}
+        </select>
 
-        <div className="flex items-center gap-2 w-full md:w-auto">
-          <select
-            value={deptFilter}
-            onChange={(e) => setDeptFilter(e.target.value)}
-            className="text-xs rounded-lg border border-slate-300 py-2 px-3 bg-white"
-          >
-            <option value="">All Departments</option>
-            {deptData?.departments?.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name} ({d.code})
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-xs rounded-lg border border-slate-300 py-2 px-3 bg-white"
-          >
-            <option value="">All Statuses</option>
-            <option value="PENDING">Pending Review</option>
-            <option value="VERIFIED">Verified</option>
-            <option value="REJECTED">Rejected</option>
-          </select>
-        </div>
-      </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+        >
+          <option value="">All Statuses</option>
+          <option value="PENDING">Pending Review</option>
+          <option value="VERIFIED">Verified</option>
+          <option value="REJECTED">Rejected</option>
+        </select>
+      </AdminFilterToolbar>
 
       {/* Table */}
       <Card className="border-slate-200 shadow-sm overflow-hidden">

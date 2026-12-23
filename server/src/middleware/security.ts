@@ -7,10 +7,22 @@ import { ApiResponse } from '../utils/apiResponse.js';
 
 export const configureSecurityMiddleware = () => {
   // CORS configuration
+  const allowedOrigins = new Set(
+    [ENV.CLIENT_ORIGIN, ENV.CLIENT_URL]
+      .filter((val): val is string => Boolean(val && val.trim()))
+      .map((val) => val.trim().replace(/\/+$/, ''))
+  );
+
   const corsMiddleware = cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (e.g. mobile apps or curl) or matching client origin
-      if (!origin || origin === ENV.CLIENT_ORIGIN || origin.startsWith('http://localhost:')) {
+      const normalizedOrigin = origin ? origin.replace(/\/+$/, '') : '';
+      // Allow requests with no origin (e.g. mobile apps or curl) or matching allowed origins
+      if (
+        !origin ||
+        allowedOrigins.has(normalizedOrigin) ||
+        origin.startsWith('http://localhost:') ||
+        origin.startsWith('http://127.0.0.1:')
+      ) {
         callback(null, true);
       } else {
         callback(new Error('Cross-Origin Request Blocked by Security Policy'));

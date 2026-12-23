@@ -1,7 +1,13 @@
 import { Router, Request, Response } from 'express';
 import { AuthController } from './auth.controller.js';
 import { validateRequest } from '../../middleware/requestValidator.js';
-import { registerSchema, loginSchema, changePasswordSchema } from './auth.validator.js';
+import {
+  registerSchema,
+  loginSchema,
+  changePasswordSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+} from './auth.validator.js';
 import { authenticateToken, requireRole, requireTenant } from '../../middleware/auth.js';
 import { UserRole } from '../../constants/roles.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
@@ -13,6 +19,16 @@ router.post('/register', validateRequest({ body: registerSchema }), AuthControll
 router.post('/login', validateRequest({ body: loginSchema }), AuthController.login);
 router.post('/refresh', AuthController.refresh);
 router.post('/logout', AuthController.logout);
+router.post(
+  '/forgot-password',
+  validateRequest({ body: forgotPasswordSchema }),
+  AuthController.forgotPassword
+);
+router.post(
+  '/reset-password',
+  validateRequest({ body: resetPasswordSchema }),
+  AuthController.resetPassword
+);
 router.get('/universities', AuthController.getPublicUniversities);
 
 // Authenticated Endpoints

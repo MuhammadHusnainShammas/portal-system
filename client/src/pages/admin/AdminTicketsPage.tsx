@@ -4,12 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   CheckCircle2,
-  Clock,
   ExternalLink,
   Image as ImageIcon,
   Inbox,
   LifeBuoy,
-  Search,
   X,
 } from 'lucide-react';
 import { ticketService } from '../../services/ticketService.js';
@@ -18,35 +16,11 @@ import {
   SupportTicketItem,
   SupportTicketStatus,
 } from '../../types/ticket.js';
+import { UserAvatar } from '../../components/shared/UserAvatar.js';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
+import { SearchInput } from '../../components/shared/SearchInput.js';
+import { SupportTicketStatusBadge } from '../../components/shared/SupportTicketStatusBadge.js';
 import { cn } from '../../utils/cn.js';
-
-const getInitials = (name: string): string => {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'ST';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-};
-
-const STATUS_META: Record<
-  SupportTicketStatus,
-  { label: string; badgeClass: string; icon: React.ReactNode }
-> = {
-  OPEN: {
-    label: 'Open',
-    badgeClass: 'bg-main/10 text-main border-main/20',
-    icon: <Clock className="h-3 w-3" />,
-  },
-  IN_PROGRESS: {
-    label: 'In Progress',
-    badgeClass: 'bg-pending/10 text-pending border-pending/20',
-    icon: <AlertCircle className="h-3 w-3" />,
-  },
-  RESOLVED: {
-    label: 'Resolved',
-    badgeClass: 'bg-success/10 text-success border-success/20',
-    icon: <CheckCircle2 className="h-3 w-3" />,
-  },
-};
 
 export const AdminTicketsPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -149,38 +123,23 @@ export const AdminTicketsPage: React.FC = () => {
       </div>
 
       {feedback && (
-        <div
-          className={cn(
-            'flex items-center justify-between gap-3 rounded-xl border p-3.5 text-xs font-medium',
-            feedback.type === 'success'
-              ? 'border-success/30 bg-success/10 text-success'
-              : 'border-danger/30 bg-danger/10 text-danger'
-          )}
-        >
-          <span>{feedback.message}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="text-text hover:text-heading cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <FeedbackBanner
+          type={feedback.type}
+          message={feedback.message}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
       {/* Search & Filters Toolbar */}
       <div className="rounded-xl border-2 border-border bg-card p-4 shadow-xs space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by ticket title, student name, roll number, or email..."
-              className="h-10 w-full rounded-lg border border-border bg-bg/40 pl-10 pr-3 text-xs text-heading"
-            />
-          </div>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search by ticket title, student name, roll number, or email..."
+            className="flex-1"
+            inputClassName="bg-bg/40 text-xs"
+          />
 
           <select
             aria-label="Filter by category"
@@ -265,9 +224,7 @@ export const AdminTicketsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {tickets.map((ticket) => {
-                  const meta = STATUS_META[ticket.status] || STATUS_META.OPEN;
-                  return (
+                {tickets.map((ticket) => (
                     <tr key={ticket.id} className="transition-colors hover:bg-bg/40">
                       <td className="px-4 py-3">
                         <Link
@@ -275,17 +232,16 @@ export const AdminTicketsPage: React.FC = () => {
                           className="group inline-flex items-center gap-2.5 min-w-[190px]"
                           title="Edit student profile"
                         >
-                          {ticket.student.avatarUrl ? (
-                            <img
-                              src={ticket.student.avatarUrl}
-                              alt={ticket.student.name}
-                              className="h-9 w-9 shrink-0 rounded-full border border-border object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-main/15 text-xs font-bold text-main">
-                              {getInitials(ticket.student.name)}
-                            </div>
-                          )}
+                          <UserAvatar
+                            src={ticket.student.avatarUrl}
+                            firstName={ticket.student.name.trim().split(/\s+/)[0]}
+                            lastName={ticket.student.name.trim().split(/\s+/).slice(-1)[0]}
+                            name={ticket.student.name}
+                            fallbackInitials="ST"
+                            size="md"
+                            className="h-9 w-9"
+                            fallbackClassName="h-9 w-9 bg-main/15 text-main border-transparent"
+                          />
                           <div className="min-w-0">
                             <p className="truncate font-bold text-heading group-hover:text-main group-hover:underline">
                               {ticket.student.name}
@@ -313,15 +269,7 @@ export const AdminTicketsPage: React.FC = () => {
                       </td>
 
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <span
-                          className={cn(
-                            'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold',
-                            meta.badgeClass
-                          )}
-                        >
-                          {meta.icon}
-                          <span>{meta.label}</span>
-                        </span>
+                        <SupportTicketStatusBadge status={ticket.status} />
                       </td>
 
                       <td className="px-4 py-3 text-text whitespace-nowrap">
@@ -343,8 +291,7 @@ export const AdminTicketsPage: React.FC = () => {
                         </button>
                       </td>
                     </tr>
-                  );
-                })}
+                ))}
               </tbody>
             </table>
           </div>
@@ -361,15 +308,7 @@ export const AdminTicketsPage: React.FC = () => {
                   <span className="rounded-full bg-bg px-2.5 py-0.5 text-[11px] font-bold text-heading">
                     {selectedTicket.category}
                   </span>
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold',
-                      (STATUS_META[selectedTicket.status] || STATUS_META.OPEN).badgeClass
-                    )}
-                  >
-                    {(STATUS_META[selectedTicket.status] || STATUS_META.OPEN).icon}
-                    <span>{(STATUS_META[selectedTicket.status] || STATUS_META.OPEN).label}</span>
-                  </span>
+                  <SupportTicketStatusBadge status={selectedTicket.status} />
                 </div>
                 <h2 className="text-base font-bold text-heading">{selectedTicket.title}</h2>
               </div>
@@ -390,17 +329,15 @@ export const AdminTicketsPage: React.FC = () => {
                 onClick={() => setSelectedTicket(null)}
                 className="group flex items-center gap-3 min-w-0"
               >
-                {selectedTicket.student.avatarUrl ? (
-                  <img
-                    src={selectedTicket.student.avatarUrl}
-                    alt={selectedTicket.student.name}
-                    className="h-10 w-10 shrink-0 rounded-full border border-border object-cover"
-                  />
-                ) : (
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-main/15 text-xs font-bold text-main">
-                    {getInitials(selectedTicket.student.name)}
-                  </div>
-                )}
+                <UserAvatar
+                  src={selectedTicket.student.avatarUrl}
+                  firstName={selectedTicket.student.name.trim().split(/\s+/)[0]}
+                  lastName={selectedTicket.student.name.trim().split(/\s+/).slice(-1)[0]}
+                  name={selectedTicket.student.name}
+                  fallbackInitials="ST"
+                  size="md"
+                  fallbackClassName="bg-main/15 text-main border-transparent"
+                />
                 <div className="min-w-0">
                   <p className="truncate text-xs font-bold text-heading group-hover:text-main group-hover:underline">
                     {selectedTicket.student.name}

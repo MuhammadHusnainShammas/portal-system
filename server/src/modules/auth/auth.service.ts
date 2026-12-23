@@ -1,10 +1,18 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { Types } from 'mongoose';
 import { User } from '../../models/User.js';
 import { University } from '../../models/University.js';
 import { RefreshToken } from '../../models/RefreshToken.js';
 import { TokenUtil } from '../../utils/token.js';
-import { RegisterInput, LoginInput } from './auth.validator.js';
+import { getClientAppUrl, sendPasswordResetEmail } from '../../utils/sendEmail.js';
+import { SystemLogService } from '../adminLogs/systemLog.service.js';
+import {
+  RegisterInput,
+  LoginInput,
+  ForgotPasswordInput,
+  ResetPasswordInput,
+} from './auth.validator.js';
 import { AccountStatus, UserRole } from '../../constants/roles.js';
 import { ApiError } from '../../utils/AppError.js';
 import { logger } from '../../utils/logger.js';
@@ -294,7 +302,8 @@ export class AuthService {
 
   public static async changePassword(
     userId: string,
-    input: { currentPassword: string; newPassword: string }
+    input: { currentPassword: string; newPassword: string },
+    ipAddress?: string
   ): Promise<void> {
     const user = await User.findById(userId).select('+passwordHash');
     if (!user) {
@@ -303,6 +312,18 @@ export class AuthService {
 
     const isCurrentValid = await bcrypt.compare(input.currentPassword, user.passwordHash);
     if (!isCurrentValid) {
+      await SystemLogService.record({
+        universityId: user.universityId,
+        action: 'PASSWORD_CHANGED',
+        category: 'SECURITY',
+        actor: user._id,
+        targetUser: user._id,
+        email: user.email,
+        rollNo: user.identifier,
+        status: 'WARNING',
+        message: `Failed password change attempt (incorrect current password) for ${user.email}`,
+        ipAddress,
+      });
       throw new ApiError(401, 'Current password is incorrect.', 'INVALID_CURRENT_PASSWORD');
     }
 
@@ -319,6 +340,181 @@ export class AuthService {
     user.passwordHash = input.newPassword;
     await user.save();
 
+    await SystemLogService.record({
+      universityId: user.universityId,
+      action: 'PASSWORD_CHANGED',
+      category: 'AUTH',
+      actor: user._id,
+      targetUser: user._id,
+      email: user.email,
+      rollNo: user.identifier,
+      status: 'SUCCESS',
+      message: `Password changed successfully by ${user.identifier || user.email}`,
+      ipAddress,
+    });
+
     logger.info(`Password updated successfully for user ${user.email} (${user._id})`);
+  }
+
+  public static async forgotPassword(
+    input: ForgotPasswordInput,
+    ipAddress?: string
+  ): Promise<void> {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const rollId = input.rollNumberId.trim();
+
+    const user = await User.findOne({
+      email: normalizedEmail,
+      $or: [
+        { identifier: new RegExp(`-${rollId}$`, 'i') },
+        { identifier: rollId },
+      ],
+    });
+
+    if (!user) {
+      const emailOnlyUser = await User.findOne({ email: normalizedEmail })
+        .select('_id universityId')
+        .lean();
+      await SystemLogService.record({
+        universityId: emailOnlyUser?.universityId || null,
+        action: 'PASSWORD_RESET_REQUESTED',
+        category: 'SECURITY',
+        targetUser: emailOnlyUser?._id || null,
+        email: normalizedEmail,
+        rollNo: rollId,
+        status: 'WARNING',
+        message: `Unmatched password reset request for Roll ID ${rollId} (${normalizedEmail})`,
+        ipAddress,
+      });
+      throw new ApiError(400, 'Roll number or email is incorrect.', 'INVALID_RECOVERY_CREDENTIALS');
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const hashedToken = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+    user.resetPasswordToken = hashedToken;
+    user.resetPasswordExpires = new Date(Date.now() + 30 * 60 * 1000);
+    await user.save({ validateBeforeSave: false });
+
+    const resetUrl = `${getClientAppUrl()}/reset-password?token=${rawToken}`;
+
+    let deliveryResult: { delivery: 'smtp' | 'console' };
+    try {
+      deliveryResult = await sendPasswordResetEmail({
+        to: user.email,
+        firstName: user.firstName,
+        resetUrl,
+      });
+    } catch (err) {
+      user.resetPasswordToken = undefined;
+      user.resetPasswordExpires = undefined;
+      await user.save({ validateBeforeSave: false });
+      await SystemLogService.record({
+        universityId: user.universityId,
+        action: 'PASSWORD_RESET_REQUESTED',
+        category: 'SECURITY',
+        actor: user._id,
+        targetUser: user._id,
+        email: user.email,
+        rollNo: user.identifier,
+        status: 'FAILED',
+        message: `Password reset email delivery failed for ${user.email}`,
+        ipAddress,
+      });
+      logger.error('Failed to dispatch password reset email', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      throw new ApiError(
+        500,
+        'Unable to send password reset email right now. Please try again later.',
+        'EMAIL_DELIVERY_FAILED'
+      );
+    }
+
+    if (deliveryResult.delivery === 'console') {
+      await SystemLogService.record({
+        universityId: user.universityId,
+        action: 'PASSWORD_RESET_REQUESTED',
+        category: 'SECURITY',
+        actor: user._id,
+        targetUser: user._id,
+        email: user.email,
+        rollNo: user.identifier,
+        status: 'WARNING',
+        message: `Password reset requested for ${user.identifier || rollId} (${user.email}) — SMTP not configured (dev console fallback only)`,
+        ipAddress,
+      });
+      throw new ApiError(
+        503,
+        'Email could not be sent because SMTP credentials in server/.env are still placeholders. Add real SMTP settings (e.g. Gmail App Password) and restart the server, or use the dev reset link printed in the backend terminal.',
+        'SMTP_NOT_CONFIGURED'
+      );
+    }
+
+    await SystemLogService.record({
+      universityId: user.universityId,
+      action: 'PASSWORD_RESET_REQUESTED',
+      category: 'SECURITY',
+      actor: user._id,
+      targetUser: user._id,
+      email: user.email,
+      rollNo: user.identifier,
+      status: 'SUCCESS',
+      message: `Password reset link sent via SMTP for ${user.identifier || rollId} (${user.email})`,
+      ipAddress,
+    });
+  }
+
+  public static async resetPassword(
+    input: ResetPasswordInput,
+    ipAddress?: string
+  ): Promise<void> {
+    const hashedToken = crypto.createHash('sha256').update(input.token.trim()).digest('hex');
+
+    const user = await User.findOne({
+      resetPasswordToken: hashedToken,
+      resetPasswordExpires: { $gt: new Date() },
+    }).select('+passwordHash +resetPasswordToken +resetPasswordExpires');
+
+    if (!user) {
+      await SystemLogService.record({
+        universityId: null,
+        action: 'PASSWORD_RESET_COMPLETED',
+        category: 'SECURITY',
+        status: 'FAILED',
+        message: 'Failed password reset attempt using invalid or expired reset token',
+        ipAddress,
+      });
+      throw new ApiError(
+        400,
+        'Reset link is invalid or has expired. Please request a new one.',
+        'INVALID_OR_EXPIRED_RESET_TOKEN'
+      );
+    }
+
+    user.passwordHash = input.newPassword;
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
+    await user.save();
+
+    await RefreshToken.updateMany(
+      { userId: user._id, isRevoked: false },
+      { isRevoked: true }
+    );
+
+    await SystemLogService.record({
+      universityId: user.universityId,
+      action: 'PASSWORD_RESET_COMPLETED',
+      category: 'SECURITY',
+      actor: user._id,
+      targetUser: user._id,
+      email: user.email,
+      rollNo: user.identifier,
+      status: 'SUCCESS',
+      message: `Password reset completed for ${user.identifier || user.email}`,
+      ipAddress,
+    });
+
+    logger.info(`Password reset completed for user ${user.email} (${user._id})`);
   }
 }

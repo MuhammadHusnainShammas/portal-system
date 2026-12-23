@@ -28,6 +28,8 @@ export interface IUser extends Document {
   isEmailVerified: boolean;
   isApproved: boolean;
   hideNameInForum: boolean;
+  resetPasswordToken?: string;
+  resetPasswordExpires?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -134,6 +136,14 @@ const UserSchema = new Schema<IUser>(
       type: Boolean,
       default: false,
     },
+    resetPasswordToken: {
+      type: String,
+      select: false,
+    },
+    resetPasswordExpires: {
+      type: Date,
+      select: false,
+    },
   },
   {
     timestamps: true,
@@ -143,6 +153,8 @@ const UserSchema = new Schema<IUser>(
         record.id = record._id.toString();
         record.universityId = record.universityId?.toString();
         delete record.passwordHash;
+        delete record.resetPasswordToken;
+        delete record.resetPasswordExpires;
         delete record.__v;
         return record;
       },

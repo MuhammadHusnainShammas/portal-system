@@ -3,8 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
-  CheckCircle2,
-  Clock,
   Eye,
   Image as ImageIcon,
   Inbox,
@@ -15,30 +13,10 @@ import {
 } from 'lucide-react';
 import { ticketService } from '../../services/ticketService.js';
 import { SupportTicketItem, SupportTicketStatus } from '../../types/ticket.js';
-import { cn } from '../../utils/cn.js';
+import { SupportTicketStatusBadge } from '../../components/shared/SupportTicketStatusBadge.js';
+import { CountFilterTabs } from '../../components/student/CountFilterTabs.js';
 
 type FilterTab = 'ALL' | SupportTicketStatus;
-
-const STATUS_META: Record<
-  SupportTicketStatus,
-  { label: string; badgeClass: string; icon: React.ReactNode }
-> = {
-  OPEN: {
-    label: 'Open',
-    badgeClass: 'bg-main/10 text-main border-main/20',
-    icon: <Clock className="h-3 w-3" />,
-  },
-  IN_PROGRESS: {
-    label: 'In Progress',
-    badgeClass: 'bg-pending/10 text-pending border-pending/20',
-    icon: <AlertCircle className="h-3 w-3" />,
-  },
-  RESOLVED: {
-    label: 'Resolved',
-    badgeClass: 'bg-success/10 text-success border-success/20',
-    icon: <CheckCircle2 className="h-3 w-3" />,
-  },
-};
 
 export const StudentSupportPage: React.FC = () => {
   const navigate = useNavigate();
@@ -84,38 +62,18 @@ export const StudentSupportPage: React.FC = () => {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex flex-wrap items-center gap-2">
-        {(
-          [
-            { key: 'ALL', label: 'All' },
-            { key: 'OPEN', label: 'Open' },
-            { key: 'IN_PROGRESS', label: 'In Progress' },
-            { key: 'RESOLVED', label: 'Resolved' },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setStatusFilter(tab.key)}
-            className={cn(
-              'inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer',
-              statusFilter === tab.key
-                ? 'border-main bg-main text-white shadow-xs'
-                : 'border-border bg-card text-text hover:border-main/40 hover:text-heading'
-            )}
-          >
-            <span>{tab.label}</span>
-            <span
-              className={cn(
-                'rounded-full px-1.5 py-0.5 text-[10px] font-bold',
-                statusFilter === tab.key ? 'bg-white/20 text-white' : 'bg-bg text-heading'
-              )}
-            >
-              {counts[tab.key]}
-            </span>
-          </button>
-        ))}
-      </div>
+      <CountFilterTabs
+        tabs={[
+          { key: 'ALL', label: 'All', count: counts.ALL },
+          { key: 'OPEN', label: 'Open', count: counts.OPEN },
+          { key: 'IN_PROGRESS', label: 'In Progress', count: counts.IN_PROGRESS },
+          { key: 'RESOLVED', label: 'Resolved', count: counts.RESOLVED },
+        ]}
+        activeKey={statusFilter}
+        onChange={setStatusFilter}
+        inactiveTabClassName="border border-border bg-card text-text hover:border-main/40 hover:text-heading"
+        inactiveCountClassName="bg-bg text-heading"
+      />
 
       {/* Tickets List */}
       {isLoading ? (
@@ -163,9 +121,7 @@ export const StudentSupportPage: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredTickets.map((ticket) => {
-            const meta = STATUS_META[ticket.status] || STATUS_META.OPEN;
-            return (
+          {filteredTickets.map((ticket) => (
               <div
                 key={ticket.id}
                 className="rounded-xl border-2 border-border bg-card p-4 sm:p-5 shadow-xs transition-all hover:border-main/40"
@@ -176,15 +132,7 @@ export const StudentSupportPage: React.FC = () => {
                       <span className="rounded-full bg-bg px-2.5 py-0.5 text-[11px] font-bold text-heading">
                         {ticket.category}
                       </span>
-                      <span
-                        className={cn(
-                          'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold',
-                          meta.badgeClass
-                        )}
-                      >
-                        {meta.icon}
-                        <span>{meta.label}</span>
-                      </span>
+                      <SupportTicketStatusBadge status={ticket.status} />
                       {ticket.image && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-bg px-2 py-0.5 text-[10px] font-medium text-text">
                           <ImageIcon className="h-3 w-3" />
@@ -227,8 +175,7 @@ export const StudentSupportPage: React.FC = () => {
                   </button>
                 </div>
               </div>
-            );
-          })}
+          ))}
         </div>
       )}
 
@@ -242,15 +189,7 @@ export const StudentSupportPage: React.FC = () => {
                   <span className="rounded-full bg-bg px-2.5 py-0.5 text-[11px] font-bold text-heading">
                     {selectedTicket.category}
                   </span>
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold',
-                      (STATUS_META[selectedTicket.status] || STATUS_META.OPEN).badgeClass
-                    )}
-                  >
-                    {(STATUS_META[selectedTicket.status] || STATUS_META.OPEN).icon}
-                    <span>{(STATUS_META[selectedTicket.status] || STATUS_META.OPEN).label}</span>
-                  </span>
+                  <SupportTicketStatusBadge status={selectedTicket.status} />
                 </div>
                 <h2 className="text-base font-bold text-heading">{selectedTicket.title}</h2>
                 <p className="text-[11px] text-text">

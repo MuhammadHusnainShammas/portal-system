@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -26,6 +26,7 @@ import {
 import { studentService } from '../../services/studentService.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 import { FLAIR_BADGE_CLASSES, formatRelativeTime, getForumBasePath } from '../../components/forum/forumUi.js';
+import { UserAvatar } from '../../components/shared/UserAvatar.js';
 import { cn } from '../../utils/cn.js';
 
 const isSafeExternalUrl = (url?: string): boolean => {
@@ -36,13 +37,6 @@ const isSafeExternalUrl = (url?: string): boolean => {
   } catch {
     return false;
   }
-};
-
-const getInitials = (name?: string): string => {
-  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'ST';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 };
 
 export const StudentProfilePage: React.FC = () => {
@@ -60,8 +54,6 @@ export const StudentProfilePage: React.FC = () => {
         : '/student/forum'
   );
 
-  const [avatarError, setAvatarError] = useState(false);
-
   const {
     data: profile,
     isLoading,
@@ -73,10 +65,6 @@ export const StudentProfilePage: React.FC = () => {
     enabled: Boolean(targetId),
     retry: false,
   });
-
-  useEffect(() => {
-    setAvatarError(false);
-  }, [profile?.avatarUrl]);
 
   if (isLoading) {
     return (
@@ -149,8 +137,9 @@ export const StudentProfilePage: React.FC = () => {
   }
 
   const displayName = profile.name || profile.rollNo || 'Student';
-  const initials = getInitials(displayName);
-  const hasPhoto = Boolean(profile.avatarUrl && !avatarError);
+  const nameParts = displayName.trim().split(/\s+/).filter(Boolean);
+  const avatarFirst = nameParts[0] || '';
+  const avatarLast = nameParts.length > 1 ? nameParts[nameParts.length - 1] : '';
 
   const githubUrl = isSafeExternalUrl(profile.socialLinks?.github)
     ? profile.socialLinks.github
@@ -183,18 +172,14 @@ export const StudentProfilePage: React.FC = () => {
       <div className="rounded-xl border-2 border-border bg-card p-6 sm:p-8 shadow-xs">
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center min-w-0">
-            {hasPhoto ? (
-              <img
-                src={profile.avatarUrl}
-                alt={displayName}
-                onError={() => setAvatarError(true)}
-                className="h-20 w-20 shrink-0 rounded-full border border-border object-cover sm:h-24 sm:w-24"
-              />
-            ) : (
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border border-border bg-bg text-2xl font-bold text-heading sm:h-24 sm:w-24">
-                {initials}
-              </div>
-            )}
+            <UserAvatar
+              src={profile.avatarUrl}
+              firstName={avatarFirst}
+              lastName={avatarLast}
+              name={displayName}
+              fallbackInitials="ST"
+              size="2xl"
+            />
 
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2.5">

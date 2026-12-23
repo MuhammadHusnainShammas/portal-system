@@ -7,7 +7,6 @@ import {
   Check,
   Plus,
   Save,
-  Search,
   Send,
   UserPlus,
   Users,
@@ -16,6 +15,12 @@ import {
 import { proposalService } from '../../services/proposalService.js';
 import { facultyService } from '../../services/facultyService.js';
 import { InviteStudentOption, userService } from '../../services/userService.js';
+import { UserAvatar } from '../../components/shared/UserAvatar.js';
+import { SearchInput } from '../../components/shared/SearchInput.js';
+import {
+  SupervisorSlotBadge,
+  computeSupervisorSlots,
+} from '../../components/student/SupervisorSlotBadge.js';
 import { cn } from '../../utils/cn.js';
 
 const PRESET_TECHNOLOGIES = [
@@ -53,12 +58,6 @@ const STEPS = [
   { num: 3, title: 'Invite Students', desc: 'Build your team' },
   { num: 4, title: 'Review & Send', desc: 'Check everything first' },
 ];
-
-const getInitials = (first?: string, last?: string): string => {
-  const f = (first || '').trim()[0] || '';
-  const l = (last || '').trim()[0] || '';
-  return (f + l).toUpperCase() || 'TR';
-};
 
 export const ProposalWizardPage: React.FC = () => {
   const { id: editingId } = useParams<{ id: string }>();
@@ -552,16 +551,11 @@ export const ProposalWizardPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text" />
-              <input
-                type="text"
-                value={supervisorSearch}
-                onChange={(e) => setSupervisorSearch(e.target.value)}
-                placeholder="Search teachers by name, department, or research area..."
-                className="h-10 w-full rounded-lg border border-border pl-10 pr-3 text-sm text-heading"
-              />
-            </div>
+            <SearchInput
+              value={supervisorSearch}
+              onChange={setSupervisorSearch}
+              placeholder="Search teachers by name, department, or research area..."
+            />
 
             {loadingSupervisors ? (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -583,13 +577,13 @@ export const ProposalWizardPage: React.FC = () => {
                   const teacherUserId = sup.userId?.id || sup.userId?._id || '';
                   const isSelected = targetTeacherId === teacherUserId;
                   const maxCap = sup.maximumSupervisionCapacity ?? 5;
-                  const remaining =
-                    sup.availableSlots ??
-                    (sup.isAvailableForSupervision
-                      ? Math.max(0, maxCap - (sup.currentSupervisionLoad || 0))
-                      : 0);
-                  const isFull = !sup.isAvailableForSupervision || remaining <= 0;
-                  const isLimited = !isFull && remaining <= 2;
+                  const currentLoad = sup.currentSupervisionLoad || 0;
+                  const { isFull } = computeSupervisorSlots(
+                    Boolean(sup.isAvailableForSupervision),
+                    currentLoad,
+                    maxCap,
+                    sup.availableSlots
+                  );
 
                   return (
                     <button
@@ -608,9 +602,12 @@ export const ProposalWizardPage: React.FC = () => {
                     >
                       <div className="flex w-full items-start justify-between gap-2">
                         <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-bg text-xs font-bold text-heading">
-                            {getInitials(sup.userId?.firstName, sup.userId?.lastName)}
-                          </div>
+                          <UserAvatar
+                            firstName={sup.userId?.firstName}
+                            lastName={sup.userId?.lastName}
+                            fallbackInitials="TR"
+                            size="md"
+                          />
                           <div>
                             <p className="text-sm font-bold text-heading">
                               {sup.userId?.firstName} {sup.userId?.lastName}
@@ -624,18 +621,13 @@ export const ProposalWizardPage: React.FC = () => {
                           </div>
                         </div>
 
-                        <span
-                          className={cn(
-                            'shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
-                            isFull
-                              ? 'bg-danger/10 text-danger'
-                              : isLimited
-                                ? 'bg-pending/10 text-pending'
-                                : 'bg-success/10 text-success'
-                          )}
-                        >
-                          {isFull ? `Full · 0/${maxCap}` : `${remaining}/${maxCap} Slots`}
-                        </span>
+                        <SupervisorSlotBadge
+                          isAvailable={Boolean(sup.isAvailableForSupervision)}
+                          currentLoad={currentLoad}
+                          maxCapacity={maxCap}
+                          availableSlots={sup.availableSlots}
+                          compactLabel
+                        />
                       </div>
 
                       {sup.supervisionAreas && sup.supervisionAreas.length > 0 && (
@@ -701,16 +693,11 @@ export const ProposalWizardPage: React.FC = () => {
               </div>
             )}
 
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text" />
-              <input
-                type="text"
-                value={studentSearch}
-                onChange={(e) => setStudentSearch(e.target.value)}
-                placeholder="Search students by name, email, or roll number..."
-                className="h-10 w-full rounded-lg border border-border pl-10 pr-3 text-sm text-heading"
-              />
-            </div>
+            <SearchInput
+              value={studentSearch}
+              onChange={setStudentSearch}
+              placeholder="Search students by name, email, or roll number..."
+            />
 
             {loadingStudents ? (
               <div className="space-y-2">
@@ -735,9 +722,13 @@ export const ProposalWizardPage: React.FC = () => {
                       className="flex items-center justify-between gap-3 px-4 py-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-bg text-xs font-bold text-heading">
-                          {getInitials(st.firstName, st.lastName)}
-                        </div>
+                        <UserAvatar
+                          firstName={st.firstName}
+                          lastName={st.lastName}
+                          fallbackInitials="ST"
+                          size="md"
+                          className="h-9 w-9"
+                        />
                         <div className="min-w-0">
                           <p className="truncate text-sm font-semibold text-heading">
                             {st.firstName} {st.lastName}

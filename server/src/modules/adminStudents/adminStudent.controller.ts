@@ -5,6 +5,7 @@ import { SupportTicket, TicketStatus } from '../../models/SupportTicket.js';
 import { AccountStatus, UserRole } from '../../constants/roles.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
 import { StudentController } from '../students/student.controller.js';
+import { SystemLogService } from '../adminLogs/systemLog.service.js';
 import {
   validateAndNormalizeRollNo,
   validateSemesterLabel,
@@ -277,6 +278,19 @@ export class AdminStudentController {
       }
 
       await student.save();
+
+      await SystemLogService.record({
+        universityId: student.universityId,
+        action: 'PROFILE_UPDATED',
+        category: 'PROFILE',
+        actor: req.user!.userId,
+        targetUser: student._id,
+        email: student.email,
+        rollNo: student.identifier,
+        status: 'SUCCESS',
+        message: `Admin updated locked academic record for ${student.firstName} ${student.lastName} (${student.identifier || student.email})`,
+        ipAddress: req.ip || req.socket.remoteAddress,
+      });
 
       const academic = await StudentController.resolveStudentAcademics(student);
 

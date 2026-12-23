@@ -8,16 +8,15 @@ import { Badge } from '../../components/ui/badge.js';
 import {
   Activity,
   RefreshCw,
-  Search,
   Filter,
   Eye,
   X,
-  ChevronLeft,
-  ChevronRight,
   User,
   Calendar,
   Layers,
 } from 'lucide-react';
+import { PaginationBar } from '../../components/shared/PaginationBar.js';
+import { AdminFilterToolbar } from '../../components/admin/AdminFilterToolbar.js';
 
 export const AuditLogsPage: React.FC = () => {
   const [actionFilter, setActionFilter] = useState<AuditAction | ''>('');
@@ -112,86 +111,70 @@ export const AuditLogsPage: React.FC = () => {
       </div>
 
       {/* Filter Toolbar */}
-      <Card className="border-slate-200 shadow-sm">
-        <CardContent className="p-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {/* Search Input */}
-            <div className="relative">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search entity or metadata..."
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-sky-500"
-              />
-            </div>
+      <AdminFilterToolbar
+        searchValue={search}
+        onSearchChange={(val) => {
+          setSearch(val);
+          setPage(1);
+        }}
+        searchPlaceholder="Search entity or metadata..."
+        searchClassName="md:max-w-xs [&_input]:text-xs"
+      >
+        <div className="flex items-center gap-2">
+          <Filter className="h-4 w-4 shrink-0 text-slate-400" />
+          <select
+            value={actionFilter}
+            onChange={(e) => {
+              setActionFilter(e.target.value as AuditAction | '');
+              setPage(1);
+            }}
+            className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
+          >
+            <option value="">All Actions</option>
+            <option value={AuditAction.CREATE}>CREATE</option>
+            <option value={AuditAction.UPDATE}>UPDATE</option>
+            <option value={AuditAction.DELETE}>DELETE</option>
+            <option value={AuditAction.LOGIN}>LOGIN</option>
+            <option value={AuditAction.SYSTEM_ACTION}>SYSTEM ACTION</option>
+          </select>
+        </div>
 
-            {/* Action Filter */}
-            <div className="flex items-center gap-2">
-              <Filter className="h-4 w-4 text-slate-400 shrink-0" />
-              <select
-                value={actionFilter}
-                onChange={(e) => {
-                  setActionFilter(e.target.value as AuditAction | '');
-                  setPage(1);
-                }}
-                className="w-full py-1.5 px-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-sky-500 bg-white"
-              >
-                <option value="">All Actions</option>
-                <option value={AuditAction.CREATE}>CREATE</option>
-                <option value={AuditAction.UPDATE}>UPDATE</option>
-                <option value={AuditAction.DELETE}>DELETE</option>
-                <option value={AuditAction.LOGIN}>LOGIN</option>
-                <option value={AuditAction.SYSTEM_ACTION}>SYSTEM ACTION</option>
-              </select>
-            </div>
+        <div className="flex items-center gap-2">
+          <Layers className="h-4 w-4 shrink-0 text-slate-400" />
+          <select
+            value={targetEntityFilter}
+            onChange={(e) => {
+              setTargetEntityFilter(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-sky-500"
+          >
+            <option value="">All Entities</option>
+            <option value="Course">Course</option>
+            <option value="FeeVoucher">Fee Voucher</option>
+            <option value="User">User Account</option>
+            <option value="SupportTicket">Support Ticket</option>
+            <option value="FYPProposal">FYP Proposal</option>
+            <option value="ProjectWorkspace">Project Workspace</option>
+          </select>
+        </div>
 
-            {/* Target Entity Filter */}
-            <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-slate-400 shrink-0" />
-              <select
-                value={targetEntityFilter}
-                onChange={(e) => {
-                  setTargetEntityFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="w-full py-1.5 px-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-sky-500 bg-white"
-              >
-                <option value="">All Entities</option>
-                <option value="Course">Course</option>
-                <option value="FeeVoucher">Fee Voucher</option>
-                <option value="User">User Account</option>
-                <option value="SupportTicket">Support Ticket</option>
-                <option value="FYPProposal">FYP Proposal</option>
-                <option value="ProjectWorkspace">Project Workspace</option>
-              </select>
-            </div>
-
-            {/* Reset Filters */}
-            <div className="flex items-center justify-end">
-              {(actionFilter || targetEntityFilter || search) && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setActionFilter('');
-                    setTargetEntityFilter('');
-                    setSearch('');
-                    setPage(1);
-                  }}
-                  className="text-xs text-rose-600 hover:text-rose-700"
-                >
-                  Clear Filters
-                </Button>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        {(actionFilter || targetEntityFilter || search) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setActionFilter('');
+              setTargetEntityFilter('');
+              setSearch('');
+              setPage(1);
+            }}
+            className="text-xs text-rose-600 hover:text-rose-700"
+          >
+            Clear Filters
+          </Button>
+        )}
+      </AdminFilterToolbar>
 
       {/* Audit Logs Table */}
       <Card className="border-slate-200 shadow-sm overflow-hidden">
@@ -271,34 +254,13 @@ export const AuditLogsPage: React.FC = () => {
           )}
 
           {/* Pagination Controls */}
-          {logsResponse && logsResponse.totalPages > 1 && (
-            <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100">
-              <span className="text-xs text-slate-500">
-                Page {logsResponse.page} of {logsResponse.totalPages}
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={page <= 1 || isLoading}
-                  className="text-xs flex items-center gap-1"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  <span>Previous</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.min(logsResponse.totalPages, p + 1))}
-                  disabled={page >= logsResponse.totalPages || isLoading}
-                  className="text-xs flex items-center gap-1"
-                >
-                  <span>Next</span>
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
+          {logsResponse && (
+            <PaginationBar
+              variant="table"
+              page={logsResponse.page}
+              totalPages={logsResponse.totalPages}
+              onPageChange={setPage}
+            />
           )}
         </CardContent>
       </Card>

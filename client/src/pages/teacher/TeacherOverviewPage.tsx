@@ -13,14 +13,12 @@ import {
   FolderGit2, 
   UserCheck2, 
   ArrowRight, 
-  CheckCircle2, 
-  Clock, 
-  AlertCircle,
   Calendar,
   Sparkles,
   BrainCircuit
 } from 'lucide-react';
-import { RiphahLogo } from '../../components/common/RiphahLogo.js';
+import { RoleWelcomeHero } from '../../components/shared/RoleWelcomeHero.js';
+import { VerificationStatusBadge } from '../../components/teacher/VerificationStatusBadge.js';
 
 export const TeacherOverviewPage: React.FC = () => {
   const { user } = useAuthStore();
@@ -37,89 +35,48 @@ export const TeacherOverviewPage: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Riphah Navy Blue & Gold 2-Column Split Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl border border-amber-400/35 bg-gradient-to-br from-[#071D40] via-[#0B2A5B] to-[#05162E] text-white shadow-2xl p-6 sm:p-8 animate-fade-in">
-        <div className="absolute -top-16 -right-16 w-60 h-60 bg-amber-400/15 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-          {/* Left Column: Faculty Info & Status */}
-          <div className="md:col-span-8 space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <RiphahLogo variant="icon" size="sm" />
-              <Badge variant="outline" className="text-amber-300 border-amber-400/40 bg-slate-900/60 font-serif">
-                👨‍🏫 Riphah Faculty Portal
-              </Badge>
-              {profile?.verificationStatus === 'VERIFIED' ? (
-                <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1 text-[10px]">
-                  <CheckCircle2 className="h-3 w-3" /> Profile Verified
-                </Badge>
-              ) : profile?.verificationStatus === 'REJECTED' ? (
-                <Badge className="bg-rose-500/20 text-rose-300 border border-rose-500/30 flex items-center gap-1 text-[10px]">
-                  <AlertCircle className="h-3 w-3" /> Verification Rejected
-                </Badge>
-              ) : (
-                <Badge className="bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1 text-[10px]">
-                  <Clock className="h-3 w-3" /> Verification Pending
-                </Badge>
-              )}
-            </div>
-
-            <div>
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-serif font-black tracking-tight text-white">
-                Welcome, <span className="text-[#F5B727]">{profile?.designation ? `${profile.designation} ` : 'Prof. '}{user?.firstName} {user?.lastName}</span>
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-200 mt-1 font-serif italic">
-                Riphah International University &bull; Academic & Research Supervision
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-200">
-              <div className="bg-black/35 px-3 py-1.5 rounded-xl border border-white/10 flex items-center gap-2">
-                <span className="text-slate-400">Department:</span>
-                <strong className="text-amber-300">{dept?.name || 'Academic Faculty'}</strong>
-              </div>
-              <div className="bg-black/35 px-3 py-1.5 rounded-xl border border-white/10 flex items-center gap-2">
-                <span className="text-slate-400">Employee ID:</span>
-                <code className="font-mono text-slate-200">{profile?.employeeId || user?.identifier || 'RIU-FAC'}</code>
-              </div>
-            </div>
-
-            <div className="pt-2 flex flex-wrap gap-2.5">
-              <Link to="/teacher/profile">
-                <Button size="sm" className="bg-[#F5B727] hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 border-none transition-all duration-300 hover:scale-105">
-                  <UserCheck2 className="h-3.5 w-3.5" /> {profile ? 'Edit Academic Profile' : 'Initialize Profile'}
-                </Button>
-              </Link>
-              <Link to="/teacher/proposals">
-                <Button size="sm" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/25 text-xs">
-                  Review FYP Proposals
-                </Button>
-              </Link>
-              <Link to="/teacher/projects">
-                <Button size="sm" variant="ghost" className="text-slate-200 hover:text-white hover:bg-white/10 text-xs">
-                  Supervised Projects
-                </Button>
-              </Link>
-            </div>
-          </div>
-
-          {/* Right Column: Framed Portrait Banner */}
-          <div className="md:col-span-4 flex justify-center md:justify-end">
-            <div className="relative group w-full max-w-[280px]">
-              <div className="absolute -inset-1 rounded-2xl bg-gradient-to-r from-amber-400/30 to-amber-500/10 blur-md opacity-75 group-hover:opacity-100 transition duration-300 pointer-events-none" />
-              <div className="relative overflow-hidden rounded-2xl border-2 border-amber-400/50 shadow-xl bg-[#071D40] aspect-[4/3] transition-all duration-500 ease-out group-hover:scale-[1.03]">
-                <img
-                  src="/images/riphah-hero.png"
-                  alt="Riphah University Faculty"
-                  className="w-full h-full object-cover object-top opacity-100"
-                />
-                <div className="absolute bottom-2 left-2 right-2 rounded-lg bg-slate-950/80 backdrop-blur-md border border-amber-400/30 px-2 py-1 text-center">
-                  <span className="text-[10px] font-serif font-bold text-amber-300">Riphah International University</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <RoleWelcomeHero
+        portalLabel="👨‍🏫 Riphah Faculty Portal"
+        statusBadge={
+          <VerificationStatusBadge
+            status={profile?.verificationStatus}
+            variant="translucent"
+            verifiedLabel="Profile Verified"
+            rejectedLabel="Verification Rejected"
+            pendingLabel="Verification Pending"
+          />
+        }
+        title={
+          <>
+            Welcome, <span className="text-[#F5B727]">{profile?.designation ? `${profile.designation} ` : 'Prof. '}{user?.firstName} {user?.lastName}</span>
+          </>
+        }
+        subtitle="Riphah International University • Academic & Research Supervision"
+        metaItems={[
+          { label: 'Department', value: dept?.name || 'Academic Faculty', highlight: true },
+          { label: 'Employee ID', value: profile?.employeeId || user?.identifier || 'RIU-FAC', mono: true },
+        ]}
+        actions={
+          <>
+            <Link to="/teacher/profile">
+              <Button size="sm" className="bg-[#F5B727] hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 border-none transition-all duration-300 hover:scale-105">
+                <UserCheck2 className="h-3.5 w-3.5" /> {profile ? 'Edit Academic Profile' : 'Initialize Profile'}
+              </Button>
+            </Link>
+            <Link to="/teacher/proposals">
+              <Button size="sm" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/25 text-xs">
+                Review FYP Proposals
+              </Button>
+            </Link>
+            <Link to="/teacher/projects">
+              <Button size="sm" variant="ghost" className="text-slate-200 hover:text-white hover:bg-white/10 text-xs">
+                Supervised Projects
+              </Button>
+            </Link>
+          </>
+        }
+        heroImageAlt="Riphah University Faculty"
+      />
 
       {/* Live Operational Metrics Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

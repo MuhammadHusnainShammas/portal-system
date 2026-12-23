@@ -10,18 +10,18 @@ import { Badge } from '../../components/ui/badge.js';
 import {
   BookOpen,
   Plus,
-  Search,
   Edit3,
   Power,
   RefreshCw,
-  CheckCircle2,
-  AlertCircle,
-  X,
   UserCheck,
   GraduationCap,
   Layers,
   Clock,
 } from 'lucide-react';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
+import { PaginationBar } from '../../components/shared/PaginationBar.js';
+import { FormModal } from '../../components/shared/FormModal.js';
+import { AdminFilterToolbar } from '../../components/admin/AdminFilterToolbar.js';
 
 export const AdminCoursesPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -203,79 +203,49 @@ export const AdminCoursesPage: React.FC = () => {
 
       {/* Feedback Banner */}
       {feedback && (
-        <div
-          className={`p-4 rounded-xl border flex items-center justify-between transition-all ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="h-5 w-5 text-rose-600 shrink-0" />
-            )}
-            <span className="text-sm font-medium">{feedback.message}</span>
-          </div>
-          <button
-            onClick={() => setFeedback(null)}
-            className="text-slate-400 hover:text-slate-600 transition-colors"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <FeedbackBanner
+          type={feedback.type}
+          message={feedback.message}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
       {/* Filter and Search Bar */}
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search courses by code or title (e.g. CS-201, Data Structures)..."
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-              />
-            </div>
+      <AdminFilterToolbar
+        searchValue={search}
+        onSearchChange={(val) => {
+          setSearch(val);
+          setPage(1);
+        }}
+        searchPlaceholder="Search courses by code or title (e.g. CS-201, Data Structures)..."
+      >
+        <select
+          value={selectedDept}
+          onChange={(e) => {
+            setSelectedDept(e.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+        >
+          <option value="">All Departments</option>
+          {departments.map((dept: any) => (
+            <option key={dept.id || dept._id} value={dept.id || dept._id}>
+              {dept.name} ({dept.code})
+            </option>
+          ))}
+        </select>
 
-            <div className="flex items-center gap-2">
-              <select
-                value={selectedDept}
-                onChange={(e) => {
-                  setSelectedDept(e.target.value);
-                  setPage(1);
-                }}
-                className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 bg-white"
-              >
-                <option value="">All Departments</option>
-                {departments.map((dept: any) => (
-                  <option key={dept.id || dept._id} value={dept.id || dept._id}>
-                    {dept.name} ({dept.code})
-                  </option>
-                ))}
-              </select>
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => refetch()}
-                disabled={isFetching}
-                className="flex items-center gap-2"
-              >
-                <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">Refresh</span>
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => refetch()}
+          disabled={isFetching}
+          className="flex items-center gap-2"
+        >
+          <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+          <span className="hidden sm:inline">Refresh</span>
+        </Button>
+      </AdminFilterToolbar>
 
       {/* Course Data Table */}
       <Card>
@@ -397,59 +367,32 @@ export const AdminCoursesPage: React.FC = () => {
           )}
 
           {/* Pagination */}
-          {pagination && pagination.totalPages > 1 && (
-            <div className="flex items-center justify-between p-4 border-t border-slate-100 text-xs text-slate-500">
-              <div>
-                Showing page {pagination.page} of {pagination.totalPages} ({pagination.total} total courses)
-              </div>
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={pagination.page <= 1}
-                >
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-                  disabled={pagination.page >= pagination.totalPages}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
+          {pagination && (
+            <PaginationBar
+              variant="table"
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              totalItems={pagination.total}
+              itemLabel="total courses"
+              onPageChange={setPage}
+            />
           )}
         </CardContent>
       </Card>
 
       {/* Course Modal Form */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto border border-slate-200">
-            <div className="flex items-center justify-between p-6 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-sky-50 text-sky-600 rounded-lg">
-                  <BookOpen className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900 text-lg">
-                    {editingCourse ? 'Edit Course' : 'Create New Course'}
-                  </h3>
-                  <p className="text-xs text-slate-500">Enter academic course specifications</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 transition-colors"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+      <FormModal
+        isOpen={isModalOpen}
+        title={editingCourse ? 'Edit Course' : 'Create New Course'}
+        subtitle="Enter academic course specifications"
+        icon={
+          <div className="rounded-lg bg-sky-50 p-2 text-sky-600">
+            <BookOpen className="h-5 w-5" />
+          </div>
+        }
+        onClose={() => setIsModalOpen(false)}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -608,9 +551,7 @@ export const AdminCoursesPage: React.FC = () => {
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </FormModal>
     </div>
   );
 };

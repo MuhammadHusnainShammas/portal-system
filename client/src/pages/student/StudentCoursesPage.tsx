@@ -10,17 +10,15 @@ import { Badge } from '../../components/ui/badge.js';
 import {
   BookOpen,
   Users,
-  Search,
   RefreshCw,
-  CheckCircle2,
-  AlertCircle,
-  X,
   Clock,
   ArrowRight,
   LogOut,
   FolderOpen,
   Check,
 } from 'lucide-react';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
+import { SearchInput } from '../../components/shared/SearchInput.js';
 
 export const StudentCoursesPage: React.FC = () => {
   const navigate = useNavigate();
@@ -142,28 +140,11 @@ export const StudentCoursesPage: React.FC = () => {
 
       {/* Feedback Banner */}
       {feedback && (
-        <div
-          className={`p-4 rounded-xl border flex items-center justify-between transition-all ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="h-5 w-5 text-rose-600 shrink-0" />
-            )}
-            <span className="text-sm font-medium">{feedback.message}</span>
-          </div>
-          <button
-            onClick={() => setFeedback(null)}
-            className="text-slate-400 hover:text-slate-600 transition-colors"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <FeedbackBanner
+          type={feedback.type}
+          message={feedback.message}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
       {/* Tabs */}
@@ -297,16 +278,12 @@ export const StudentCoursesPage: React.FC = () => {
           <Card>
             <CardContent className="p-4">
               <div className="flex flex-col gap-3 md:flex-row md:items-center">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                  <input
-                    type="text"
-                    placeholder="Search courses by code or title (e.g. CS-201, Data Structures)..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-                  />
-                </div>
+                <SearchInput
+                  value={search}
+                  onChange={setSearch}
+                  placeholder="Search courses by code or title (e.g. CS-201, Data Structures)..."
+                  className="flex-1"
+                />
 
                 <select
                   value={selectedDept}

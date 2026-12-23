@@ -5,24 +5,24 @@ import { organizationService } from '../../services/organizationService.js';
 import { AcademicQualification, EmploymentType, ProfileVisibility } from '../../types/faculty.js';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card.js';
 import { Button } from '../../components/ui/button.js';
-import { Badge } from '../../components/ui/badge.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
-import { 
-  GraduationCap, 
-  Save, 
-  Plus, 
-  Trash2, 
-  CheckCircle2, 
-  AlertCircle, 
-  Clock, 
+import {
+  Clock,
+  GraduationCap,
+  Save,
+  Plus,
+  Trash2,
   ArrowLeft,
   MapPin,
   Briefcase,
   Mail,
   Settings,
-  Users
+  Users,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { UserAvatar } from '../../components/shared/UserAvatar.js';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
+import { VerificationStatusBadge } from '../../components/teacher/VerificationStatusBadge.js';
 
 export const TeacherProfilePage: React.FC = () => {
   const { user } = useAuthStore();
@@ -152,7 +152,6 @@ export const TeacherProfilePage: React.FC = () => {
     return <div className="p-8 text-center text-slate-500">Loading faculty profile...</div>;
   }
 
-  const initials = `${user?.firstName?.[0] ?? ''}${user?.lastName?.[0] ?? ''}`.toUpperCase() || 'TR';
   const departmentObj =
     typeof existingProfile?.departmentId === 'object' ? existingProfile.departmentId : null;
   const departmentDisplay =
@@ -168,17 +167,15 @@ export const TeacherProfilePage: React.FC = () => {
       <div className="rounded-xl border-2 border-border bg-card p-6 shadow-xs space-y-5">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-4">
-            {user?.avatarUrl ? (
-              <img
-                src={user.avatarUrl}
-                alt={`${user.firstName} ${user.lastName}`}
-                className="h-18 w-18 rounded-full border-2 border-main/30 object-cover"
-              />
-            ) : (
-              <div className="flex h-18 w-18 shrink-0 items-center justify-center rounded-full bg-main text-xl font-bold text-white shadow-xs">
-                {initials}
-              </div>
-            )}
+            <UserAvatar
+              src={user?.avatarUrl}
+              firstName={user?.firstName}
+              lastName={user?.lastName}
+              fallbackInitials="TR"
+              size="xl"
+              className="border-2 border-main/30"
+              fallbackClassName="bg-main text-white border-transparent shadow-xs"
+            />
 
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -280,31 +277,27 @@ export const TeacherProfilePage: React.FC = () => {
           </p>
         </div>
 
-        {existingProfile?.verificationStatus === 'VERIFIED' ? (
-          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 flex items-center gap-1">
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-            Institutional Verification Active
-          </Badge>
-        ) : (
-          <Badge variant="outline" className="text-amber-700 border-amber-300 bg-amber-50 flex items-center gap-1">
-            <Clock className="h-3.5 w-3.5" />
-            Verification Pending Review
-          </Badge>
-        )}
+        <VerificationStatusBadge
+          status={existingProfile?.verificationStatus}
+          verifiedLabel="Institutional Verification Active"
+          pendingLabel="Verification Pending Review"
+        />
       </div>
 
       {successMessage && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          {successMessage}
-        </div>
+        <FeedbackBanner
+          type="success"
+          message={successMessage}
+          onDismiss={() => setSuccessMessage(null)}
+        />
       )}
 
       {errorMessage && (
-        <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-rose-600" />
-          {errorMessage}
-        </div>
+        <FeedbackBanner
+          type="error"
+          message={errorMessage}
+          onDismiss={() => setErrorMessage(null)}
+        />
       )}
 
       {/* Main Profile Form */}

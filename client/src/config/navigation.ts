@@ -15,6 +15,7 @@ import {
   LucideIcon,
   MessageSquare,
   MessagesSquare,
+  ScrollText,
   Settings,
   ShieldCheck,
   TrendingUp,
@@ -70,6 +71,7 @@ export const navigation: Record<UserRole, NavItem[]> = {
     { label: 'Todo Calendar', path: '/admin/todo-calendar', icon: Calendar },
     { label: 'Chatbot', path: '/admin/chatbot', icon: Bot },
     { label: 'Alumni Network', path: '/admin/alumni-network', icon: Users },
+    { label: 'Logs', path: '/admin/logs', icon: ScrollText },
     { label: 'Settings', path: '/admin/settings', icon: Settings },
   ],
 };

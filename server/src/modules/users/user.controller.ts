@@ -15,6 +15,7 @@ import { TeacherProfileService } from '../teacherProfiles/teacherProfile.service
 import { ApiResponse } from '../../utils/apiResponse.js';
 import { logger } from '../../utils/logger.js';
 import { validateAvatarInput } from '../../utils/avatarValidation.js';
+import { SystemLogService } from '../adminLogs/systemLog.service.js';
 
 const escapeRegex = (val: string) => val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -416,6 +417,18 @@ export class UserController {
         { upsert: true, new: true }
       );
 
+      await SystemLogService.record({
+        universityId,
+        action: 'USER_BLOCKED',
+        category: 'SECURITY',
+        actor: blockerId,
+        targetUser: target._id,
+        email: target.email,
+        status: 'WARNING',
+        message: `User blocked ${target.firstName} ${target.lastName} (${target.email})`,
+        ipAddress: req.ip || req.socket.remoteAddress,
+      });
+
       ApiResponse.success(res, `${target.firstName} ${target.lastName} has been blocked`, {
         blockedUserId,
       });
@@ -444,6 +457,17 @@ export class UserController {
         blockerId: new Types.ObjectId(blockerId),
         blockedId: new Types.ObjectId(targetUserId),
         universityId: new Types.ObjectId(universityId),
+      });
+
+      await SystemLogService.record({
+        universityId,
+        action: 'USER_UNBLOCKED',
+        category: 'SECURITY',
+        actor: blockerId,
+        targetUser: targetUserId,
+        status: 'INFO',
+        message: `User unblocked account ${targetUserId}`,
+        ipAddress: req.ip || req.socket.remoteAddress,
       });
 
       ApiResponse.success(res, 'User unblocked successfully', { userId: targetUserId });

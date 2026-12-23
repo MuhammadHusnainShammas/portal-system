@@ -17,7 +17,6 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   Send,
   Sparkles,
   Trash2,
@@ -30,6 +29,9 @@ import { proposalService } from '../../services/proposalService.js';
 import { getStudentProfilePath } from '../../services/studentService.js';
 import { IFYPProposal, ProposalStatus } from '../../types/proposal.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
+import { UserAvatar } from '../../components/shared/UserAvatar.js';
+import { SearchInput } from '../../components/shared/SearchInput.js';
+import { CountFilterTabs } from '../../components/student/CountFilterTabs.js';
 import { cn } from '../../utils/cn.js';
 
 type FilterTab =
@@ -44,12 +46,6 @@ type FilterTab =
   | 'TEAM_INVITES';
 
 type SortMode = 'NEWEST' | 'OLDEST' | 'TITLE_ASC';
-
-const getInitials = (first?: string, last?: string): string => {
-  const f = (first || '').trim()[0] || '';
-  const l = (last || '').trim()[0] || '';
-  return (f + l).toUpperCase() || 'NA';
-};
 
 const formatShortDate = (dateStr?: string): string => {
   if (!dateStr) return '—';
@@ -480,16 +476,12 @@ export const MyProposalsPage: React.FC = () => {
       {/* Search, Sort & Filter Toolbar */}
       <div className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search proposals by title, ID, category, or supervisor..."
-              className="h-10 w-full rounded-lg border border-border bg-card pl-10 pr-3 text-sm text-heading placeholder:text-text"
-            />
-          </div>
+          <SearchInput
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder="Search proposals by title, ID, category, or supervisor..."
+            className="flex-1"
+          />
 
           <div className="flex items-center gap-2 shrink-0">
             <ArrowUpDown className="h-4 w-4 text-text" />
@@ -507,35 +499,15 @@ export const MyProposalsPage: React.FC = () => {
         </div>
 
         {/* Filter Pill Tabs with Live Counts */}
-        <div className="flex flex-wrap items-center gap-2">
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.key;
-            const count = tabCounts[tab.key];
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setActiveTab(tab.key)}
-                className={cn(
-                  'inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
-                  isActive
-                    ? 'bg-main text-white shadow-xs'
-                    : 'bg-bg text-text hover:bg-border hover:text-heading'
-                )}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={cn(
-                    'rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none',
-                    isActive ? 'bg-white/20 text-white' : 'bg-card text-heading'
-                  )}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <CountFilterTabs
+          tabs={tabs.map((tab) => ({
+            key: tab.key,
+            label: tab.label,
+            count: tabCounts[tab.key],
+          }))}
+          activeKey={activeTab}
+          onChange={setActiveTab}
+        />
       </div>
 
       {/* Main Content Area */}
@@ -767,12 +739,13 @@ export const MyProposalsPage: React.FC = () => {
                       <td className="px-4 py-4">
                         {p.targetTeacherId ? (
                           <div className="flex items-center gap-2.5">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-bg text-xs font-bold text-heading">
-                              {getInitials(
-                                p.targetTeacherId.firstName,
-                                p.targetTeacherId.lastName
-                              )}
-                            </div>
+                            <UserAvatar
+                              firstName={p.targetTeacherId.firstName}
+                              lastName={p.targetTeacherId.lastName}
+                              fallbackInitials="TR"
+                              size="md"
+                              className="h-9 w-9"
+                            />
                             <div className="min-w-0">
                               <p className="truncate text-xs font-semibold text-heading">
                                 {p.targetTeacherId.firstName} {p.targetTeacherId.lastName}

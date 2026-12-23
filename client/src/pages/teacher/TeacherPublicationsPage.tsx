@@ -1,23 +1,22 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { facultyService } from '../../services/facultyService.js';
-import { ResearchPublication, PublicationType, VerificationStatus } from '../../types/faculty.js';
+import { ResearchPublication, PublicationType } from '../../types/faculty.js';
 import { Card, CardContent } from '../../components/ui/card.js';
 import { Button } from '../../components/ui/button.js';
-import { Badge } from '../../components/ui/badge.js';
-import { 
-  BookOpen, 
-  Plus, 
-  Trash2, 
-  Edit3, 
-  CheckCircle2, 
-  AlertCircle, 
-  Clock, 
+import {
+  BookOpen,
+  Plus,
+  Trash2,
+  Edit3,
   ArrowLeft,
   ExternalLink,
-  Send
+  Send,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
+import { FormModal } from '../../components/shared/FormModal.js';
+import { VerificationStatusBadge } from '../../components/teacher/VerificationStatusBadge.js';
 
 export const TeacherPublicationsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const queryClient = useQueryClient();
@@ -141,29 +140,6 @@ export const TeacherPublicationsPage: React.FC<{ embedded?: boolean }> = ({ embe
     },
   });
 
-  const getStatusBadge = (status: VerificationStatus) => {
-    switch (status) {
-      case 'VERIFIED':
-        return (
-          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 flex items-center gap-1">
-            <CheckCircle2 className="h-3 w-3 text-emerald-600" /> Verified
-          </Badge>
-        );
-      case 'REJECTED':
-        return (
-          <Badge className="bg-rose-100 text-rose-800 border-rose-200 flex items-center gap-1">
-            <AlertCircle className="h-3 w-3 text-rose-600" /> Rejected
-          </Badge>
-        );
-      default:
-        return (
-          <Badge variant="outline" className="text-amber-700 border-amber-300 bg-amber-50 flex items-center gap-1">
-            <Clock className="h-3 w-3 text-amber-600" /> Pending Review
-          </Badge>
-        );
-    }
-  };
-
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Header */}
@@ -194,17 +170,19 @@ export const TeacherPublicationsPage: React.FC<{ embedded?: boolean }> = ({ embe
       </div>
 
       {successMessage && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          {successMessage}
-        </div>
+        <FeedbackBanner
+          type="success"
+          message={successMessage}
+          onDismiss={() => setSuccessMessage(null)}
+        />
       )}
 
       {errorMessage && (
-        <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-rose-600" />
-          {errorMessage}
-        </div>
+        <FeedbackBanner
+          type="error"
+          message={errorMessage}
+          onDismiss={() => setErrorMessage(null)}
+        />
       )}
 
       {/* Publications List */}
@@ -231,7 +209,7 @@ export const TeacherPublicationsPage: React.FC<{ embedded?: boolean }> = ({ embe
                         {item.publicationType.replace('_', ' ')}
                       </span>
                       <span className="text-xs text-slate-400 font-mono">Year: {item.publicationYear}</span>
-                      {getStatusBadge(item.verificationStatus)}
+                      <VerificationStatusBadge status={item.verificationStatus} />
                     </div>
                     <h3 className="font-bold text-slate-900 text-base">{item.title}</h3>
                     <p className="text-xs text-slate-600">
@@ -313,19 +291,19 @@ export const TeacherPublicationsPage: React.FC<{ embedded?: boolean }> = ({ embe
       )}
 
       {/* Add / Edit Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-xl max-w-xl w-full p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
-            <h3 className="text-base font-bold text-slate-800">
-              {editingItem ? 'Edit Research Publication' : 'Add Research Publication'}
-            </h3>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                saveMutation.mutate();
-              }}
-              className="space-y-3"
-            >
+      <FormModal
+        isOpen={showModal}
+        title={editingItem ? 'Edit Research Publication' : 'Add Research Publication'}
+        onClose={() => setShowModal(false)}
+        maxWidthClass="max-w-xl"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveMutation.mutate();
+          }}
+          className="space-y-3"
+        >
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Publication Title *
@@ -477,9 +455,7 @@ export const TeacherPublicationsPage: React.FC<{ embedded?: boolean }> = ({ embe
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </FormModal>
     </div>
   );
 };

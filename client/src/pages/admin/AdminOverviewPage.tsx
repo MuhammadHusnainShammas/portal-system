@@ -22,7 +22,7 @@ import {
   Users,
   BrainCircuit
 } from 'lucide-react';
-import { RiphahLogo } from '../../components/common/RiphahLogo.js';
+import { RoleWelcomeHero } from '../../components/shared/RoleWelcomeHero.js';
 
 export const AdminOverviewPage: React.FC = () => {
   const { user } = useAuthStore();
@@ -38,89 +38,51 @@ export const AdminOverviewPage: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Riphah Navy Blue & Gold 2-Column Split Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl border border-amber-400/35 bg-gradient-to-br from-[#071D40] via-[#0B2A5B] to-[#05162E] text-white shadow-2xl p-6 sm:p-8 animate-fade-in">
-        <div className="absolute -top-16 -right-16 w-60 h-60 bg-amber-400/15 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-          {/* Left Column: Admin Identity & University Information */}
-          <div className="md:col-span-8 space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <RiphahLogo variant="icon" size="sm" />
-              <Badge variant="outline" className="text-amber-300 border-amber-400/40 bg-slate-900/60 font-serif">
-                🛡️ Riphah University Administration
-              </Badge>
-              {university?.isActive ? (
-                <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
-                  Tenant Active
-                </Badge>
-              ) : (
-                <Badge className="bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-semibold">
-                  Status Pending
-                </Badge>
-              )}
-            </div>
-
-            <div>
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-serif font-black tracking-tight text-white">
-                {university?.name || 'Riphah International University'} <span className="text-[#F5B727]">Console</span>
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-200 mt-1 font-serif italic">
-                Centralized Governance, Role Isolation & Institutional Control
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-200">
-              <div className="bg-black/35 px-3 py-1.5 rounded-xl border border-white/10 flex items-center gap-2">
-                <span className="text-slate-400">Admin:</span>
-                <strong className="text-amber-300">{user?.firstName} {user?.lastName}</strong>
-              </div>
-              <div className="bg-black/35 px-3 py-1.5 rounded-xl border border-white/10 flex items-center gap-2">
-                <span className="text-slate-400">Code:</span>
-                <code className="font-mono text-slate-200">{university?.code || 'RIU'}</code>
-              </div>
-              <div className="bg-black/35 px-3 py-1.5 rounded-xl border border-white/10 flex items-center gap-2">
-                <span className="text-slate-400">Domain:</span>
-                <span className="font-mono text-slate-200">{university?.domain || 'riphah.edu.pk'}</span>
-              </div>
-            </div>
-
-            <div className="pt-2 flex flex-wrap gap-2.5">
-              <Link to="/admin/user-approvals">
-                <Button size="sm" className="bg-[#F5B727] hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 border-none transition-all duration-300 hover:scale-105">
-                  <Users className="h-3.5 w-3.5" /> User Approvals
-                </Button>
-              </Link>
-              <Link to="/admin/settings" state={{ tab: 'university' }}>
-                <Button size="sm" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/25 text-xs">
-                  <Settings className="h-3.5 w-3.5 mr-1" /> Configure University
-                </Button>
-              </Link>
-              <Link to="/admin/support-tickets">
-                <Button size="sm" variant="ghost" className="text-slate-200 hover:text-white hover:bg-white/10 text-xs">
-                  Support Tickets
-                </Button>
-              </Link>
-            </div>
-          </div>
-
-          {/* Right Column: Framed Portrait Banner */}
-          <div className="md:col-span-4 flex justify-center md:justify-end">
-            <div className="relative group w-full max-w-[280px]">
-              <div className="absolute -inset-1 rounded-2xl bg-gradient-to-r from-amber-400/30 to-amber-500/10 blur-md opacity-75 group-hover:opacity-100 transition duration-300 pointer-events-none" />
-              <div className="relative overflow-hidden rounded-2xl border-2 border-amber-400/50 shadow-xl bg-[#071D40] aspect-[4/3] transition-all duration-500 ease-out group-hover:scale-[1.03]">
-                <img
-                  src="/images/riphah-hero.png"
-                  alt="Riphah International University Administration"
-                  className="w-full h-full object-cover object-top opacity-100"
-                />
-                <div className="absolute bottom-2 left-2 right-2 rounded-lg bg-slate-950/80 backdrop-blur-md border border-amber-400/30 px-2 py-1 text-center">
-                  <span className="text-[10px] font-serif font-bold text-amber-300">Riphah International University</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <RoleWelcomeHero
+        portalLabel="🛡️ Riphah University Administration"
+        statusBadge={
+          university?.isActive ? (
+            <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
+              Tenant Active
+            </Badge>
+          ) : (
+            <Badge className="bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-semibold">
+              Status Pending
+            </Badge>
+          )
+        }
+        title={
+          <>
+            {university?.name || 'Riphah International University'} <span className="text-[#F5B727]">Console</span>
+          </>
+        }
+        subtitle="Centralized Governance, Role Isolation & Institutional Control"
+        metaItems={[
+          { label: 'Admin', value: `${user?.firstName || ''} ${user?.lastName || ''}`.trim(), highlight: true },
+          { label: 'Code', value: university?.code || 'RIU', mono: true },
+          { label: 'Domain', value: university?.domain || 'riphah.edu.pk', mono: true },
+        ]}
+        actions={
+          <>
+            <Link to="/admin/user-approvals">
+              <Button size="sm" className="bg-[#F5B727] hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 border-none transition-all duration-300 hover:scale-105">
+                <Users className="h-3.5 w-3.5" /> User Approvals
+              </Button>
+            </Link>
+            <Link to="/admin/settings" state={{ tab: 'university' }}>
+              <Button size="sm" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/25 text-xs">
+                <Settings className="h-3.5 w-3.5 mr-1" /> Configure University
+              </Button>
+            </Link>
+            <Link to="/admin/support-tickets">
+              <Button size="sm" variant="ghost" className="text-slate-200 hover:text-white hover:bg-white/10 text-xs">
+                Support Tickets
+              </Button>
+            </Link>
+          </>
+        }
+        heroImageAlt="Riphah International University Administration"
+      />
 
       {/* Live Operational Metrics Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

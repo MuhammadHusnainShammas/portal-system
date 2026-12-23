@@ -3,19 +3,18 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { facultyService } from '../../services/facultyService.js';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card.js';
 import { Button } from '../../components/ui/button.js';
-import { Badge } from '../../components/ui/badge.js';
-import { 
-  UserCheck2, 
-  Save, 
-  CheckCircle2, 
-  AlertCircle, 
+import {
+  UserCheck2,
+  Save,
   ArrowLeft,
   Layers,
   Sparkles,
   Plus,
-  Trash2
+  Trash2,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
+import { VerificationStatusBadge } from '../../components/teacher/VerificationStatusBadge.js';
 
 const DEGREE_OPTIONS = [
   { id: 'BS', label: 'Bachelor of Science (BS / Undergraduate)' },
@@ -127,30 +126,27 @@ export const SupervisorSettingsPage: React.FC = () => {
           </p>
         </div>
 
-        {supervisor?.supervisorStatus === 'VERIFIED' ? (
-          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 flex items-center gap-1">
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-            Approved Supervisor
-          </Badge>
-        ) : (
-          <Badge variant="outline" className="text-amber-700 border-amber-300 bg-amber-50">
-            Eligibility Pending Verification
-          </Badge>
-        )}
+        <VerificationStatusBadge
+          status={supervisor?.supervisorStatus}
+          verifiedLabel="Approved Supervisor"
+          pendingLabel="Eligibility Pending Verification"
+        />
       </div>
 
       {successMessage && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          {successMessage}
-        </div>
+        <FeedbackBanner
+          type="success"
+          message={successMessage}
+          onDismiss={() => setSuccessMessage(null)}
+        />
       )}
 
       {errorMessage && (
-        <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-rose-600" />
-          {errorMessage}
-        </div>
+        <FeedbackBanner
+          type="error"
+          message={errorMessage}
+          onDismiss={() => setErrorMessage(null)}
+        />
       )}
 
       {/* Capacity Overview Banner */}

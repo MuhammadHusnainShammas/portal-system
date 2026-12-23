@@ -6,18 +6,12 @@ import {
   CheckCircle2,
   Eye,
   FolderGit2,
-  Search,
   Users,
 } from 'lucide-react';
 import { workspaceService } from '../../services/workspaceService.js';
 import { WorkspaceUserRef } from '../../types/workspace.js';
-
-const getInitials = (u?: WorkspaceUserRef): string => {
-  if (!u) return 'ST';
-  const f = (u.firstName || '').trim()[0] || '';
-  const l = (u.lastName || '').trim()[0] || '';
-  return (f + l).toUpperCase() || 'ST';
-};
+import { SearchInput } from '../../components/shared/SearchInput.js';
+import { UserAvatar } from '../../components/shared/UserAvatar.js';
 
 export const SupervisionWorkspacePage: React.FC = () => {
   const navigate = useNavigate();
@@ -62,16 +56,11 @@ export const SupervisionWorkspacePage: React.FC = () => {
 
       {/* Search Bar */}
       <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search supervised projects by title, student name, category, or technology..."
-            className="h-10 w-full rounded-lg border border-border bg-card pl-10 pr-3 text-sm text-heading placeholder:text-text"
-          />
-        </div>
+        <SearchInput
+          value={searchTerm}
+          onChange={setSearchTerm}
+          placeholder="Search supervised projects by title, student name, category, or technology..."
+        />
       </div>
 
       {/* Content */}
@@ -166,13 +155,15 @@ export const SupervisionWorkspacePage: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <div className="flex -space-x-2">
                         {teamList.slice(0, 4).map((member, idx) => (
-                          <div
+                          <UserAvatar
                             key={member.id || member._id || idx}
-                            title={`${member.firstName} ${member.lastName}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-card bg-main text-[10px] font-bold text-white"
-                          >
-                            {getInitials(member)}
-                          </div>
+                            firstName={member.firstName}
+                            lastName={member.lastName}
+                            fallbackInitials="ST"
+                            size="xs"
+                            className="border-2 border-card"
+                            fallbackClassName="border-2 border-card bg-main text-white"
+                          />
                         ))}
                       </div>
                       <span className="inline-flex items-center gap-1 text-xs text-text">

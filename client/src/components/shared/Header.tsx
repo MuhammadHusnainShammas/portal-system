@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Calendar, CheckCircle2, ChevronDown, LogOut, Moon, Sun, User, UserCog, Users } from 'lucide-react';
+import { Bell, Calendar, CheckCircle2, ChevronDown, LogOut, Menu, Moon, Sun, User, UserCog, Users } from 'lucide-react';
 import { navigation } from '../../config/navigation.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 import { useThemeStore } from '../../store/themeStore.js';
@@ -13,6 +13,9 @@ const getActiveRouteTitle = (pathname: string, role?: 'ADMIN' | 'TEACHER' | 'STU
   const allItems = [...roleItems, ...Object.values(navigation).flat()];
 
   // 1. Dynamic sub-route titles
+  if (pathname === '/admin/logs') {
+    return 'System Logs';
+  }
   if (pathname === '/student/support/new') {
     return 'Open Support Ticket';
   }
@@ -80,7 +83,11 @@ const getActiveRouteTitle = (pathname: string, role?: 'ADMIN' | 'TEACHER' | 'STU
   return 'Dashboard';
 };
 
-export const Header: React.FC = () => {
+interface HeaderProps {
+  onOpenMobileMenu?: () => void;
+}
+
+export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, clearAuth } = useAuthStore();
@@ -214,8 +221,18 @@ export const Header: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-20 flex h-16.5 items-center justify-between border-b-2 border-border bg-card px-4 sm:px-8 print:hidden">
-      {/* Left: Dynamic Active Page Title */}
+      {/* Left: Mobile Menu Button + Dynamic Active Page Title */}
       <div className="flex items-center gap-3 min-w-0">
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+            className="flex lg:hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-bg text-heading transition-colors hover:bg-border cursor-pointer"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+        )}
         <h1 className="truncate text-lg sm:text-xl font-bold tracking-tight text-heading">
           {pageTitle}
         </h1>

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { TicketService } from './ticket.service.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
+import { SystemLogService } from '../adminLogs/systemLog.service.js';
 
 export class TicketController {
   public static async createTicket(req: Request, res: Response): Promise<void> {
@@ -10,6 +11,18 @@ export class TicketController {
         req.user!.userId,
         req.body
       );
+      await SystemLogService.record({
+        universityId: req.user!.universityId,
+        action: 'SUPPORT_TICKET_CREATED',
+        category: 'SUPPORT',
+        actor: req.user!.userId,
+        targetUser: req.user!.userId,
+        email: ticket.student?.email,
+        rollNo: ticket.student?.rollNo,
+        status: 'INFO',
+        message: `Support ticket submitted (${ticket.category}): "${ticket.title}"`,
+        ipAddress: req.ip || req.socket.remoteAddress,
+      });
       ApiResponse.created(res, 'Support ticket submitted successfully', { ticket });
     } catch (error: any) {
       ApiResponse.error(
@@ -79,6 +92,20 @@ export class TicketController {
         req.params.id,
         req.body
       );
+      if (ticket.status === 'RESOLVED') {
+        await SystemLogService.record({
+          universityId: req.user!.universityId,
+          action: 'SUPPORT_TICKET_RESOLVED',
+          category: 'SUPPORT',
+          actor: req.user!.userId,
+          targetUser: ticket.student?.id || null,
+          email: ticket.student?.email,
+          rollNo: ticket.student?.rollNo,
+          status: 'SUCCESS',
+          message: `Support ticket resolved: "${ticket.title}"`,
+          ipAddress: req.ip || req.socket.remoteAddress,
+        });
+      }
       ApiResponse.success(res, 'Support ticket updated successfully', { ticket });
     } catch (error: any) {
       ApiResponse.error(

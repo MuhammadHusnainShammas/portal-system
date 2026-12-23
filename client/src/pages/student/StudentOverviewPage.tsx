@@ -5,91 +5,51 @@ import { Badge } from '../../components/ui/badge.js';
 import { Button } from '../../components/ui/button.js';
 import { ArrowRight, BookOpen, BrainCircuit, FileText, FolderGit2, Award, Calendar, TrendingUp, MessagesSquare } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { RiphahLogo } from '../../components/common/RiphahLogo.js';
+import { RoleWelcomeHero } from '../../components/shared/RoleWelcomeHero.js';
 
 export const StudentOverviewPage: React.FC = () => {
   const { user } = useAuthStore();
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
-      {/* 
-        Unified Riphah Navy Blue Hero Welcome Header
-        2-Column Split: Left = Student Greeting & Stats | Right = Framed Portrait
-      */}
-      <div className="relative overflow-hidden rounded-3xl border border-amber-400/35 bg-gradient-to-br from-[#071D40] via-[#0B2A5B] to-[#05162E] text-white shadow-2xl p-6 sm:p-8">
-        {/* Soft Ambient Gold Glow */}
-        <div className="absolute -top-16 -right-16 w-60 h-60 bg-amber-400/15 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-          {/* Left Column: Greeting & Student Info */}
-          <div className="md:col-span-8 space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <RiphahLogo variant="icon" size="sm" />
-              <Badge variant="outline" className="text-amber-300 border-amber-400/40 bg-slate-900/60 font-serif">
-                🎓 Riphah Student Portal
-              </Badge>
-              <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
-                Active Student
-              </Badge>
-            </div>
-
-            <div>
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-serif font-black tracking-tight text-white">
-                Welcome, <span className="text-[#F5B727]">{user?.firstName} {user?.lastName}</span>
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-200 mt-1 font-serif italic">
-                "Learning Today, Leading Tomorrow."
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-200 pt-1">
-              <div className="bg-black/35 px-3 py-1.5 rounded-xl border border-white/10 flex items-center gap-2">
-                <span className="text-slate-400">Student ID:</span>
-                <code className="font-mono text-amber-300 font-bold">{user?.identifier || 'RIU-STD-2026'}</code>
-              </div>
-              <div className="bg-black/35 px-3 py-1.5 rounded-xl border border-white/10 flex items-center gap-2">
-                <span className="text-slate-400">Campus Email:</span>
-                <span className="font-mono text-slate-200">{user?.email}</span>
-              </div>
-            </div>
-
-            <div className="pt-2 flex flex-wrap gap-2.5">
-              <Link to="/student/proposals/new">
-                <Button size="sm" className="bg-[#F5B727] hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 border-none transition-all duration-300 hover:scale-105">
-                  <BrainCircuit className="h-3.5 w-3.5" /> Submit FYP Proposal
-                </Button>
-              </Link>
-              <Link to="/student/teachers">
-                <Button size="sm" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/25 text-xs">
-                  Find Teachers
-                </Button>
-              </Link>
-              <Link to="/student/courses">
-                <Button size="sm" variant="ghost" className="text-slate-200 hover:text-white hover:bg-white/10 text-xs">
-                  My Courses
-                </Button>
-              </Link>
-            </div>
-          </div>
-
-          {/* Right Column: Framed Portrait Banner */}
-          <div className="md:col-span-4 flex justify-center md:justify-end">
-            <div className="relative group w-full max-w-[280px]">
-              <div className="absolute -inset-1 rounded-2xl bg-gradient-to-r from-amber-400/30 to-amber-500/10 blur-md opacity-75 group-hover:opacity-100 transition duration-300 pointer-events-none" />
-              <div className="relative overflow-hidden rounded-2xl border-2 border-amber-400/50 shadow-xl bg-[#071D40] aspect-[4/3] transition-all duration-500 ease-out group-hover:scale-[1.03]">
-                <img
-                  src="/images/riphah-hero.png"
-                  alt="Riphah University Student"
-                  className="w-full h-full object-cover object-top opacity-100"
-                />
-                <div className="absolute bottom-2 left-2 right-2 rounded-lg bg-slate-950/80 backdrop-blur-md border border-amber-400/30 px-2 py-1 text-center">
-                  <span className="text-[10px] font-serif font-bold text-amber-300">Riphah International University</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <RoleWelcomeHero
+        portalLabel="🎓 Riphah Student Portal"
+        statusBadge={
+          <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
+            Active Student
+          </Badge>
+        }
+        title={
+          <>
+            Welcome, <span className="text-[#F5B727]">{user?.firstName} {user?.lastName}</span>
+          </>
+        }
+        subtitle='"Learning Today, Leading Tomorrow."'
+        metaItems={[
+          { label: 'Student ID', value: user?.identifier || 'RIU-STD-2026', mono: true, highlight: true },
+          { label: 'Campus Email', value: user?.email, mono: true },
+        ]}
+        actions={
+          <>
+            <Link to="/student/proposals/new">
+              <Button size="sm" className="bg-[#F5B727] hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 border-none transition-all duration-300 hover:scale-105">
+                <BrainCircuit className="h-3.5 w-3.5" /> Submit FYP Proposal
+              </Button>
+            </Link>
+            <Link to="/student/teachers">
+              <Button size="sm" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/25 text-xs">
+                Find Teachers
+              </Button>
+            </Link>
+            <Link to="/student/courses">
+              <Button size="sm" variant="ghost" className="text-slate-200 hover:text-white hover:bg-white/10 text-xs">
+                My Courses
+              </Button>
+            </Link>
+          </>
+        }
+        heroImageAlt="Riphah University Student"
+      />
 
       {/* Upgraded Dashboard Action Hub Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">

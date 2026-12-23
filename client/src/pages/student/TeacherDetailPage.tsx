@@ -19,6 +19,11 @@ import {
 } from 'lucide-react';
 import { facultyService } from '../../services/facultyService.js';
 import { ResearchProject, ResearchPublication } from '../../types/faculty.js';
+import { UserAvatar } from '../../components/shared/UserAvatar.js';
+import {
+  SupervisorSlotBadge,
+  computeSupervisorSlots,
+} from '../../components/student/SupervisorSlotBadge.js';
 import { cn } from '../../utils/cn.js';
 
 const isSafeExternalUrl = (url?: string): boolean => {
@@ -31,19 +36,12 @@ const isSafeExternalUrl = (url?: string): boolean => {
   }
 };
 
-const getInitials = (firstName?: string, lastName?: string): string => {
-  const f = (firstName || '').trim()[0] || '';
-  const l = (lastName || '').trim()[0] || '';
-  return (f + l).toUpperCase() || 'TR';
-};
-
 export const TeacherDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState<'publications' | 'projects'>('publications');
   const [copiedEmail, setCopiedEmail] = useState(false);
-  const [avatarError, setAvatarError] = useState(false);
 
   const {
     data: supervisor,
@@ -112,7 +110,6 @@ export const TeacherDetailPage: React.FC = () => {
   const firstName = userObj?.firstName || '';
   const lastName = userObj?.lastName || '';
   const fullName = `${firstName} ${lastName}`.trim() || 'Faculty Member';
-  const initials = getInitials(firstName, lastName);
   const designation = teacher?.designation || 'Faculty Supervisor';
   const departmentName = supervisor.departmentId?.name || 'Academic Department';
 
@@ -123,23 +120,15 @@ export const TeacherDetailPage: React.FC = () => {
 
   const maxCapacity = supervisor.maximumSupervisionCapacity || 0;
   const currentLoad = supervisor.currentSupervisionLoad || 0;
-  const remainingSlots =
-    supervisor.availableSlots !== undefined
-      ? supervisor.availableSlots
-      : supervisor.isAvailableForSupervision
-        ? Math.max(0, maxCapacity - currentLoad)
-        : 0;
-  const isFull = !supervisor.isAvailableForSupervision || remainingSlots <= 0;
-  const isLimited = !isFull && remainingSlots <= 2;
-
-  const progressPercent =
-    maxCapacity > 0
-      ? Math.min(100, Math.max(0, Math.round((currentLoad / maxCapacity) * 100)))
-      : 100;
+  const { isFull } = computeSupervisorSlots(
+    Boolean(supervisor.isAvailableForSupervision),
+    currentLoad,
+    maxCapacity,
+    supervisor.availableSlots
+  );
 
   const officialEmail = teacher?.contactEmail || userObj?.email || '';
   const teacherUserId = userObj?.id || userObj?._id;
-  const hasPhoto = Boolean(teacher?.profilePhoto && !avatarError);
 
   const scholarUrl = isSafeExternalUrl(teacher?.googleScholarUrl)
     ? teacher.googleScholarUrl
@@ -179,18 +168,14 @@ export const TeacherDetailPage: React.FC = () => {
       {/* Hero Card (Full width, white, rounded-xl, 2px border; no cover, no email, no room) */}
       <div className="rounded-xl border-2 border-border bg-card p-6 sm:p-8 shadow-xs">
         <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-          {hasPhoto ? (
-            <img
-              src={teacher.profilePhoto}
-              alt={fullName}
-              onError={() => setAvatarError(true)}
-              className="h-20 w-20 shrink-0 rounded-full border border-border object-cover sm:h-24 sm:w-24"
-            />
-          ) : (
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border border-border bg-bg text-2xl font-bold text-heading sm:h-24 sm:w-24">
-              {initials}
-            </div>
-          )}
+          <UserAvatar
+            src={teacher?.profilePhoto}
+            firstName={firstName}
+            lastName={lastName}
+            name={fullName}
+            fallbackInitials="TR"
+            size="2xl"
+          />
 
           <div className="min-w-0 flex-1 space-y-2">
             <h1 className="text-2xl font-bold tracking-tight text-heading sm:text-3xl">
@@ -417,39 +402,18 @@ export const TeacherDetailPage: React.FC = () => {
         {/* RIGHT COLUMN (~35% -> 4 cols on lg) */}
         <div className="space-y-6 lg:col-span-4">
           {/* 1. Supervision Availability Card */}
-          <div className="rounded-xl border border-border bg-card p-6 shadow-xs">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-heading">
-                Supervision Availability
-              </h2>
-              <span
-                className={cn(
-                  'shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                  isFull
-                    ? 'bg-danger/10 text-danger'
-                    : 'bg-success/10 text-success'
-                )}
-              >
-                {isFull ? 'Slots Full' : 'Accepting FYP'}
-              </span>
-            </div>
+          <div className="rounded-xl border border-border bg-card p-6 shadow-xs space-y-4">
+            <h2 className="text-base font-bold text-heading">
+              Supervision Availability
+            </h2>
 
-            <div className="mt-5 flex items-center justify-between text-xs">
-              <span className="text-text">Remaining Capacity</span>
-              <span className="font-bold text-heading">
-                {remainingSlots} of {maxCapacity} slots available
-              </span>
-            </div>
-
-            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-bg">
-              <div
-                className={cn(
-                  'h-full rounded-full transition-all duration-300',
-                  isFull ? 'bg-danger' : isLimited ? 'bg-pending' : 'bg-success'
-                )}
-                style={{ width: `${isFull ? 100 : progressPercent}%` }}
-              />
-            </div>
+            <SupervisorSlotBadge
+              isAvailable={Boolean(supervisor.isAvailableForSupervision)}
+              currentLoad={currentLoad}
+              maxCapacity={maxCapacity}
+              availableSlots={supervisor.availableSlots}
+              showProgressBar
+            />
 
             <button
               type="button"

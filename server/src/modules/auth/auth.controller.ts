@@ -159,12 +159,43 @@ export class AuthController {
         return;
       }
 
-      await AuthService.changePassword(userId, req.body);
+      await AuthService.changePassword(userId, req.body, req.ip || req.socket.remoteAddress);
       ApiResponse.success(res, 'Password changed successfully');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to change password';
       const statusCode = (error as any)?.statusCode || 500;
       const code = (error as any)?.code || 'CHANGE_PASSWORD_FAILED';
+      ApiResponse.error(res, message, statusCode, undefined, code);
+    }
+  }
+
+  public static async forgotPassword(req: Request, res: Response): Promise<void> {
+    try {
+      await AuthService.forgotPassword(req.body, req.ip || req.socket.remoteAddress);
+      ApiResponse.success(
+        res,
+        'A password reset link has been sent to your registered email address.'
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Unable to process password reset request';
+      const statusCode = (error as any)?.statusCode || 500;
+      const code = (error as any)?.code || 'FORGOT_PASSWORD_FAILED';
+      ApiResponse.error(res, message, statusCode, undefined, code);
+    }
+  }
+
+  public static async resetPassword(req: Request, res: Response): Promise<void> {
+    try {
+      await AuthService.resetPassword(req.body, req.ip || req.socket.remoteAddress);
+      ApiResponse.success(
+        res,
+        'Password reset successful. You can now log in with your new password.'
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to reset password';
+      const statusCode = (error as any)?.statusCode || 500;
+      const code = (error as any)?.code || 'RESET_PASSWORD_FAILED';
       ApiResponse.error(res, message, statusCode, undefined, code);
     }
   }

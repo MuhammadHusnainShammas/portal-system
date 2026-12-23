@@ -3,13 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   MessageSquare,
   MessagesSquare,
   Plus,
-  Search,
 } from 'lucide-react';
 import { forumService } from '../../services/forumService.js';
 import {
@@ -24,6 +21,8 @@ import {
   formatRelativeTime,
   getForumBasePath,
 } from '../../components/forum/forumUi.js';
+import { SearchInput } from '../../components/shared/SearchInput.js';
+import { PaginationBar } from '../../components/shared/PaginationBar.js';
 import { cn } from '../../utils/cn.js';
 
 export const ForumFeedPage: React.FC = () => {
@@ -104,16 +103,13 @@ export const ForumFeedPage: React.FC = () => {
       {/* Search, Sort & Flair Filter Toolbar */}
       <div className="rounded-xl border-2 border-border bg-card p-4 shadow-xs space-y-3.5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search posts by title, content, or roll number..."
-              className="h-10 w-full rounded-lg border border-border bg-bg/40 pl-10 pr-3 text-xs text-heading"
-            />
-          </div>
+          <SearchInput
+            value={searchInput}
+            onChange={setSearchInput}
+            placeholder="Search posts by title, content, or roll number..."
+            className="flex-1"
+            inputClassName="bg-bg/40 text-xs"
+          />
 
           <select
             aria-label="Sort posts"
@@ -289,36 +285,13 @@ export const ForumFeedPage: React.FC = () => {
       )}
 
       {/* Pagination */}
-      {pagination.totalPages > 1 && (
-        <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-xs">
-          <span className="text-text font-medium">
-            Page <strong className="text-heading">{pagination.page}</strong> of{' '}
-            <strong className="text-heading">{pagination.totalPages}</strong> ({pagination.total}{' '}
-            posts)
-          </span>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={pagination.page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-3 font-semibold text-heading hover:bg-bg disabled:opacity-40 cursor-pointer"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-              <span>Previous</span>
-            </button>
-            <button
-              type="button"
-              disabled={pagination.page >= pagination.totalPages}
-              onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-3 font-semibold text-heading hover:bg-bg disabled:opacity-40 cursor-pointer"
-            >
-              <span>Next</span>
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
+      <PaginationBar
+        page={pagination.page}
+        totalPages={pagination.totalPages}
+        totalItems={pagination.total}
+        itemLabel="posts"
+        onPageChange={setPage}
+      />
     </div>
   );
 };

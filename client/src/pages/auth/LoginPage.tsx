@@ -166,6 +166,14 @@ export const LoginPage: React.FC = () => {
                 {errors.password && (
                   <p className="text-[11px] text-red-600 mt-1">{errors.password.message}</p>
                 )}
+                <div className="flex justify-end pt-1.5">
+                  <Link
+                    to="/forgot-password"
+                    className="text-xs font-semibold text-main hover:text-main-hover hover:underline"
+                  >
+                    Forgot Password?
+                  </Link>
+                </div>
               </div>
 
               <Button

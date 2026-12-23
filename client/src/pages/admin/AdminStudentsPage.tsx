@@ -5,19 +5,13 @@ import {
   AlertCircle,
   Edit3,
   GraduationCap,
-  Search,
   Ticket,
   Users,
 } from 'lucide-react';
 import { adminStudentService } from '../../services/adminStudentService.js';
+import { UserAvatar } from '../../components/shared/UserAvatar.js';
+import { SearchInput } from '../../components/shared/SearchInput.js';
 import { cn } from '../../utils/cn.js';
-
-const getInitials = (name: string): string => {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'ST';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-};
 
 export const AdminStudentsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -76,16 +70,12 @@ export const AdminStudentsPage: React.FC = () => {
 
       {/* Search Toolbar */}
       <div className="rounded-xl border-2 border-border bg-card p-4 shadow-xs">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text" />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search active students by name, roll number, email, department, or degree..."
-            className="h-10 w-full rounded-lg border border-border bg-bg/40 pl-10 pr-3 text-xs text-heading"
-          />
-        </div>
+        <SearchInput
+          value={searchInput}
+          onChange={setSearchInput}
+          placeholder="Search active students by name, roll number, email, department, or degree..."
+          inputClassName="bg-bg/40 text-xs"
+        />
       </div>
 
       {/* Students Table */}
@@ -142,17 +132,16 @@ export const AdminStudentsPage: React.FC = () => {
                   >
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3 min-w-[200px]">
-                        {student.avatarUrl ? (
-                          <img
-                            src={student.avatarUrl}
-                            alt={student.name}
-                            className="h-9 w-9 shrink-0 rounded-full border border-border object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-main/15 text-xs font-bold text-main">
-                            {getInitials(student.name)}
-                          </div>
-                        )}
+                        <UserAvatar
+                          src={student.avatarUrl}
+                          firstName={student.name.trim().split(/\s+/)[0]}
+                          lastName={student.name.trim().split(/\s+/).slice(-1)[0]}
+                          name={student.name}
+                          fallbackInitials="ST"
+                          size="md"
+                          className="h-9 w-9"
+                          fallbackClassName="h-9 w-9 bg-main/15 text-main border-transparent"
+                        />
                         <div className="min-w-0">
                           <p className="truncate font-bold text-heading">{student.name}</p>
                           <p className="truncate text-[11px] text-text">{student.email}</p>

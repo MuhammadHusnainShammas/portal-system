@@ -9,7 +9,6 @@ import { Button } from '../../components/ui/button.js';
 import { Badge } from '../../components/ui/badge.js';
 import {
   BrainCircuit,
-  Search,
   Filter,
   CheckCircle2,
   XCircle,
@@ -18,10 +17,10 @@ import {
   Eye,
   X,
   FileCheck,
-  ChevronLeft,
-  ChevronRight,
   Flag,
 } from 'lucide-react';
+import { SearchInput } from '../../components/shared/SearchInput.js';
+import { PaginationBar } from '../../components/shared/PaginationBar.js';
 
 export const AdminProposalsPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -161,19 +160,15 @@ export const AdminProposalsPage: React.FC = () => {
       <Card className="shadow-sm">
         <CardContent className="pt-5 pb-5">
           <div className="flex flex-col md:flex-row items-center gap-4">
-            <div className="relative flex-1 w-full">
-              <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search proposal titles..."
-                value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  setPage(1);
-                }}
-                className="w-full rounded-lg border border-slate-300 pl-10 pr-4 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
-              />
-            </div>
+            <SearchInput
+              value={searchTerm}
+              onChange={(val) => {
+                setSearchTerm(val);
+                setPage(1);
+              }}
+              placeholder="Search proposal titles..."
+              className="flex-1"
+            />
 
             <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto">
               <Filter className="h-4 w-4 text-slate-400 mr-1" />
@@ -300,31 +295,15 @@ export const AdminProposalsPage: React.FC = () => {
         </div>
 
         {/* Pagination Bar */}
-        <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
-          <span>
-            Showing {proposals.length} of {total} records (Page {page} of {totalPages})
-          </span>
-          <div className="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-              className="h-8 w-8 p-0"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-              className="h-8 w-8 p-0"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
+        <PaginationBar
+          variant="table"
+          page={page}
+          totalPages={totalPages}
+          hideIfSinglePage={false}
+          compactIcons
+          summaryText={`Showing ${proposals.length} of ${total} records (Page ${page} of ${totalPages})`}
+          onPageChange={setPage}
+        />
       </Card>
 
       {/* DETAIL MODAL */}

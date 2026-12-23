@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { proposalService } from '../../services/proposalService.js';
 import { userService } from '../../services/userService.js';
 import { IFYPProposal, ProposalStatus } from '../../types/proposal.js';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card.js';
 import { Button } from '../../components/ui/button.js';
 import { Badge } from '../../components/ui/badge.js';
@@ -210,10 +211,11 @@ export const ProposalReviewPage: React.FC = () => {
       </div>
 
       {toastMsg && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800 flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          <span>{toastMsg}</span>
-        </div>
+        <FeedbackBanner
+          type="success"
+          message={toastMsg}
+          onDismiss={() => setToastMsg(null)}
+        />
       )}
 
       {/* Filter Tabs */}

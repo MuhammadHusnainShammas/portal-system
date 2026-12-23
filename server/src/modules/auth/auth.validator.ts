@@ -77,6 +77,37 @@ export const changePasswordSchema = z
     path: ['newPassword'],
   });
 
+export const forgotPasswordSchema = z.object({
+  rollNumberId: z
+    .string({ required_error: 'Roll Number ID is required' })
+    .trim()
+    .regex(/^\d{5}$/, 'Roll Number ID must be your 5-digit roll number suffix (e.g. 27194)'),
+  email: z
+    .string({ required_error: 'Email address is required' })
+    .trim()
+    .toLowerCase()
+    .email('Please provide a valid university email address'),
+});
+
+export const resetPasswordSchema = z
+  .object({
+    token: z
+      .string({ required_error: 'Reset token is required' })
+      .trim()
+      .min(1, 'Reset token is required'),
+    newPassword: z
+      .string({ required_error: 'New password is required' })
+      .min(8, 'New password must be at least 8 characters long')
+      .max(128, 'New password cannot exceed 128 characters'),
+    confirmPassword: z.string({ required_error: 'Please confirm your new password' }),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'New password and confirmation do not match',
+    path: ['confirmPassword'],
+  });
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

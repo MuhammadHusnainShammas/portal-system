@@ -10,12 +10,12 @@ import {
   Plus, 
   Trash2, 
   Edit3, 
-  CheckCircle2, 
-  AlertCircle, 
   ArrowLeft,
   Tag
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
+import { FormModal } from '../../components/shared/FormModal.js';
 
 export const TeacherExpertisePage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const queryClient = useQueryClient();
@@ -151,17 +151,19 @@ export const TeacherExpertisePage: React.FC<{ embedded?: boolean }> = ({ embedde
       </div>
 
       {successMessage && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          {successMessage}
-        </div>
+        <FeedbackBanner
+          type="success"
+          message={successMessage}
+          onDismiss={() => setSuccessMessage(null)}
+        />
       )}
 
       {errorMessage && (
-        <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-rose-600" />
-          {errorMessage}
-        </div>
+        <FeedbackBanner
+          type="error"
+          message={errorMessage}
+          onDismiss={() => setErrorMessage(null)}
+        />
       )}
 
       {/* Expertise Cards Grid */}
@@ -236,19 +238,19 @@ export const TeacherExpertisePage: React.FC<{ embedded?: boolean }> = ({ embedde
       )}
 
       {/* Add / Edit Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
-            <h3 className="text-base font-bold text-slate-800">
-              {editingItem ? 'Edit Research Area' : 'Add Research Expertise'}
-            </h3>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                saveMutation.mutate();
-              }}
-              className="space-y-3"
-            >
+      <FormModal
+        isOpen={showModal}
+        title={editingItem ? 'Edit Research Area' : 'Add Research Expertise'}
+        onClose={() => setShowModal(false)}
+        maxWidthClass="max-w-md"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveMutation.mutate();
+          }}
+          className="space-y-3"
+        >
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Expertise / Topic Name *
@@ -338,10 +340,8 @@ export const TeacherExpertisePage: React.FC<{ embedded?: boolean }> = ({ embedde
                   {saveMutation.isPending ? 'Saving...' : editingItem ? 'Update' : 'Add Expertise'}
                 </Button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+        </form>
+      </FormModal>
     </div>
   );
 };

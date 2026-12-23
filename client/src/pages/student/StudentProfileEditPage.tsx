@@ -2,10 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertCircle,
   ArrowLeft,
   Camera,
-  CheckCircle2,
   Eye,
   EyeOff,
   Github,
@@ -22,16 +20,12 @@ import {
 } from 'lucide-react';
 import { studentService } from '../../services/studentService.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
+import { UserAvatar } from '../../components/shared/UserAvatar.js';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
 import { cn } from '../../utils/cn.js';
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'];
-
-const getInitials = (first: string, last: string): string => {
-  const f = first.trim()[0] || '';
-  const l = last.trim()[0] || '';
-  return `${f}${l}`.toUpperCase() || 'ST';
-};
 
 export const StudentProfileEditPage: React.FC = () => {
   const navigate = useNavigate();
@@ -209,17 +203,16 @@ export const StudentProfileEditPage: React.FC = () => {
         {/* Profile Photo Upload */}
         <div className="flex flex-col gap-4 rounded-xl border border-border bg-bg/40 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt="Profile preview"
-                className="h-20 w-20 shrink-0 rounded-full border-2 border-border object-cover bg-card"
-              />
-            ) : (
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border-2 border-border bg-main/15 text-xl font-bold text-main">
-                {getInitials(firstName, lastName)}
-              </div>
-            )}
+            <UserAvatar
+              src={avatarUrl}
+              firstName={firstName}
+              lastName={lastName}
+              name="Profile preview"
+              fallbackInitials="ST"
+              size="2xl"
+              className="border-2 border-border bg-card sm:h-20 sm:w-20"
+              fallbackClassName="border-2 border-border bg-main/15 text-xl text-main sm:h-20 sm:w-20"
+            />
 
             <div className="space-y-1">
               <p className="text-xs font-bold text-heading flex items-center gap-1.5">
@@ -568,21 +561,11 @@ export const StudentProfileEditPage: React.FC = () => {
         </div>
 
         {feedback && (
-          <div
-            className={cn(
-              'flex items-center gap-2 rounded-lg border p-3 text-xs font-medium',
-              feedback.type === 'success'
-                ? 'border-success/30 bg-success/10 text-success'
-                : 'border-danger/30 bg-danger/10 text-danger'
-            )}
-          >
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-            ) : (
-              <AlertCircle className="h-4 w-4 shrink-0" />
-            )}
-            <span>{feedback.message}</span>
-          </div>
+          <FeedbackBanner
+            type={feedback.type}
+            message={feedback.message}
+            onDismiss={() => setFeedback(null)}
+          />
         )}
 
         <div className="flex justify-end gap-2.5 border-t border-border pt-4">

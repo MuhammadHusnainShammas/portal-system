@@ -7,6 +7,8 @@ import { HomePage } from './pages/HomePage.js';
 import { NotFoundPage } from './pages/NotFoundPage.js';
 import { LoginPage } from './pages/auth/LoginPage.js';
 import { RegisterPage } from './pages/auth/RegisterPage.js';
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage.js';
+import { ResetPasswordPage } from './pages/auth/ResetPasswordPage.js';
 import { StudentOverviewPage } from './pages/student/StudentOverviewPage.js';
 import { TeacherOverviewPage } from './pages/teacher/TeacherOverviewPage.js';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage.js';
@@ -47,6 +49,7 @@ import { StudentSupportPage } from './pages/student/StudentSupportPage.js';
 import { NewSupportTicketPage } from './pages/student/NewSupportTicketPage.js';
 import { AdminStudentsPage } from './pages/admin/AdminStudentsPage.js';
 import { AdminEditStudentPage } from './pages/admin/AdminEditStudentPage.js';
+import { AdminLogsPage } from './pages/admin/AdminLogsPage.js';
 import { ProtectedRoute } from './components/auth/ProtectedRoute.js';
 import { useAuthStore } from './store/useAuthStore.js';
 import { authService } from './services/authService.js';
@@ -105,6 +108,8 @@ export const App: React.FC = () => {
             <Route index element={<HomePage />} />
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />
+            <Route path="forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="reset-password" element={<ResetPasswordPage />} />
             <Route path="docs" element={<Navigate to="/" replace />} />
 
             {/* 404 Route */}
@@ -577,6 +582,14 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
                   <AlumniDirectoryPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/logs"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <AdminLogsPage />
                 </ProtectedRoute>
               }
             />

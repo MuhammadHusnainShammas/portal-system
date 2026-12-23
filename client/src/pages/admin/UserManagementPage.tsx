@@ -6,17 +6,18 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../..
 import { Button } from '../../components/ui/button.js';
 import { Badge } from '../../components/ui/badge.js';
 import { 
+  AlertCircle,
   Users, 
-  Search, 
   CheckCircle2, 
   Clock, 
-  AlertCircle, 
   UserCheck, 
   UserX,
   Filter,
   RefreshCw,
   Mail
 } from 'lucide-react';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
+import { SearchInput } from '../../components/shared/SearchInput.js';
 
 export const UserManagementPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -168,28 +169,11 @@ export const UserManagementPage: React.FC = () => {
 
       {/* Feedback Alert */}
       {feedback && (
-        <div
-          className={`p-4 rounded-xl flex items-center justify-between shadow-sm border ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 text-emerald-900 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-800'
-              : 'bg-rose-50 text-rose-900 border-rose-200 dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-800'
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 dark:text-emerald-400" />
-            ) : (
-              <AlertCircle className="h-5 w-5 text-rose-600 shrink-0 dark:text-rose-400" />
-            )}
-            <span className="text-xs sm:text-sm font-medium">{feedback.message}</span>
-          </div>
-          <button
-            onClick={() => setFeedback(null)}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs px-2"
-          >
-            ✕
-          </button>
-        </div>
+        <FeedbackBanner
+          type={feedback.type}
+          message={feedback.message}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
       {/* Controls & Filter Toolbar */}
@@ -197,16 +181,12 @@ export const UserManagementPage: React.FC = () => {
         <CardContent className="p-4 space-y-3">
           <div className="flex flex-col md:flex-row gap-3 items-center justify-between">
             {/* Search Input */}
-            <div className="relative flex-1 w-full">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search by name, university email, or identifier..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 dark:border-slate-700 dark:bg-slate-900"
-              />
-            </div>
+            <SearchInput
+              value={searchTerm}
+              onChange={setSearchTerm}
+              placeholder="Search by name, university email, or identifier..."
+              className="flex-1"
+            />
 
             {/* Approval Filter Tabs */}
             <div className="flex rounded-lg border border-slate-200 p-1 bg-slate-100 dark:border-slate-800 dark:bg-slate-800 w-full md:w-auto shrink-0">

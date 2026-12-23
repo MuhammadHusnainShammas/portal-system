@@ -29,6 +29,7 @@ import calendarRoutes from '../modules/calendar/calendar.route.js';
 import helpdeskRoutes from '../modules/helpdesk/helpdesk.route.js';
 import { ticketRoutes } from '../modules/tickets/ticket.route.js';
 import { adminStudentRoutes } from '../modules/adminStudents/adminStudent.route.js';
+import { adminLogRoutes } from '../modules/adminLogs/adminLog.route.js';
 import analyticsRoutes from '../modules/analytics/analytics.route.js';
 
 const router = Router();
@@ -83,6 +84,7 @@ router.use('/helpdesk', helpdeskRoutes);
 // Student Support Tickets & Admin Student Management
 router.use('/tickets', ticketRoutes);
 router.use('/admin/students', adminStudentRoutes);
+router.use('/admin/logs', adminLogRoutes);
 
 // Admin Analytics, Audit Logs & Reports (Step 12)
 router.use('/analytics', analyticsRoutes);

@@ -11,6 +11,7 @@ import { UserRole } from '../../constants/roles.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
 import { validateAvatarInput } from '../../utils/avatarValidation.js';
 import { validateSemesterLabel } from '../../utils/studentAcademicValidation.js';
+import { SystemLogService } from '../adminLogs/systemLog.service.js';
 
 const isValidHttpUrl = (val: string): boolean => {
   if (!val) return true;
@@ -286,6 +287,19 @@ export class StudentController {
       }
 
       await user.save();
+
+      await SystemLogService.record({
+        universityId: user.universityId,
+        action: 'PROFILE_UPDATED',
+        category: 'PROFILE',
+        actor: user._id,
+        targetUser: user._id,
+        email: user.email,
+        rollNo: user.identifier,
+        status: 'SUCCESS',
+        message: `Student updated profile preferences (${user.identifier || user.email})`,
+        ipAddress: req.ip || req.socket.remoteAddress,
+      });
 
       ApiResponse.success(res, 'Student profile updated successfully', {
         user: {

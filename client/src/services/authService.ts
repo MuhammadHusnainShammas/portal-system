@@ -59,4 +59,24 @@ export const authService = {
     const res = await apiClient.patch<ApiResponse<void>>('/auth/change-password', payload);
     return res.data.message || 'Password updated successfully.';
   },
+
+  forgotPassword: async (payload: {
+    rollNumberId: string;
+    email: string;
+  }): Promise<string> => {
+    const res = await apiClient.post<ApiResponse<void>>('/auth/forgot-password', payload);
+    return (
+      res.data.message ||
+      'A password reset link has been sent to your registered email address.'
+    );
+  },
+
+  resetPassword: async (payload: {
+    token: string;
+    newPassword: string;
+    confirmPassword: string;
+  }): Promise<string> => {
+    const res = await apiClient.post<ApiResponse<void>>('/auth/reset-password', payload);
+    return res.data.message || 'Password reset successful. You can now log in with your new password.';
+  },
 };

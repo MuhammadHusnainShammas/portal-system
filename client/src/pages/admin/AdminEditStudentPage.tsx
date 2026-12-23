@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   ArrowLeft,
-  CheckCircle2,
   LifeBuoy,
   Save,
   Ticket,
@@ -12,17 +11,12 @@ import {
 } from 'lucide-react';
 import { adminStudentService } from '../../services/adminStudentService.js';
 import { organizationService } from '../../services/organizationService.js';
+import { UserAvatar } from '../../components/shared/UserAvatar.js';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
 import { cn } from '../../utils/cn.js';
 
 const ROLL_NO_REGEX = /^\d{4}-[A-Za-z]{2,10}-\d{5}$/;
 const STANDARD_DEGREE_OPTIONS = ['Bachelors', 'Masters', 'MPhil', 'PhD', 'Associate'];
-
-const getInitials = (name: string): string => {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'ST';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-};
 
 export const AdminEditStudentPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -179,17 +173,15 @@ export const AdminEditStudentPage: React.FC = () => {
       {/* Student Header Card */}
       <div className="flex flex-col justify-between gap-4 rounded-xl border-2 border-border bg-card p-5 shadow-xs sm:flex-row sm:items-center">
         <div className="flex items-center gap-4">
-          {student.avatarUrl ? (
-            <img
-              src={student.avatarUrl}
-              alt={student.name}
-              className="h-14 w-14 shrink-0 rounded-full border border-border object-cover"
-            />
-          ) : (
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-main/15 text-base font-bold text-main">
-              {getInitials(student.name)}
-            </div>
-          )}
+          <UserAvatar
+            src={student.avatarUrl}
+            firstName={student.firstName || student.name.trim().split(/\s+/)[0]}
+            lastName={student.lastName || student.name.trim().split(/\s+/).slice(-1)[0]}
+            name={student.name}
+            fallbackInitials="ST"
+            size="lg"
+            fallbackClassName="bg-main/15 text-main border-transparent"
+          />
           <div>
             <h1 className="text-lg font-bold text-heading">{student.name}</h1>
             <p className="text-xs text-text">{student.email}</p>
@@ -324,21 +316,11 @@ export const AdminEditStudentPage: React.FC = () => {
         </div>
 
         {feedback && (
-          <div
-            className={cn(
-              'flex items-center gap-2 rounded-lg border p-3 text-xs font-medium',
-              feedback.type === 'success'
-                ? 'border-success/30 bg-success/10 text-success'
-                : 'border-danger/30 bg-danger/10 text-danger'
-            )}
-          >
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-            ) : (
-              <AlertCircle className="h-4 w-4 shrink-0" />
-            )}
-            <span>{feedback.message}</span>
-          </div>
+          <FeedbackBanner
+            type={feedback.type}
+            message={feedback.message}
+            onDismiss={() => setFeedback(null)}
+          />
         )}
 
         <div className="flex justify-end gap-2.5 border-t border-border pt-4">

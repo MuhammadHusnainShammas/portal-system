@@ -1,16 +1,12 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Menu, Moon, Sun, LogOut, LogIn, UserPlus } from 'lucide-react';
-import { RiphahLogo } from '../common/RiphahLogo.js';
-import { useAppStore } from '../../store/useAppStore.js';
+import { LogIn, LogOut, Moon, Sun, UserPlus } from 'lucide-react';
 import { useThemeStore } from '../../store/themeStore.js';
 import { useAuthStore, getRoleDashboardPath } from '../../store/useAuthStore.js';
 import { authService } from '../../services/authService.js';
-import { Button } from '../ui/button.js';
-import { Badge } from '../ui/badge.js';
+import { Logo } from '../shared/Logo.js';
 
 export const Navbar: React.FC = () => {
-  const { toggleSidebar } = useAppStore();
   const { theme, toggleTheme } = useThemeStore();
   const { user, isAuthenticated, clearAuth } = useAuthStore();
   const navigate = useNavigate();
@@ -26,97 +22,61 @@ export const Navbar: React.FC = () => {
     }
   };
 
-  const getRoleBadgeVariant = (role: string) => {
-    switch (role) {
-      case 'ADMIN':
-        return 'destructive';
-      case 'TEACHER':
-        return 'success';
-      case 'STUDENT':
-      default:
-        return 'default';
-    }
-  };
-
   return (
-    <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur transition-all sm:px-6 dark:border-slate-800 dark:bg-slate-900/95">
-      <div className="flex items-center gap-3">
-        <Button 
-          variant="ghost" 
-          size="icon" 
-          onClick={toggleSidebar} 
-          aria-label="Toggle Sidebar"
-          className="text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-        >
-          <Menu className="h-5 w-5" />
-        </Button>
-        <Link to="/" className="flex items-center gap-2 hover:opacity-95 transition-opacity">
-          <RiphahLogo variant="horizontal" size="sm" />
-        </Link>
-        <Badge variant="outline" className="text-[10px] uppercase tracking-wider text-amber-700 border-amber-300/80 bg-amber-50/60 dark:text-amber-300 dark:border-amber-700/60 dark:bg-amber-950/40 hidden lg:inline-flex">
-          Official Portal
-        </Badge>
-      </div>
+    <header className="sticky top-0 z-30 flex h-16.5 w-full items-center justify-between border-b-2 border-border bg-card px-4 sm:px-8 print:hidden">
+      {/* Left: Clean Brand Logo matching Dashboard */}
+      <Link to="/" className="flex items-center hover:opacity-95 transition-opacity">
+        <Logo />
+      </Link>
 
-      <div className="flex items-center gap-2">
-        <Button 
-          variant="ghost" 
-          size="icon" 
-          onClick={toggleTheme} 
+      {/* Right: Theme Toggle + Auth Actions */}
+      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        <button
+          type="button"
+          onClick={toggleTheme}
           aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-          title={`Theme: ${theme.toUpperCase()} (Click to toggle)`}
-          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100 transition-colors"
+          title={`Theme: ${theme.toUpperCase()}`}
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-bg text-text transition-colors hover:bg-border hover:text-heading cursor-pointer"
         >
           {theme === 'light' ? (
-            <Sun className="h-5 w-5 text-amber-500 transition-transform duration-200 hover:rotate-45" />
+            <Sun className="h-4 w-4 text-pending" />
           ) : (
-            <Moon className="h-5 w-5 text-sky-400 transition-transform duration-200 hover:-rotate-12" />
+            <Moon className="h-4 w-4 text-main" />
           )}
-        </Button>
+        </button>
 
         {isAuthenticated && user ? (
-          <div className="flex items-center gap-3 border-l border-slate-200 pl-3 dark:border-slate-800">
-            <Link to={getRoleDashboardPath(user.role)} className="flex items-center gap-2 group">
-              <div className="h-8 w-8 rounded-full bg-sky-100 flex items-center justify-center text-sky-700 font-semibold text-xs border border-sky-300 group-hover:border-sky-500 transition-colors dark:bg-sky-950 dark:text-sky-300 dark:border-sky-700">
-                {user.firstName[0]}
-                {user.lastName[0]}
-              </div>
-              <div className="hidden sm:block text-left text-xs">
-                <p className="font-semibold text-slate-800 group-hover:text-sky-700 transition-colors dark:text-slate-200 dark:group-hover:text-sky-400">
-                  {user.firstName} {user.lastName}
-                </p>
-                <div className="flex items-center gap-1">
-                  <Badge variant={getRoleBadgeVariant(user.role) as any} className="text-[9px] py-0 px-1 font-semibold">
-                    {user.role}
-                  </Badge>
-                </div>
-              </div>
-            </Link>
-
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleLogout}
-              className="text-slate-600 hover:text-red-600 hover:bg-red-50 dark:text-slate-300 dark:hover:text-red-400 dark:hover:bg-red-950/40 flex items-center gap-1 text-xs"
-              title="Sign Out"
+          <div className="flex items-center gap-2 border-l border-border pl-3">
+            <Link
+              to={getRoleDashboardPath(user.role)}
+              className="inline-flex h-9 items-center rounded-lg border border-border bg-card px-3.5 text-xs font-semibold text-heading transition-colors hover:bg-bg"
             >
-              <LogOut className="h-4 w-4" />
-              <span className="hidden md:inline">Logout</span>
-            </Button>
+              Dashboard
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-danger/30 bg-card px-3 text-xs font-semibold text-danger transition-colors hover:bg-danger/10 cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Logout</span>
+            </button>
           </div>
         ) : (
-          <div className="flex items-center gap-2 border-l border-slate-200 pl-3 dark:border-slate-800">
-            <Link to="/login">
-              <Button variant="outline" size="sm" className="flex items-center gap-1.5 text-xs">
-                <LogIn className="h-3.5 w-3.5" />
-                <span>Sign In</span>
-              </Button>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/login"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 text-xs font-semibold text-heading transition-colors hover:bg-bg"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              <span>Sign In</span>
             </Link>
-            <Link to="/register">
-              <Button variant="default" size="sm" className="flex items-center gap-1.5 text-xs">
-                <UserPlus className="h-3.5 w-3.5" />
-                <span>Register</span>
-              </Button>
+            <Link
+              to="/register"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-main px-3.5 text-xs font-semibold text-white transition-colors hover:bg-main-hover"
+            >
+              <UserPlus className="h-3.5 w-3.5" />
+              <span>Register</span>
             </Link>
           </div>
         )}
