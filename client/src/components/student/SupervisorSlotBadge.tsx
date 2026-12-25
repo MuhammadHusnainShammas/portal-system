@@ -102,8 +102,20 @@ export const SupervisorSlotBadge: React.FC<SupervisorSlotBadgeProps> = ({
         <div className="space-y-1.5">
           <div className="h-2 w-full overflow-hidden rounded-full bg-bg">
             <div
-              className={cn('h-full rounded-full transition-all duration-300', statusMeta.bar)}
-              style={{ width: `${stats.isFull ? 100 : stats.progressPercent}%` }}
+              className={cn(
+                'h-full rounded-full transition-all duration-300',
+                statusMeta.bar,
+                !stats.isFull && stats.currentLoad === 0 && 'min-w-[8px]'
+              )}
+              style={{
+                width: `${
+                  stats.isFull
+                    ? 100
+                    : stats.currentLoad === 0
+                      ? 6
+                      : stats.progressPercent
+                }%`,
+              }}
             />
           </div>
 

@@ -8,16 +8,17 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'default', size = 'default', ...props }, ref) => {
-    const baseStyles = 'inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 select-none';
+    const baseStyles =
+      'inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:shadow-none disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700 select-none';
 
     const variants = {
-      default: 'bg-sky-600 text-white shadow hover:bg-sky-700 active:bg-sky-800 dark:bg-sky-600 dark:hover:bg-sky-500',
-      destructive: 'bg-red-500 text-white shadow-sm hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-500',
-      danger: 'bg-red-500 text-white shadow-sm hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-500',
-      outline: 'border border-slate-300 bg-white shadow-sm hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800',
-      secondary: 'bg-slate-100 text-slate-900 shadow-sm hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700',
-      ghost: 'hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100',
-      link: 'text-sky-600 underline-offset-4 hover:underline dark:text-sky-400',
+      default: 'bg-main text-white shadow-xs hover:bg-main-hover active:bg-main-hover dark:shadow-none',
+      destructive: 'bg-danger text-white shadow-xs hover:opacity-90 dark:shadow-none',
+      danger: 'bg-danger text-white shadow-xs hover:opacity-90 dark:shadow-none',
+      outline: 'border border-border bg-card text-heading shadow-xs hover:bg-bg dark:border-[#262626] dark:bg-[#111111] dark:text-[#ededed] dark:hover:bg-[#1a1a1a] dark:hover:border-white/20 dark:shadow-none',
+      secondary: 'bg-bg text-heading shadow-xs hover:bg-border dark:bg-[#1a1a1a] dark:text-[#ededed] dark:hover:bg-[#262626] dark:shadow-none',
+      ghost: 'hover:bg-bg hover:text-heading dark:hover:bg-[#1a1a1a] dark:hover:text-[#ededed]',
+      link: 'text-main underline-offset-4 hover:underline',
     };
 
     const sizes = {

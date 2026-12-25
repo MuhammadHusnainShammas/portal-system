@@ -181,8 +181,8 @@ export const AdminProposalsPage: React.FC = () => {
                   }}
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
                     statusFilter === st
-                      ? 'bg-slate-900 text-white shadow-sm'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      ? 'bg-slate-900 text-white dark:bg-main dark:text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-[#1a1a1a] dark:text-text dark:hover:bg-[#262626]'
                   }`}
                 >
                   {st}
@@ -195,7 +195,7 @@ export const AdminProposalsPage: React.FC = () => {
 
       {/* Error alert */}
       {actionError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700 dark:border-red-500/25 dark:bg-red-500/15 dark:text-red-300">
           {actionError}
         </div>
       )}
@@ -279,7 +279,7 @@ export const AdminProposalsPage: React.FC = () => {
                                 setSelectedProposal(p);
                                 setCompleteModalOpen(true);
                               }}
-                              className="h-8 text-xs text-sky-700 hover:bg-sky-50 border-sky-300"
+                              className="h-8 text-xs text-sky-700 hover:bg-sky-50 border-sky-300 dark:text-blue-400 dark:border-blue-500/30 dark:hover:bg-blue-500/15"
                             >
                               Complete
                             </Button>
@@ -355,10 +355,10 @@ export const AdminProposalsPage: React.FC = () => {
 
             {/* AI Analysis View */}
             {selectedProposal.aiAnalysis && (
-              <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-4 space-y-2.5 text-xs">
+              <div className="rounded-xl border border-sky-100 bg-sky-50/70 dark:border-blue-500/20 dark:bg-blue-500/10 p-4 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sky-950 flex items-center gap-1.5">
-                    <Sparkles className="h-4 w-4 text-sky-600" />
+                  <span className="font-semibold text-sky-950 dark:text-blue-300 flex items-center gap-1.5">
+                    <Sparkles className="h-4 w-4 text-sky-600 dark:text-blue-400" />
                     AI Supervisor Semantic Compatibility
                   </span>
                   <Badge variant="info">Score: {selectedProposal.aiAnalysis.matchingScore}%</Badge>
@@ -372,14 +372,14 @@ export const AdminProposalsPage: React.FC = () => {
                   {selectedProposal.aiAnalysis.keywords?.map((kw, i) => (
                     <span
                       key={i}
-                      className="rounded bg-white px-2 py-0.5 text-[10px] font-medium text-sky-800 border border-sky-200"
+                      className="rounded bg-white px-2 py-0.5 text-[10px] font-medium text-sky-800 border border-sky-200 dark:bg-[#1a1a1a] dark:text-blue-300 dark:border-blue-500/25"
                     >
                       #{kw}
                     </span>
                   ))}
                 </div>
 
-                <div className="rounded bg-white/90 p-2.5 border border-sky-200 text-slate-700 mt-2">
+                <div className="rounded bg-white/90 p-2.5 border border-sky-200 text-slate-700 dark:bg-[#161616] dark:border-blue-500/20 dark:text-text mt-2">
                   <strong>Rationale: </strong> {selectedProposal.aiAnalysis.matchingExplanation}
                 </div>
               </div>
@@ -444,7 +444,7 @@ export const AdminProposalsPage: React.FC = () => {
               <strong>COMPLETED</strong>?
             </p>
 
-            <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sky-900 space-y-1">
+            <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sky-900 dark:border-blue-500/25 dark:bg-blue-500/10 dark:text-blue-300 space-y-1">
               <p className="font-semibold">Capacity Release:</p>
               <p>
                 This action records successful project conclusion and releases 1 supervision capacity slot back to supervisor{' '}

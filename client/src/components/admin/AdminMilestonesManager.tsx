@@ -430,7 +430,7 @@ export const AdminMilestonesManager: React.FC = () => {
                 type="button"
                 disabled={title.trim().length < 2 || !dueDate || saveMutation.isPending}
                 onClick={() => saveMutation.mutate()}
-                className="h-9 rounded-lg bg-main px-4 text-xs font-semibold text-white hover:bg-main-hover disabled:opacity-50 cursor-pointer"
+                className="h-9 rounded-lg bg-main px-4 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
               >
                 {saveMutation.isPending ? 'Saving...' : 'Save Milestone'}
               </button>
@@ -464,7 +464,7 @@ export const AdminMilestonesManager: React.FC = () => {
                 type="button"
                 disabled={deleteMutation.isPending}
                 onClick={() => deleteMutation.mutate(deleteTarget.id || deleteTarget._id || '')}
-                className="h-9 rounded-lg bg-danger px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                className="h-9 rounded-lg bg-danger px-4 text-xs font-semibold text-white hover:opacity-90 cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
               >
                 {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
               </button>

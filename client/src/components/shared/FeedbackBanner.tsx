@@ -9,23 +9,23 @@ const FEEDBACK_STYLES: Record<
   { container: string; iconColor: string; Icon: React.ElementType }
 > = {
   success: {
-    container: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-    iconColor: 'text-emerald-600',
+    container: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-300',
+    iconColor: 'text-emerald-600 dark:text-emerald-400',
     Icon: CheckCircle2,
   },
   error: {
-    container: 'border-rose-200 bg-rose-50 text-rose-800',
-    iconColor: 'text-rose-600',
+    container: 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/25 dark:bg-rose-500/15 dark:text-rose-300',
+    iconColor: 'text-rose-600 dark:text-rose-400',
     Icon: AlertCircle,
   },
   warning: {
-    container: 'border-amber-200 bg-amber-50 text-amber-800',
-    iconColor: 'text-amber-600',
+    container: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/15 dark:text-amber-300',
+    iconColor: 'text-amber-600 dark:text-amber-400',
     Icon: AlertTriangle,
   },
   info: {
-    container: 'border-sky-200 bg-sky-50 text-sky-800',
-    iconColor: 'text-sky-600',
+    container: 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/25 dark:bg-sky-500/15 dark:text-sky-300',
+    iconColor: 'text-sky-600 dark:text-sky-400',
     Icon: Info,
   },
 };

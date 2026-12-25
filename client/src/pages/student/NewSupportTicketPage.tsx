@@ -258,7 +258,7 @@ export const NewSupportTicketPage: React.FC = () => {
           <button
             type="submit"
             disabled={createMutation.isPending}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-main px-5 text-xs font-semibold text-white transition-colors hover:bg-main-hover disabled:opacity-50 cursor-pointer"
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-main px-5 text-xs font-semibold text-white transition-colors hover:bg-main-hover cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
           >
             <Send className="h-3.5 w-3.5" />
             <span>{createMutation.isPending ? 'Submitting...' : 'Submit Ticket'}</span>

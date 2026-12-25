@@ -1,200 +1,248 @@
-import React from 'react';
-import { useAuthStore } from '../../store/useAuthStore.js';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card.js';
-import { Badge } from '../../components/ui/badge.js';
-import { Button } from '../../components/ui/button.js';
-import { ArrowRight, BookOpen, BrainCircuit, FileText, FolderGit2, Award, Calendar, TrendingUp, MessagesSquare } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { RoleWelcomeHero } from '../../components/shared/RoleWelcomeHero.js';
+import {
+  BookOpen,
+  Calendar,
+  FileText,
+  FolderGit2,
+  MessagesSquare,
+  Plus,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
+import { useAuthStore } from '../../store/useAuthStore.js';
+import { proposalService } from '../../services/proposalService.js';
+import { workspaceService } from '../../services/workspaceService.js';
+import { lmsService } from '../../services/lmsService.js';
+import { examinationService } from '../../services/examinationService.js';
+import { calendarService } from '../../services/calendarService.js';
+import { Button } from '../../components/ui/button.js';
+import { DashboardHeader } from '../../components/shared/DashboardHeader.js';
+import { DashboardStatCard } from '../../components/shared/DashboardStatCard.js';
+import { DashboardActionCard } from '../../components/shared/DashboardActionCard.js';
+
+const PROPOSAL_STATUS_LABELS: Record<string, string> = {
+  ACCEPTED: 'Approved',
+  PENDING: 'Under Review',
+  REVISION_REQUESTED: 'Revision Needed',
+  AWAITING_TEAM_APPROVAL: 'Awaiting Team',
+  DRAFT: 'Draft',
+  REJECTED: 'Rejected',
+  WITHDRAWN: 'Withdrawn',
+  COMPLETED: 'Completed',
+};
 
 export const StudentOverviewPage: React.FC = () => {
   const { user } = useAuthStore();
 
+  const { data: proposals = [], isLoading: isLoadingProposals } = useQuery({
+    queryKey: ['studentOverviewProposals'],
+    queryFn: proposalService.getMyProposals,
+  });
+
+  const { data: workspaceData, isLoading: isLoadingWorkspace } = useQuery({
+    queryKey: ['myStudentWorkspace'],
+    queryFn: workspaceService.getMyStudentWorkspace,
+  });
+
+  const { data: enrollments = [], isLoading: isLoadingEnrollments } = useQuery({
+    queryKey: ['studentOverviewEnrollments'],
+    queryFn: lmsService.getMyEnrollments,
+  });
+
+  const { data: transcript, isLoading: isLoadingTranscript } = useQuery({
+    queryKey: ['studentOverviewTranscript'],
+    queryFn: examinationService.getMyTranscript,
+  });
+
+  const { data: pendingCalendarEvents = [], isLoading: isLoadingCalendar } = useQuery({
+    queryKey: ['studentOverviewUpcomingEvents'],
+    queryFn: () => calendarService.getEvents({ isCompleted: false }),
+  });
+
+  const proposalSummary = useMemo(() => {
+    if (proposals.length === 0) return { label: 'None', meta: 'No proposals yet' };
+    const priorityOrder = ['ACCEPTED', 'PENDING', 'AWAITING_TEAM_APPROVAL', 'REVISION_REQUESTED', 'DRAFT'];
+    const featured =
+      priorityOrder
+        .map((st) => proposals.find((p) => p.status === st))
+        .find(Boolean) || proposals[0];
+
+    return {
+      label: PROPOSAL_STATUS_LABELS[featured.status] || featured.status,
+      meta: `${proposals.length} proposal${proposals.length === 1 ? '' : 's'}`,
+    };
+  }, [proposals]);
+
+  const activeEnrollmentsCount = useMemo(
+    () => enrollments.filter((e) => e.status === 'ENROLLED').length,
+    [enrollments]
+  );
+
+  const cgpaValue = transcript?.overallCgpa ?? transcript?.cgpa ?? 0;
+  const upcomingDeadlineCount = useMemo(() => {
+    const now = Date.now();
+    return pendingCalendarEvents.filter(
+      (ev) => !ev.eventDate || new Date(ev.eventDate).getTime() >= now - 86_400_000
+    ).length;
+  }, [pendingCalendarEvents]);
+
+  const fullName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || 'Student';
+  const milestoneStats = workspaceData?.milestoneStats;
+
+  const isInActiveProject = useMemo(
+    () =>
+      Boolean(workspaceData?.workspace) ||
+      proposals.some((p) => p.status === 'ACCEPTED' || p.status === 'COMPLETED'),
+    [workspaceData?.workspace, proposals]
+  );
+
+  const isEligibleForFyp =
+    !isInActiveProject && user?.isApproved !== false && user?.status === 'ACTIVE';
+
+  const isCheckingHeaderAction = isLoadingWorkspace || isLoadingProposals;
+
   return (
-    <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
-      <RoleWelcomeHero
-        portalLabel="🎓 Riphah Student Portal"
-        statusBadge={
-          <Badge className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
-            Active Student
-          </Badge>
-        }
-        title={
-          <>
-            Welcome, <span className="text-[#F5B727]">{user?.firstName} {user?.lastName}</span>
-          </>
-        }
-        subtitle='"Learning Today, Leading Tomorrow."'
-        metaItems={[
-          { label: 'Student ID', value: user?.identifier || 'RIU-STD-2026', mono: true, highlight: true },
-          { label: 'Campus Email', value: user?.email, mono: true },
-        ]}
+    <div className="mx-auto max-w-6xl space-y-6 animate-fade-in">
+      <DashboardHeader
+        title={`Welcome back, ${fullName}`}
+        subtitle={`${user?.identifier || 'Student'} • Student Portal`}
         actions={
-          <>
+          isCheckingHeaderAction ? null : isInActiveProject ? (
+            <Link to="/student/project">
+              <Button size="sm" className="text-xs gap-1.5">
+                <FolderGit2 className="h-3.5 w-3.5" />
+                Project Workspace
+              </Button>
+            </Link>
+          ) : isEligibleForFyp ? (
             <Link to="/student/proposals/new">
-              <Button size="sm" className="bg-[#F5B727] hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 border-none transition-all duration-300 hover:scale-105">
-                <BrainCircuit className="h-3.5 w-3.5" /> Submit FYP Proposal
+              <Button size="sm" className="text-xs gap-1.5">
+                <Plus className="h-3.5 w-3.5" />
+                New Proposal
               </Button>
             </Link>
-            <Link to="/student/teachers">
-              <Button size="sm" variant="outline" className="bg-white/10 hover:bg-white/20 text-white border-white/25 text-xs">
-                Find Teachers
-              </Button>
-            </Link>
-            <Link to="/student/courses">
-              <Button size="sm" variant="ghost" className="text-slate-200 hover:text-white hover:bg-white/10 text-xs">
-                My Courses
-              </Button>
-            </Link>
-          </>
+          ) : null
         }
-        heroImageAlt="Riphah University Student"
       />
 
-      {/* Upgraded Dashboard Action Hub Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <Card className="border-amber-200/50 shadow-sm dark:border-slate-800 riphah-glass hover:shadow-xl hover:border-amber-400/70 transition-all duration-300 hover:-translate-y-1">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base flex items-center gap-2 text-slate-900 dark:text-white font-serif">
-                <BrainCircuit className="h-5 w-5 text-amber-600 dark:text-amber-400" />
-                AI Supervisor Matching
-              </CardTitle>
-              <Badge className="bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 border-none text-[10px]">
-                Active Lock
-              </Badge>
-            </div>
-            <CardDescription className="text-xs">
-              FYP Proposal Authoring & Compatibility
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="text-xs text-slate-600 dark:text-slate-400 space-y-3">
-            <p>
-              Submit your project abstract for AI suitability analysis, keyword extraction, and matching with eligible faculty mentors.
-            </p>
-            <div className="flex gap-2">
-              <Link to="/student/proposals/new" className="flex-1">
-                <Button size="sm" className="w-full bg-[#F5B727] hover:bg-amber-400 text-slate-950 font-bold text-xs">
-                  Submit <ArrowRight className="h-3 w-3 ml-1" />
-                </Button>
-              </Link>
-              <Link to="/student/proposals" className="flex-1">
-                <Button size="sm" variant="outline" className="w-full text-xs">
-                  <FileText className="h-3 w-3 mr-1" /> My List
-                </Button>
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Row 1: Compact KPI Cards (4) */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <DashboardStatCard
+          label="Active Proposal"
+          value={proposalSummary.label}
+          icon={FileText}
+          tone="blue"
+          meta={proposalSummary.meta}
+          to="/student/proposals"
+          linkLabel="View"
+          isLoading={isLoadingProposals}
+        />
 
-        <Card className="border-slate-200 shadow-sm dark:border-slate-800 hover:shadow-xl hover:border-amber-400/70 transition-all duration-300 hover:-translate-y-1">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base flex items-center gap-2 text-slate-900 dark:text-white font-serif">
-                <FolderGit2 className="h-5 w-5 text-sky-600 dark:text-sky-400" />
-                Project Workspace
-              </CardTitle>
-              <Badge className="bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-300 border-none text-[10px]">
-                Milestones
-              </Badge>
-            </div>
-            <CardDescription className="text-xs">
-              Sprint Tasks, Deliverables & Meetings
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="text-xs text-slate-600 dark:text-slate-400 space-y-3">
-            <p>
-              Track approved FYP sprint milestones, upload deliverable submission links, receive supervisor feedback, and join scheduled syncs.
-            </p>
-            <Link to="/student/project">
-              <Button size="sm" variant="outline" className="w-full border-sky-300 text-sky-900 hover:bg-sky-50 dark:border-sky-800 dark:text-sky-300 dark:hover:bg-sky-950 text-xs font-semibold">
-                Open Workspace <ArrowRight className="h-3.5 w-3.5 ml-1" />
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
+        <DashboardStatCard
+          label="Project Progress"
+          value={workspaceData?.workspace ? `${milestoneStats?.progressPercentage ?? 0}%` : 'No Project'}
+          icon={FolderGit2}
+          tone="emerald"
+          meta={
+            workspaceData?.workspace
+              ? `${milestoneStats?.approved ?? 0}/${milestoneStats?.total ?? 0} milestones`
+              : 'Submit & approve FYP'
+          }
+          to="/student/project"
+          linkLabel="Open"
+          isLoading={isLoadingWorkspace}
+        />
 
-        <Card className="border-slate-200 shadow-sm dark:border-slate-800 hover:shadow-xl hover:border-amber-400/70 transition-all duration-300 hover:-translate-y-1">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base flex items-center gap-2 text-slate-900 dark:text-white font-serif">
-                <BookOpen className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                Academic LMS & Courses
-              </CardTitle>
-              <Badge className="bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300 border-none text-[10px]">
-                Semester LMS
-              </Badge>
-            </div>
-            <CardDescription className="text-xs">
-              Lecture Slides, Notes & Videos
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="text-xs text-slate-600 dark:text-slate-400 space-y-3">
-            <p>
-              Explore registered semester courses, download teacher-uploaded lecture slides and study materials, and access reference video links.
-            </p>
-            <Link to="/student/courses">
-              <Button size="sm" variant="outline" className="w-full border-emerald-300 text-emerald-900 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950 text-xs font-semibold">
-                View My Courses <ArrowRight className="h-3.5 w-3.5 ml-1" />
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
+        <DashboardStatCard
+          label="Registered Courses"
+          value={activeEnrollmentsCount}
+          icon={BookOpen}
+          tone="purple"
+          meta="Enrolled this term"
+          to="/student/courses"
+          linkLabel="Courses"
+          isLoading={isLoadingEnrollments}
+        />
+
+        <DashboardStatCard
+          label="CGPA / Deadlines"
+          value={cgpaValue > 0 ? `${cgpaValue.toFixed(2)} / 4.0` : `${upcomingDeadlineCount} Due`}
+          icon={TrendingUp}
+          tone="amber"
+          meta={
+            cgpaValue > 0
+              ? `${upcomingDeadlineCount} upcoming task${upcomingDeadlineCount === 1 ? '' : 's'}`
+              : 'Track CGPA & tasks'
+          }
+          to="/student/cgpa-tracking"
+          linkLabel="CGPA"
+          isLoading={isLoadingTranscript || isLoadingCalendar}
+        />
       </div>
 
-      {/* Quick Navigation Footer */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Link to="/student/cgpa-tracking" className="block">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:border-amber-400/50 transition-all duration-300 hover:-translate-y-0.5 dark:border-slate-800 dark:bg-slate-900 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <TrendingUp className="h-5 w-5 text-amber-600 dark:text-amber-400" />
-              <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-slate-100 font-serif">CGPA Tracking</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">Semesters, SGPA &amp; analytics</p>
-              </div>
-            </div>
-            <ArrowRight className="h-4 w-4 text-slate-400" />
-          </div>
-        </Link>
-
-        <Link to="/student/teachers" className="block">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:border-amber-400/50 transition-all duration-300 hover:-translate-y-0.5 dark:border-slate-800 dark:bg-slate-900 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Award className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
-              <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-slate-100 font-serif">Find Supervisors</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">Faculty directory &amp; profiles</p>
-              </div>
-            </div>
-            <ArrowRight className="h-4 w-4 text-slate-400" />
-          </div>
-        </Link>
-
-        <Link to="/student/forum" className="block">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:border-amber-400/50 transition-all duration-300 hover:-translate-y-0.5 dark:border-slate-800 dark:bg-slate-900 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <MessagesSquare className="h-5 w-5 text-sky-600 dark:text-sky-400" />
-              <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-slate-100 font-serif">Student Forum</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">FYP ideas &amp; peer discussions</p>
-              </div>
-            </div>
-            <ArrowRight className="h-4 w-4 text-slate-400" />
-          </div>
-        </Link>
-
-        <Link to="/student/todo-calendar" className="block">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md hover:border-amber-400/50 transition-all duration-300 hover:-translate-y-0.5 dark:border-slate-800 dark:bg-slate-900 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Calendar className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-              <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-slate-100 font-serif">Todo Calendar</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">Tasks, deadlines &amp; meetings</p>
-              </div>
-            </div>
-            <ArrowRight className="h-4 w-4 text-slate-400" />
-          </div>
-        </Link>
+      {/* Row 2: Quick Actions Grid (2 columns) */}
+      <div className="space-y-3">
+        <h2 className="text-sm font-semibold text-heading">Quick Actions</h2>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <DashboardActionCard
+            variant="quick"
+            title="Proposals"
+            description="Create FYP proposals, manage team invites, and track review status."
+            icon={FileText}
+            tone="blue"
+            to="/student/proposals"
+          />
+          <DashboardActionCard
+            variant="quick"
+            title="Project Workspace"
+            description="Update milestones and organize sprints on the Kanban board."
+            icon={FolderGit2}
+            tone="emerald"
+            to="/student/project"
+          />
+          <DashboardActionCard
+            variant="quick"
+            title="Find Supervisors"
+            description="Browse faculty profiles, expertise, and open FYP slots."
+            icon={Users}
+            tone="purple"
+            to="/student/teachers"
+          />
+          <DashboardActionCard
+            variant="quick"
+            title="Courses"
+            description="Access registered courses, lecture slides, and study materials."
+            icon={BookOpen}
+            tone="blue"
+            to="/student/courses"
+          />
+          <DashboardActionCard
+            variant="quick"
+            title="CGPA Tracking"
+            description="Record semester grades, credit hours, and cumulative GPA."
+            icon={TrendingUp}
+            tone="amber"
+            to="/student/cgpa-tracking"
+          />
+          <DashboardActionCard
+            variant="quick"
+            title="Forum"
+            description="Ask academic questions and join peer FYP discussions."
+            icon={MessagesSquare}
+            tone="neutral"
+            to="/student/forum"
+          />
+          <DashboardActionCard
+            variant="quick"
+            title="Todo Calendar"
+            description="Manage upcoming deadlines, exams, and meeting dates."
+            icon={Calendar}
+            tone="rose"
+            to="/student/todo-calendar"
+          />
+        </div>
       </div>
     </div>
   );

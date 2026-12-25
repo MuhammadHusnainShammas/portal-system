@@ -19,6 +19,7 @@ import {
   UpdateProposalInput,
   ReviewProposalInput,
   ProposalQueryInput,
+  SaveOrSubmitBatchInput,
 } from './proposal.validator.js';
 
 const ACTIVE_PROPOSAL_STATUSES = [
@@ -33,7 +34,10 @@ const TEACHER_VISIBLE_STATUSES = [
   ProposalStatus.REVISION_REQUESTED,
   ProposalStatus.ACCEPTED,
   ProposalStatus.REJECTED,
+  ProposalStatus.COMPLETED,
 ];
+
+let batchIndexesEnsured = false;
 
 const inferCategory = (category?: string, technologies: string[] = []): string => {
   if (category && category.trim()) return category.trim();
@@ -54,6 +58,27 @@ const inferCategory = (category?: string, technologies: string[] = []): string =
 };
 
 export class ProposalService {
+  /**
+   * Ensures legacy unique `studentId_1` partial index is dropped once so grouped
+   * batches (2-3 proposals sharing a submissionGroupId) can persist cleanly.
+   */
+  private static async ensureBatchIndexesReady(): Promise<void> {
+    if (batchIndexesEnsured) return;
+    try {
+      const indexes = await FYPProposal.collection.indexes();
+      const legacyUniqueStudentIdx = indexes.find(
+        (idx: any) => idx.name === 'studentId_1' && idx.unique
+      );
+      if (legacyUniqueStudentIdx) {
+        await FYPProposal.collection.dropIndex('studentId_1');
+      }
+      await FYPProposal.syncIndexes();
+      batchIndexesEnsured = true;
+    } catch {
+      batchIndexesEnsured = true;
+    }
+  }
+
   /**
    * Checks whether either user blocked the other within the university.
    */
@@ -119,7 +144,8 @@ export class ProposalService {
     ownerId: Types.ObjectId,
     universityId: Types.ObjectId,
     invitedIds: string[],
-    excludeProposalId?: Types.ObjectId
+    excludeProposalId?: Types.ObjectId,
+    excludeSubmissionGroupId?: string
   ): Promise<Types.ObjectId[]> {
     const uniqueIds = Array.from(new Set(invitedIds)).filter((id) => id !== ownerId.toString());
     if (uniqueIds.length === 0) return [];
@@ -173,6 +199,9 @@ export class ProposalService {
     };
     if (excludeProposalId) {
       activeProposalFilter._id = { $ne: excludeProposalId };
+    }
+    if (excludeSubmissionGroupId) {
+      activeProposalFilter.submissionGroupId = { $ne: excludeSubmissionGroupId };
     }
 
     const [lockedProposal, busyProposal, busyWorkspace] = await Promise.all([
@@ -422,6 +451,7 @@ export class ProposalService {
         technologies,
         invitedStudents: invitedSubdocs,
         status: ProposalStatus.DRAFT,
+        currentStep: input.currentStep ?? 1,
       });
 
       return this.populateProposalQuery(FYPProposal.findById(draft._id));
@@ -498,6 +528,7 @@ export class ProposalService {
         technologies,
         invitedStudents: invitedSubdocs,
         status: resolvedStatus,
+        currentStep: input.currentStep ?? 4,
         sentAt: hasTeamInvites ? undefined : new Date(),
         aiAnalysis,
       });
@@ -616,13 +647,23 @@ export class ProposalService {
       proposal.targetTeacherId = teacherObjId;
     }
 
+    if (input.currentStep !== undefined) {
+      proposal.currentStep = input.currentStep;
+    }
+
     if (input.action === 'SEND') {
-      // Enforce Single Active Lock excluding current proposal
-      const otherActive = await FYPProposal.findOne({
+      // Enforce Single Active Batch/Proposal Lock excluding current proposal or its sibling batch items
+      const otherActiveFilter: FilterQuery<IFYPProposal> = {
         _id: { $ne: proposal._id },
         studentId: studentObjId,
+        universityId: universityObjId,
         status: { $in: ACTIVE_PROPOSAL_STATUSES },
-      });
+      };
+      if (proposal.submissionGroupId) {
+        otherActiveFilter.submissionGroupId = { $ne: proposal.submissionGroupId };
+      }
+
+      const otherActive = await FYPProposal.findOne(otherActiveFilter);
 
       if (otherActive) {
         throw new AppError(
@@ -669,6 +710,7 @@ export class ProposalService {
       proposal.methodology = methodologyText;
       proposal.aiAnalysis = aiAnalysis;
       proposal.revisionFeedback = undefined;
+      proposal.revisionNotes = undefined;
 
       const hasPendingOrRejectedTeammates =
         (proposal.invitedStudents || []).length > 0 &&
@@ -750,12 +792,17 @@ export class ProposalService {
       );
     }
 
-    // Verify Single Active Proposal Lock excluding current proposal
-    const otherActive = await FYPProposal.findOne({
+    // Verify Single Active Proposal/Batch Lock excluding current proposal or its batch
+    const otherActiveFilter: FilterQuery<IFYPProposal> = {
       _id: { $ne: proposal._id },
       studentId: studentObjId,
+      universityId: universityObjId,
       status: { $in: ACTIVE_PROPOSAL_STATUSES },
-    });
+    };
+    if (proposal.submissionGroupId) {
+      otherActiveFilter.submissionGroupId = { $ne: proposal.submissionGroupId };
+    }
+    const otherActive = await FYPProposal.findOne(otherActiveFilter);
 
     if (otherActive) {
       throw new AppError(
@@ -769,39 +816,497 @@ export class ProposalService {
       throw new AppError('Please select a target supervisor before sending', 400, 'TEACHER_REQUIRED');
     }
 
-    const summaryOrAbstract = (proposal.summary || proposal.abstract || '').trim();
-    const objectivesText =
-      proposal.objectives?.trim() ||
-      (proposal.technologies.length > 0
-        ? `Build and validate ${proposal.title} utilizing ${proposal.technologies.join(', ')}.`
-        : summaryOrAbstract);
-    const methodologyText =
-      proposal.methodology?.trim() ||
-      (proposal.technologies.length > 0
-        ? `Iterative engineering and evaluation using ${proposal.technologies.join(', ')}.`
-        : summaryOrAbstract);
+    const targets = proposal.submissionGroupId
+      ? await FYPProposal.find({
+          universityId: universityObjId,
+          submissionGroupId: proposal.submissionGroupId,
+          status: ProposalStatus.AWAITING_TEAM_APPROVAL,
+        }).sort({ batchOrder: 1, createdAt: 1 })
+      : [proposal];
 
-    const { supervisorProfile, aiAnalysis } = await this.validateTeacherAndAnalyze(
-      studentObjId,
-      proposal.targetTeacherId,
-      universityObjId,
-      {
-        title: proposal.title,
-        abstractText: proposal.abstract || summaryOrAbstract,
-        objectivesText,
-        methodologyText,
+      if (proposal.submissionGroupId && (targets.length < 1 || targets.length > 3)) {
+        throw new AppError(
+          'A grouped batch submission must include between 1 and 3 proposals before sending to a supervisor.',
+          400,
+          'INVALID_BATCH_SIZE'
+        );
       }
+
+    const sentAt = new Date();
+    for (const target of targets) {
+      const targetTeacher = target.targetTeacherId || proposal.targetTeacherId;
+      const summaryOrAbstract = (target.summary || target.abstract || '').trim();
+      const objectivesText =
+        target.objectives?.trim() ||
+        (target.technologies.length > 0
+          ? `Build and validate ${target.title} utilizing ${target.technologies.join(', ')}.`
+          : summaryOrAbstract);
+      const methodologyText =
+        target.methodology?.trim() ||
+        (target.technologies.length > 0
+          ? `Iterative engineering and evaluation using ${target.technologies.join(', ')}.`
+          : summaryOrAbstract);
+
+      const { supervisorProfile, aiAnalysis } = await this.validateTeacherAndAnalyze(
+        studentObjId,
+        targetTeacher,
+        universityObjId,
+        {
+          title: target.title,
+          abstractText: target.abstract || summaryOrAbstract,
+          objectivesText,
+          methodologyText,
+        }
+      );
+
+      target.targetTeacherId = targetTeacher;
+      target.departmentId = target.departmentId || supervisorProfile.departmentId;
+      target.objectives = objectivesText;
+      target.methodology = methodologyText;
+      target.aiAnalysis = aiAnalysis;
+      target.status = ProposalStatus.PENDING;
+      target.sentAt = sentAt;
+      await target.save();
+    }
+
+    return this.populateProposalQuery(FYPProposal.findById(proposal._id));
+  }
+
+  /**
+   * Create/Update a grouped batch of 1-3 drafts OR submit 2-3 proposals together under one submissionGroupId.
+   */
+  public static async saveOrSubmitBatch(
+    studentUserId: string,
+    universityId: string,
+    submissionGroupIdParam: string | null,
+    input: SaveOrSubmitBatchInput
+  ): Promise<{ submissionGroupId: string; proposals: IFYPProposal[] }> {
+    await this.ensureBatchIndexesReady();
+
+    const studentObjId = new Types.ObjectId(studentUserId);
+    const universityObjId = new Types.ObjectId(universityId);
+
+    await this.assertStudentNotLockedByAcceptedProject(studentObjId, universityObjId);
+
+    const groupId = (submissionGroupIdParam || '').trim() || new Types.ObjectId().toString();
+    const candidateItemIds = input.proposals
+      .map((item) => item.id)
+      .filter((id): id is string => Boolean(id && Types.ObjectId.isValid(id)))
+      .map((id) => new Types.ObjectId(id));
+
+    const existingDocs = submissionGroupIdParam
+      ? await FYPProposal.find({
+          universityId: universityObjId,
+          submissionGroupId: groupId,
+        }).sort({ batchOrder: 1, createdAt: 1 })
+      : candidateItemIds.length > 0
+        ? await FYPProposal.find({
+            universityId: universityObjId,
+            studentId: studentObjId,
+            _id: { $in: candidateItemIds },
+            status: ProposalStatus.DRAFT,
+          }).sort({ batchOrder: 1, createdAt: 1 })
+        : [];
+
+    if (submissionGroupIdParam && existingDocs.length === 0) {
+      throw new AppError('Proposal batch not found', 404, 'NOT_FOUND');
+    }
+
+    if (existingDocs.some((doc) => doc.studentId.toString() !== studentUserId)) {
+      throw new AppError('Only the proposal batch creator can edit this batch', 403, 'FORBIDDEN');
+    }
+
+    const nonEditableDoc = existingDocs.find(
+      (doc) =>
+        doc.status !== ProposalStatus.DRAFT &&
+        doc.status !== ProposalStatus.AWAITING_TEAM_APPROVAL
+    );
+    if (nonEditableDoc) {
+      throw new AppError(
+        `This proposal batch cannot be modified because one of its items is already '${nonEditableDoc.status}'`,
+        400,
+        'INVALID_STATUS_TRANSITION'
+      );
+    }
+
+    if (input.action === 'SEND') {
+      if (input.proposals.length < 1 || input.proposals.length > 3) {
+        throw new AppError(
+          'Students must submit between 1 and 3 proposals in a batch',
+          400,
+          'INVALID_BATCH_SIZE'
+        );
+      }
+
+      const otherActive = await FYPProposal.findOne({
+        studentId: studentObjId,
+        universityId: universityObjId,
+        submissionGroupId: { $ne: groupId },
+        status: { $in: ACTIVE_PROPOSAL_STATUSES },
+      });
+
+      if (otherActive) {
+        throw new AppError(
+          `You already have an active proposal batch ("${otherActive.title}" in ${otherActive.status} status).`,
+          409,
+          'ACTIVE_PROPOSAL_EXISTS'
+        );
+      }
+    }
+
+    const invitedObjIds = await this.validateInvitedStudents(
+      studentObjId,
+      universityObjId,
+      input.invitedStudentIds || [],
+      undefined,
+      groupId
     );
 
-    proposal.departmentId = proposal.departmentId || supervisorProfile.departmentId;
-    proposal.objectives = objectivesText;
-    proposal.methodology = methodologyText;
-    proposal.aiAnalysis = aiAnalysis;
-    proposal.status = ProposalStatus.PENDING;
-    proposal.sentAt = new Date();
+    const existingInviteStatusMap = new Map<string, any>();
+    existingDocs.forEach((doc) => {
+      (doc.invitedStudents || []).forEach((inv) => {
+        existingInviteStatusMap.set(inv.studentId.toString(), inv);
+      });
+    });
 
-    await proposal.save();
-    return this.populateProposalQuery(FYPProposal.findById(proposal._id));
+    const invitedSubdocs = invitedObjIds.map((id) => {
+      const prev = existingInviteStatusMap.get(id.toString());
+      return prev || { studentId: id, status: 'PENDING' as const, invitedAt: new Date() };
+    });
+
+    const projectType = invitedObjIds.length > 0 ? 'Team FYP' : 'Individual FYP';
+
+    let teacherObjId: Types.ObjectId | undefined;
+    let deptObjId: Types.ObjectId | undefined = input.departmentId
+      ? new Types.ObjectId(input.departmentId)
+      : undefined;
+
+    if (input.targetTeacherId && Types.ObjectId.isValid(input.targetTeacherId)) {
+      teacherObjId = new Types.ObjectId(input.targetTeacherId);
+      await this.assertNotBlocked(
+        studentObjId,
+        teacherObjId,
+        universityObjId,
+        'Cannot assign this supervisor due to block settings'
+      );
+      if (!deptObjId) {
+        const sup = await SupervisorProfile.findOne({
+          userId: teacherObjId,
+          universityId: universityObjId,
+        });
+        if (sup) deptObjId = sup.departmentId;
+      }
+    }
+
+    const rawItems =
+      input.proposals.length > 0
+        ? input.proposals.slice(0, 3)
+        : [
+            {
+              title: 'Draft Proposal 1',
+              summary: '',
+              category: 'Web Development',
+              technologies: [],
+            },
+          ];
+
+    const plannedSize =
+      input.action === 'SEND'
+        ? rawItems.length
+        : Math.min(3, Math.max(input.plannedCount || rawItems.length, rawItems.length));
+
+    const existingById = new Map<string, IFYPProposal>();
+    existingDocs.forEach((d) => existingById.set(d._id.toString(), d));
+
+    const keptIds = new Set<string>();
+    const hasPendingOrRejectedTeammates =
+      invitedSubdocs.length > 0 && !invitedSubdocs.every((i) => i.status === 'ACCEPTED');
+
+    const preparedItems = await Promise.all(
+      rawItems.map(async (item, index) => {
+        const rawTitle = (item.title || '').trim();
+        const resolvedTitle =
+          input.action === 'SEND'
+            ? rawTitle
+            : rawTitle.length >= 3
+              ? rawTitle
+              : `Draft Proposal ${index + 1}`;
+        const cleanSummary = (item.summary || item.abstract || '').trim();
+        const cleanAbstract = (item.abstract || item.summary || '').trim();
+        const technologies = Array.from(
+          new Set((item.technologies || []).map((t) => t.trim()).filter(Boolean))
+        );
+        const category = inferCategory(item.category, technologies);
+
+        let aiAnalysis: any;
+        let supervisorDeptId = deptObjId;
+        let objectivesText = item.objectives?.trim() || '';
+        let methodologyText = item.methodology?.trim() || '';
+
+        if (input.action === 'SEND') {
+          if (!teacherObjId) {
+            throw new AppError('Please select a target faculty supervisor', 400, 'TEACHER_REQUIRED');
+          }
+          if (!objectivesText) {
+            objectivesText =
+              technologies.length > 0
+                ? `Build and validate ${resolvedTitle} utilizing ${technologies.join(', ')}.`
+                : cleanSummary;
+          }
+          if (!methodologyText) {
+            methodologyText =
+              technologies.length > 0
+                ? `Iterative engineering and evaluation using ${technologies.join(', ')}.`
+                : cleanSummary;
+          }
+
+          const analysis = await this.validateTeacherAndAnalyze(
+            studentObjId,
+            teacherObjId,
+            universityObjId,
+            {
+              title: resolvedTitle,
+              abstractText: cleanAbstract || cleanSummary,
+              objectivesText,
+              methodologyText,
+              departmentId: input.departmentId,
+            }
+          );
+          aiAnalysis = analysis.aiAnalysis;
+          supervisorDeptId = supervisorDeptId || analysis.supervisorProfile.departmentId;
+        }
+
+        const resolvedStatus =
+          input.action === 'SAVE_DRAFT'
+            ? ProposalStatus.DRAFT
+            : hasPendingOrRejectedTeammates
+              ? ProposalStatus.AWAITING_TEAM_APPROVAL
+              : ProposalStatus.PENDING;
+
+        return {
+          existingId: item.id,
+          index,
+          title: resolvedTitle,
+          summary: cleanSummary,
+          abstract: cleanAbstract || cleanSummary,
+          objectives: objectivesText,
+          methodology: methodologyText,
+          category,
+          technologies,
+          aiAnalysis,
+          supervisorDeptId,
+          resolvedStatus,
+        };
+      })
+    );
+
+    const savedIds: Types.ObjectId[] = [];
+
+    for (const item of preparedItems) {
+      const existingDoc =
+        (item.existingId && existingById.get(item.existingId)) ||
+        (!item.existingId ? existingDocs[item.index] : undefined);
+
+      if (existingDoc) {
+        keptIds.add(existingDoc._id.toString());
+        existingDoc.targetTeacherId = teacherObjId;
+        existingDoc.departmentId = item.supervisorDeptId;
+        existingDoc.title = item.title;
+        existingDoc.summary = item.summary;
+        existingDoc.abstract = item.abstract;
+        existingDoc.objectives = item.objectives;
+        existingDoc.methodology = item.methodology;
+        existingDoc.category = item.category;
+        existingDoc.projectType = projectType;
+        existingDoc.technologies = item.technologies;
+        existingDoc.invitedStudents = invitedSubdocs as any;
+        existingDoc.status = item.resolvedStatus;
+        existingDoc.submissionGroupId = groupId;
+        existingDoc.batchSize = plannedSize;
+        existingDoc.batchOrder = item.index + 1;
+        existingDoc.currentStep = input.action === 'SEND' ? 5 : input.currentStep;
+        existingDoc.sentAt = item.resolvedStatus === ProposalStatus.PENDING ? new Date() : undefined;
+        if (item.aiAnalysis) existingDoc.aiAnalysis = item.aiAnalysis;
+        await existingDoc.save();
+        savedIds.push(existingDoc._id);
+      } else {
+        const created = await FYPProposal.create({
+          studentId: studentObjId,
+          targetTeacherId: teacherObjId,
+          universityId: universityObjId,
+          departmentId: item.supervisorDeptId,
+          programId: input.programId ? new Types.ObjectId(input.programId) : undefined,
+          academicSemesterId: input.academicSemesterId
+            ? new Types.ObjectId(input.academicSemesterId)
+            : undefined,
+          title: item.title,
+          summary: item.summary,
+          abstract: item.abstract,
+          objectives: item.objectives,
+          methodology: item.methodology,
+          category: item.category,
+          projectType,
+          technologies: item.technologies,
+          invitedStudents: invitedSubdocs,
+          status: item.resolvedStatus,
+          submissionGroupId: groupId,
+          batchSize: plannedSize,
+          batchOrder: item.index + 1,
+          currentStep: input.action === 'SEND' ? 5 : input.currentStep,
+          sentAt: item.resolvedStatus === ProposalStatus.PENDING ? new Date() : undefined,
+          aiAnalysis: item.aiAnalysis,
+        });
+        keptIds.add(created._id.toString());
+        savedIds.push(created._id);
+      }
+    }
+
+    // Remove surplus draft documents if user lowered batch size or removed proposal 3
+    const idsToDelete = existingDocs
+      .filter((doc) => !keptIds.has(doc._id.toString()))
+      .map((doc) => doc._id);
+    if (idsToDelete.length > 0) {
+      await FYPProposal.deleteMany({
+        _id: { $in: idsToDelete },
+        status: { $in: [ProposalStatus.DRAFT, ProposalStatus.AWAITING_TEAM_APPROVAL] },
+      });
+    }
+
+    const populatedList = await this.populateProposalQuery(
+      FYPProposal.find({
+        _id: { $in: savedIds },
+        universityId: universityObjId,
+      }).sort({ batchOrder: 1, createdAt: 1 })
+    );
+
+    return {
+      submissionGroupId: groupId,
+      proposals: populatedList,
+    };
+  }
+
+  /**
+   * Fetch all proposals in a submissionGroupId batch (owner, invited teammate, assigned teacher, or admin).
+   */
+  public static async getBatchProposals(
+    submissionGroupId: string,
+    callerUserId: string,
+    callerRole: string,
+    universityId: string
+  ): Promise<IFYPProposal[]> {
+    const proposals = await this.populateProposalQuery(
+      FYPProposal.find({
+        submissionGroupId,
+        universityId: new Types.ObjectId(universityId),
+      }).sort({ batchOrder: 1, createdAt: 1 })
+    );
+
+    if (proposals.length === 0) {
+      throw new AppError('Proposal batch not found', 404, 'NOT_FOUND');
+    }
+
+    const sample = proposals[0];
+    const ownerId = (sample.studentId as any)?._id?.toString() || sample.studentId?.toString();
+    const isInvited = (sample.invitedStudents || []).some(
+      (i: any) => (i.studentId?._id?.toString() || i.studentId?.toString()) === callerUserId
+    );
+    const teacherId =
+      (sample.targetTeacherId as any)?._id?.toString() || sample.targetTeacherId?.toString();
+
+    if (callerRole === UserRole.STUDENT && ownerId !== callerUserId && !isInvited) {
+      throw new AppError('Unauthorized access to proposal batch', 403, 'FORBIDDEN');
+    }
+    if (callerRole === UserRole.TEACHER && teacherId !== callerUserId) {
+      throw new AppError('Unauthorized access to proposal batch', 403, 'FORBIDDEN');
+    }
+
+    return proposals;
+  }
+
+  /**
+   * Delete an entire draft/rejected/withdrawn batch owned by the student.
+   */
+  public static async deleteBatch(
+    submissionGroupId: string,
+    studentUserId: string,
+    universityId: string
+  ): Promise<void> {
+    const docs = await FYPProposal.find({
+      submissionGroupId,
+      universityId: new Types.ObjectId(universityId),
+    });
+
+    if (docs.length === 0) {
+      throw new AppError('Proposal batch not found', 404, 'NOT_FOUND');
+    }
+
+    if (docs.some((d) => d.studentId.toString() !== studentUserId)) {
+      throw new AppError('Only the batch author can delete this batch', 403, 'FORBIDDEN');
+    }
+
+    const deletableStatuses = [
+      ProposalStatus.DRAFT,
+      ProposalStatus.REJECTED,
+      ProposalStatus.WITHDRAWN,
+    ];
+    if (docs.some((d) => !deletableStatuses.includes(d.status))) {
+      throw new AppError(
+        'Cannot delete a batch with active or accepted proposals.',
+        400,
+        'CANNOT_DELETE_ACTIVE_PROPOSAL'
+      );
+    }
+
+    await FYPProposal.deleteMany({
+      submissionGroupId,
+      universityId: new Types.ObjectId(universityId),
+    });
+  }
+
+  /**
+   * Withdraw an entire PENDING or AWAITING_TEAM_APPROVAL batch.
+   */
+  public static async withdrawBatch(
+    submissionGroupId: string,
+    studentUserId: string,
+    universityId: string
+  ): Promise<IFYPProposal[]> {
+    const docs = await FYPProposal.find({
+      submissionGroupId,
+      universityId: new Types.ObjectId(universityId),
+    });
+
+    if (docs.length === 0) {
+      throw new AppError('Proposal batch not found', 404, 'NOT_FOUND');
+    }
+    if (docs.some((d) => d.studentId.toString() !== studentUserId)) {
+      throw new AppError('Unauthorized to withdraw this batch', 403, 'FORBIDDEN');
+    }
+    if (docs.some((d) => d.status === ProposalStatus.ACCEPTED)) {
+      throw new AppError('Cannot withdraw a batch with an accepted proposal', 400, 'CANNOT_WITHDRAW_ACCEPTED');
+    }
+
+    await FYPProposal.updateMany(
+      {
+        submissionGroupId,
+        universityId: new Types.ObjectId(universityId),
+        status: {
+          $in: [
+            ProposalStatus.PENDING,
+            ProposalStatus.AWAITING_TEAM_APPROVAL,
+            ProposalStatus.REVISION_REQUESTED,
+          ],
+        },
+      },
+      { $set: { status: ProposalStatus.WITHDRAWN } }
+    );
+
+    return this.populateProposalQuery(
+      FYPProposal.find({
+        submissionGroupId,
+        universityId: new Types.ObjectId(universityId),
+      }).sort({ batchOrder: 1, createdAt: 1 })
+    );
   }
 
   /**
@@ -839,6 +1344,7 @@ export class ProposalService {
       new Types.ObjectId(universityId)
     );
 
+    const newGroupId = new Types.ObjectId().toString();
     const copy = await FYPProposal.create({
       studentId: new Types.ObjectId(studentUserId),
       targetTeacherId: original.targetTeacherId,
@@ -855,10 +1361,89 @@ export class ProposalService {
       projectType: 'Individual FYP',
       technologies: original.technologies || [],
       invitedStudents: [],
+      submissionGroupId: newGroupId,
+      batchSize: 1,
+      batchOrder: 1,
+      currentStep: 1,
       status: ProposalStatus.DRAFT,
     });
 
     return this.populateProposalQuery(FYPProposal.findById(copy._id));
+  }
+
+  /**
+   * Duplicate an entire grouped proposal batch (1-3 proposals) into a fresh DRAFT batch.
+   */
+  public static async duplicateBatch(
+    submissionGroupId: string,
+    studentUserId: string,
+    universityId: string
+  ): Promise<{ submissionGroupId: string; proposals: IFYPProposal[] }> {
+    await this.ensureBatchIndexesReady();
+
+    const studentObjId = new Types.ObjectId(studentUserId);
+    const universityObjId = new Types.ObjectId(universityId);
+
+    const originals = await FYPProposal.find({
+      submissionGroupId,
+      universityId: universityObjId,
+    }).sort({ batchOrder: 1, createdAt: 1 });
+
+    if (originals.length === 0) {
+      throw new AppError('Proposal batch not found', 404, 'NOT_FOUND');
+    }
+
+    const sample = originals[0];
+    const isOwner = sample.studentId.toString() === studentUserId;
+    const isAcceptedTeammate = (sample.invitedStudents || []).some(
+      (i) => i.studentId.toString() === studentUserId && i.status === 'ACCEPTED'
+    );
+
+    if (!isOwner && !isAcceptedTeammate) {
+      throw new AppError('Unauthorized to duplicate this proposal batch', 403, 'FORBIDDEN');
+    }
+
+    await this.assertStudentNotLockedByAcceptedProject(studentObjId, universityObjId);
+
+    const newGroupId = new Types.ObjectId().toString();
+    const clonedDocs = await Promise.all(
+      originals.slice(0, 3).map((orig, idx) =>
+        FYPProposal.create({
+          studentId: studentObjId,
+          targetTeacherId: orig.targetTeacherId,
+          universityId: orig.universityId,
+          departmentId: orig.departmentId,
+          programId: orig.programId,
+          academicSemesterId: orig.academicSemesterId,
+          title: `${orig.title} (Copy)`.slice(0, 200),
+          summary: orig.summary || orig.abstract?.slice(0, 500),
+          abstract: orig.abstract,
+          objectives: orig.objectives,
+          methodology: orig.methodology,
+          category: orig.category,
+          projectType: 'Individual FYP',
+          technologies: orig.technologies || [],
+          invitedStudents: [],
+          submissionGroupId: newGroupId,
+          batchSize: Math.min(3, originals.length),
+          batchOrder: idx + 1,
+          currentStep: 1,
+          status: ProposalStatus.DRAFT,
+        })
+      )
+    );
+
+    const populated = await this.populateProposalQuery(
+      FYPProposal.find({
+        _id: { $in: clonedDocs.map((d) => d._id) },
+        universityId: universityObjId,
+      }).sort({ batchOrder: 1, createdAt: 1 })
+    );
+
+    return {
+      submissionGroupId: newGroupId,
+      proposals: populated,
+    };
   }
 
   /**
@@ -1020,6 +1605,24 @@ export class ProposalService {
     invite.respondedAt = new Date();
     await proposal.save();
 
+    // Propagate teammate decision across all sibling proposals sharing the same submissionGroupId
+    if (proposal.submissionGroupId) {
+      await FYPProposal.updateMany(
+        {
+          _id: { $ne: proposal._id },
+          universityId: universityObjId,
+          submissionGroupId: proposal.submissionGroupId,
+          'invitedStudents.studentId': studentObjId,
+        },
+        {
+          $set: {
+            'invitedStudents.$.status': invite.status,
+            'invitedStudents.$.respondedAt': invite.respondedAt,
+          },
+        }
+      );
+    }
+
     return this.populateProposalQuery(FYPProposal.findById(proposal._id));
   }
 
@@ -1091,14 +1694,146 @@ export class ProposalService {
   }
 
   /**
-   * Teacher reviews an assigned pending proposal (ACCEPT, REJECT, or REQUEST_REVISION).
+   * Teacher fetches received proposals grouped by student group / submissionGroupId.
    */
-  public static async reviewProposal(
-    proposalId: string,
+  public static async getTeacherGroupedProposals(
     teacherUserId: string,
     universityId: string,
-    input: ReviewProposalInput
-  ): Promise<IFYPProposal> {
+    query: { status?: string; search?: string }
+  ) {
+    const teacherObjId = new Types.ObjectId(teacherUserId);
+    const uniObjId = new Types.ObjectId(universityId);
+
+    const [allProposals, supervisor, blockedLinks] = await Promise.all([
+      this.populateProposalQuery(
+        FYPProposal.find({
+          targetTeacherId: teacherObjId,
+          universityId: uniObjId,
+          status: { $in: TEACHER_VISIBLE_STATUSES },
+        }).sort({ sentAt: -1, createdAt: -1, batchOrder: 1 })
+      ),
+      SupervisorProfile.findOne({
+        userId: teacherObjId,
+        universityId: uniObjId,
+      }),
+      BlockedUser.find({
+        universityId: uniObjId,
+        blockerId: teacherObjId,
+      })
+        .select('blockedId')
+        .lean(),
+    ]);
+
+    const blockedStudentIds = new Set<string>(
+      blockedLinks.map((b: any) => b.blockedId?.toString()).filter(Boolean)
+    );
+
+    const groupMap = new Map<string, IFYPProposal[]>();
+    allProposals.forEach((p: IFYPProposal) => {
+      const key = p.submissionGroupId || `single-${p._id.toString()}`;
+      const list = groupMap.get(key) || [];
+      list.push(p);
+      groupMap.set(key, list);
+    });
+
+    const deriveBatchStatus = (items: IFYPProposal[]): ProposalStatus => {
+      if (items.some((i) => i.status === ProposalStatus.ACCEPTED)) return ProposalStatus.ACCEPTED;
+      if (items.some((i) => i.status === ProposalStatus.COMPLETED)) return ProposalStatus.COMPLETED;
+      if (items.every((i) => i.status === ProposalStatus.REJECTED)) return ProposalStatus.REJECTED;
+      if (items.some((i) => i.status === ProposalStatus.REVISION_REQUESTED)) {
+        return ProposalStatus.REVISION_REQUESTED;
+      }
+      return ProposalStatus.PENDING;
+    };
+
+    const searchLower = (query.search || '').trim().toLowerCase();
+    const statusFilter = (query.status || 'ALL').toUpperCase();
+
+    const groups = Array.from(groupMap.entries())
+      .map(([groupKey, items]) => {
+        const sortedItems = [...items].sort(
+          (a, b) => (a.batchOrder || 0) - (b.batchOrder || 0)
+        );
+        const primary = sortedItems[0];
+        const batchStatus = deriveBatchStatus(sortedItems);
+        const leader: any = primary.studentId;
+        const teamMembers = (primary.invitedStudents || [])
+          .filter((i: any) => i.studentId)
+          .map((i: any) => i.studentId);
+
+        const submittedAt =
+          primary.sentAt?.toISOString() ||
+          primary.createdAt?.toISOString() ||
+          new Date().toISOString();
+
+        const leaderIdStr = leader?._id?.toString() || leader?.id || '';
+
+        return {
+          submissionGroupId: groupKey,
+          isGroupedBatch: Boolean(primary.submissionGroupId),
+          leader,
+          isStudentBlocked: leaderIdStr ? blockedStudentIds.has(leaderIdStr) : false,
+          teamMembers,
+          submittedAt,
+          proposalCount: sortedItems.length,
+          batchStatus,
+          proposals: sortedItems,
+        };
+      })
+      .filter((g) => {
+        if (statusFilter !== 'ALL') {
+          if (statusFilter === 'ACCEPTED') {
+            if (g.batchStatus !== ProposalStatus.ACCEPTED && g.batchStatus !== ProposalStatus.COMPLETED) {
+              return false;
+            }
+          } else if (
+            g.batchStatus !== statusFilter &&
+            !g.proposals.some((p) => p.status === statusFilter)
+          ) {
+            return false;
+          }
+        }
+
+        if (!searchLower) return true;
+        const leaderName = `${g.leader?.firstName || ''} ${g.leader?.lastName || ''}`.toLowerCase();
+        const leaderId = (g.leader?.identifier || '').toLowerCase();
+        const teamMatch = g.teamMembers.some((m: any) =>
+          `${m.firstName || ''} ${m.lastName || ''} ${m.identifier || ''}`
+            .toLowerCase()
+            .includes(searchLower)
+        );
+        const proposalMatch = g.proposals.some(
+          (p) =>
+            p.title.toLowerCase().includes(searchLower) ||
+            (p.proposalCode || '').toLowerCase().includes(searchLower) ||
+            (p.category || '').toLowerCase().includes(searchLower)
+        );
+        return leaderName.includes(searchLower) || leaderId.includes(searchLower) || teamMatch || proposalMatch;
+      })
+      .sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
+
+    return {
+      groups,
+      total: groups.length,
+      supervisorStats: supervisor
+        ? {
+            currentLoad: supervisor.currentSupervisionLoad,
+            maxCapacity: supervisor.maximumSupervisionCapacity,
+            isAvailable: supervisor.isAvailableForSupervision,
+          }
+        : null,
+    };
+  }
+
+  /**
+   * Teacher accepts ONE proposal, automatically rejecting siblings in the same submissionGroupId
+   * and creating the active ProjectWorkspace.
+   */
+  public static async acceptProposal(
+    proposalId: string,
+    teacherUserId: string,
+    universityId: string
+  ): Promise<{ proposal: IFYPProposal; rejectedSiblingIds: string[] }> {
     if (!Types.ObjectId.isValid(proposalId)) {
       throw new AppError('Invalid proposal ID format', 400, 'INVALID_ID');
     }
@@ -1114,130 +1849,340 @@ export class ProposalService {
 
     if (!proposal.targetTeacherId || proposal.targetTeacherId.toString() !== teacherUserId) {
       throw new AppError(
-        'Unauthorized: Only the assigned supervisor can review this proposal',
+        'Unauthorized: Only the assigned supervisor can accept this proposal',
         403,
         'UNAUTHORIZED_REVIEWER'
       );
     }
 
-    if (proposal.status !== ProposalStatus.PENDING) {
+    if (
+      proposal.status !== ProposalStatus.PENDING &&
+      proposal.status !== ProposalStatus.REVISION_REQUESTED
+    ) {
       throw new AppError(
-        `Cannot review proposal. Proposal is currently in '${proposal.status}' status (only PENDING proposals can be reviewed).`,
+        `Cannot accept proposal in '${proposal.status}' status.`,
         400,
         'INVALID_STATUS_TRANSITION'
       );
     }
 
-    const reasonText = (input.feedback || input.rejectionReason || '').trim();
+    if (proposal.submissionGroupId) {
+      const alreadyAcceptedSibling = await FYPProposal.findOne({
+        _id: { $ne: proposal._id },
+        universityId: new Types.ObjectId(universityId),
+        submissionGroupId: proposal.submissionGroupId,
+        status: { $in: [ProposalStatus.ACCEPTED, ProposalStatus.COMPLETED] },
+      }).select('title');
 
-    if (input.decision === 'REJECT') {
-      if (reasonText.length < 5) {
+      if (alreadyAcceptedSibling) {
         throw new AppError(
-          'A constructive rejection reason of at least 5 characters is required',
-          400,
-          'REJECTION_REASON_REQUIRED'
+          `Only one proposal per group batch can be accepted ("${alreadyAcceptedSibling.title}" is already accepted).`,
+          409,
+          'BATCH_ALREADY_ACCEPTED'
         );
       }
+    }
+
+    const supervisor = await SupervisorProfile.findOne({
+      userId: new Types.ObjectId(teacherUserId),
+      universityId: new Types.ObjectId(universityId),
+    });
+
+    if (!supervisor) {
+      throw new AppError('Supervisor profile not found', 404, 'SUPERVISOR_NOT_FOUND');
+    }
+
+    if (supervisor.currentSupervisionLoad >= supervisor.maximumSupervisionCapacity) {
+      throw new AppError(
+        `Cannot accept proposal. Maximum supervision capacity (${supervisor.maximumSupervisionCapacity} projects) has been reached.`,
+        400,
+        'CAPACITY_EXCEEDED'
+      );
+    }
+
+    const updatedSupervisor = await SupervisorProfile.findOneAndUpdate(
+      {
+        _id: supervisor._id,
+        $expr: { $lt: ['$currentSupervisionLoad', '$maximumSupervisionCapacity'] },
+      },
+      { $inc: { currentSupervisionLoad: 1 } },
+      { new: true }
+    );
+
+    if (!updatedSupervisor) {
+      throw new AppError(
+        'Supervision capacity was just exhausted by a simultaneous acceptance. Unable to accept.',
+        409,
+        'CAPACITY_EXCEEDED'
+      );
+    }
+
+    const now = new Date();
+    const reviewerObjId = new Types.ObjectId(teacherUserId);
+
+    proposal.status = ProposalStatus.ACCEPTED;
+    proposal.reviewedAt = now;
+    proposal.reviewedBy = reviewerObjId;
+    proposal.rejectionReason = undefined;
+    proposal.revisionFeedback = undefined;
+    proposal.revisionNotes = undefined;
+    await proposal.save();
+
+    // Automatically reject other proposals in the same group batch
+    let rejectedSiblingIds: string[] = [];
+    if (proposal.submissionGroupId) {
+      const siblingDocs = await FYPProposal.find({
+        _id: { $ne: proposal._id },
+        universityId: new Types.ObjectId(universityId),
+        submissionGroupId: proposal.submissionGroupId,
+        status: { $nin: [ProposalStatus.ACCEPTED, ProposalStatus.COMPLETED, ProposalStatus.REJECTED] },
+      }).select('_id');
+
+      rejectedSiblingIds = siblingDocs.map((s) => s._id.toString());
+
+      if (rejectedSiblingIds.length > 0) {
+        await FYPProposal.updateMany(
+          { _id: { $in: siblingDocs.map((s) => s._id) } },
+          {
+            $set: {
+              status: ProposalStatus.REJECTED,
+              rejectionReason: `Automatically rejected because sibling proposal "${proposal.title}" in your batch was accepted.`,
+              reviewedAt: now,
+              reviewedBy: reviewerObjId,
+            },
+            $unset: {
+              revisionFeedback: '',
+              revisionNotes: '',
+            },
+          }
+        );
+      }
+    }
+
+    const existingWorkspace = await ProjectWorkspace.findOne({ proposalId: proposal._id });
+    if (!existingWorkspace) {
+      const acceptedMemberIds = (proposal.invitedStudents || [])
+        .filter((i) => i.status === 'ACCEPTED')
+        .map((i) => i.studentId);
+      const starter = buildStarterProjectData(proposal.studentId, {
+        title: proposal.title,
+        technologies: proposal.technologies || [],
+      });
+
+      await ProjectWorkspace.create({
+        proposalId: proposal._id,
+        studentId: proposal.studentId,
+        members: acceptedMemberIds,
+        supervisorId: reviewerObjId,
+        universityId: new Types.ObjectId(universityId),
+        title: proposal.title,
+        summary: proposal.summary || proposal.abstract || '',
+        category: proposal.category || 'Software Engineering',
+        technologies: proposal.technologies || [],
+        ...starter,
+        status: WorkspaceStatus.IN_PROGRESS,
+      });
+    }
+
+    const populated = await this.populateProposalQuery(FYPProposal.findById(proposal._id));
+    return { proposal: populated, rejectedSiblingIds };
+  }
+
+  /**
+   * Teacher requests mandatory revision notes on a single proposal without affecting batch siblings.
+   */
+  public static async requestProposalRevision(
+    proposalId: string,
+    teacherUserId: string,
+    universityId: string,
+    revisionNotes: string
+  ): Promise<IFYPProposal> {
+    if (!Types.ObjectId.isValid(proposalId)) {
+      throw new AppError('Invalid proposal ID format', 400, 'INVALID_ID');
+    }
+
+    const cleanNotes = (revisionNotes || '').trim();
+    if (!cleanNotes) {
+      throw new AppError('Revision notes are required', 400, 'REVISION_NOTES_REQUIRED');
+    }
+
+    const proposal = await FYPProposal.findOne({
+      _id: new Types.ObjectId(proposalId),
+      universityId: new Types.ObjectId(universityId),
+    });
+
+    if (!proposal) {
+      throw new AppError('Proposal not found in your university', 404, 'NOT_FOUND');
+    }
+
+    if (!proposal.targetTeacherId || proposal.targetTeacherId.toString() !== teacherUserId) {
+      throw new AppError(
+        'Unauthorized: Only the assigned supervisor can request revisions',
+        403,
+        'UNAUTHORIZED_REVIEWER'
+      );
+    }
+
+    if (
+      proposal.status !== ProposalStatus.PENDING &&
+      proposal.status !== ProposalStatus.REVISION_REQUESTED
+    ) {
+      throw new AppError(
+        `Cannot request revision for proposal in '${proposal.status}' status.`,
+        400,
+        'INVALID_STATUS_TRANSITION'
+      );
+    }
+
+    proposal.status = ProposalStatus.REVISION_REQUESTED;
+    proposal.revisionNotes = cleanNotes;
+    proposal.revisionFeedback = cleanNotes;
+    proposal.rejectionReason = undefined;
+    proposal.reviewedAt = new Date();
+    proposal.reviewedBy = new Types.ObjectId(teacherUserId);
+    await proposal.save();
+
+    return this.populateProposalQuery(FYPProposal.findById(proposal._id));
+  }
+
+  /**
+   * Teacher rejects every reviewable proposal in a grouped submission batch.
+   */
+  public static async rejectBatch(
+    submissionGroupId: string,
+    teacherUserId: string,
+    universityId: string,
+    rejectionReason?: string
+  ): Promise<IFYPProposal[]> {
+    const teacherObjId = new Types.ObjectId(teacherUserId);
+    const uniObjId = new Types.ObjectId(universityId);
+
+    const docs = await FYPProposal.find({
+      submissionGroupId,
+      targetTeacherId: teacherObjId,
+      universityId: uniObjId,
+    });
+
+    if (docs.length === 0) {
+      throw new AppError('Proposal batch not found for this supervisor', 404, 'NOT_FOUND');
+    }
+
+    if (
+      docs.some(
+        (d) => d.status === ProposalStatus.ACCEPTED || d.status === ProposalStatus.COMPLETED
+      )
+    ) {
+      throw new AppError(
+        'Cannot reject all proposals because one proposal in this batch is already accepted.',
+        400,
+        'BATCH_ALREADY_ACCEPTED'
+      );
+    }
+
+    const reasonText =
+      (rejectionReason || '').trim() ||
+      'All proposals in this group batch were declined by the supervisor.';
+
+    await FYPProposal.updateMany(
+      {
+        submissionGroupId,
+        targetTeacherId: teacherObjId,
+        universityId: uniObjId,
+        status: {
+          $in: [
+            ProposalStatus.PENDING,
+            ProposalStatus.REVISION_REQUESTED,
+            ProposalStatus.AWAITING_TEAM_APPROVAL,
+          ],
+        },
+      },
+      {
+        $set: {
+          status: ProposalStatus.REJECTED,
+          rejectionReason: reasonText,
+          reviewedAt: new Date(),
+          reviewedBy: teacherObjId,
+        },
+        $unset: {
+          revisionFeedback: '',
+          revisionNotes: '',
+        },
+      }
+    );
+
+    return this.populateProposalQuery(
+      FYPProposal.find({
+        submissionGroupId,
+        targetTeacherId: teacherObjId,
+        universityId: uniObjId,
+      }).sort({ batchOrder: 1, createdAt: 1 })
+    );
+  }
+
+  /**
+   * Teacher reviews an assigned pending proposal (ACCEPT, REJECT, or REQUEST_REVISION).
+   */
+  public static async reviewProposal(
+    proposalId: string,
+    teacherUserId: string,
+    universityId: string,
+    input: ReviewProposalInput
+  ): Promise<IFYPProposal> {
+    if (input.decision === 'ACCEPT') {
+      const { proposal } = await this.acceptProposal(proposalId, teacherUserId, universityId);
+      return proposal;
+    }
+
+    if (input.decision === 'REQUEST_REVISION') {
+      const reasonText = (input.feedback || input.rejectionReason || '').trim();
+      return this.requestProposalRevision(proposalId, teacherUserId, universityId, reasonText);
+    }
+
+    if (input.decision === 'REJECT') {
+      if (!Types.ObjectId.isValid(proposalId)) {
+        throw new AppError('Invalid proposal ID format', 400, 'INVALID_ID');
+      }
+
+      const proposal = await FYPProposal.findOne({
+        _id: new Types.ObjectId(proposalId),
+        universityId: new Types.ObjectId(universityId),
+      });
+
+      if (!proposal) {
+        throw new AppError('Proposal not found in your university', 404, 'NOT_FOUND');
+      }
+
+      if (!proposal.targetTeacherId || proposal.targetTeacherId.toString() !== teacherUserId) {
+        throw new AppError(
+          'Unauthorized: Only the assigned supervisor can review this proposal',
+          403,
+          'UNAUTHORIZED_REVIEWER'
+        );
+      }
+
+      if (
+        proposal.status !== ProposalStatus.PENDING &&
+        proposal.status !== ProposalStatus.REVISION_REQUESTED
+      ) {
+        throw new AppError(
+          `Cannot reject proposal in '${proposal.status}' status.`,
+          400,
+          'INVALID_STATUS_TRANSITION'
+        );
+      }
+
+      const reasonText =
+        (input.feedback || input.rejectionReason || '').trim() ||
+        'Proposal rejected by the supervisor.';
 
       proposal.status = ProposalStatus.REJECTED;
       proposal.rejectionReason = reasonText;
       proposal.revisionFeedback = undefined;
+      proposal.revisionNotes = undefined;
       proposal.reviewedAt = new Date();
       proposal.reviewedBy = new Types.ObjectId(teacherUserId);
 
       await proposal.save();
-      return this.populateProposalQuery(FYPProposal.findById(proposal._id));
-    }
-
-    if (input.decision === 'REQUEST_REVISION') {
-      if (reasonText.length < 5) {
-        throw new AppError(
-          'Revision feedback of at least 5 characters is required',
-          400,
-          'REVISION_FEEDBACK_REQUIRED'
-        );
-      }
-
-      proposal.status = ProposalStatus.REVISION_REQUESTED;
-      proposal.revisionFeedback = reasonText;
-      proposal.rejectionReason = undefined;
-      proposal.reviewedAt = new Date();
-      proposal.reviewedBy = new Types.ObjectId(teacherUserId);
-
-      await proposal.save();
-      return this.populateProposalQuery(FYPProposal.findById(proposal._id));
-    }
-
-    if (input.decision === 'ACCEPT') {
-      const supervisor = await SupervisorProfile.findOne({
-        userId: new Types.ObjectId(teacherUserId),
-        universityId: new Types.ObjectId(universityId),
-      });
-
-      if (!supervisor) {
-        throw new AppError('Supervisor profile not found', 404, 'SUPERVISOR_NOT_FOUND');
-      }
-
-      if (supervisor.currentSupervisionLoad >= supervisor.maximumSupervisionCapacity) {
-        throw new AppError(
-          `Cannot accept proposal. Maximum supervision capacity (${supervisor.maximumSupervisionCapacity} projects) has been reached.`,
-          400,
-          'CAPACITY_EXCEEDED'
-        );
-      }
-
-      const updatedSupervisor = await SupervisorProfile.findOneAndUpdate(
-        {
-          _id: supervisor._id,
-          $expr: { $lt: ['$currentSupervisionLoad', '$maximumSupervisionCapacity'] },
-        },
-        {
-          $inc: { currentSupervisionLoad: 1 },
-        },
-        { new: true }
-      );
-
-      if (!updatedSupervisor) {
-        throw new AppError(
-          'Supervision capacity was just exhausted by a simultaneous acceptance. Unable to accept.',
-          409,
-          'CAPACITY_EXCEEDED'
-        );
-      }
-
-      proposal.status = ProposalStatus.ACCEPTED;
-      proposal.reviewedAt = new Date();
-      proposal.reviewedBy = new Types.ObjectId(teacherUserId);
-      proposal.rejectionReason = undefined;
-      proposal.revisionFeedback = undefined;
-
-      await proposal.save();
-
-      const existingWorkspace = await ProjectWorkspace.findOne({ proposalId: proposal._id });
-      if (!existingWorkspace) {
-        const acceptedMemberIds = (proposal.invitedStudents || [])
-          .filter((i) => i.status === 'ACCEPTED')
-          .map((i) => i.studentId);
-        const starter = buildStarterProjectData(proposal.studentId, {
-          title: proposal.title,
-          technologies: proposal.technologies || [],
-        });
-
-        await ProjectWorkspace.create({
-          proposalId: proposal._id,
-          studentId: proposal.studentId,
-          members: acceptedMemberIds,
-          supervisorId: new Types.ObjectId(teacherUserId),
-          universityId: new Types.ObjectId(universityId),
-          title: proposal.title,
-          summary: proposal.summary || proposal.abstract || '',
-          category: proposal.category || 'Software Engineering',
-          technologies: proposal.technologies || [],
-          ...starter,
-          status: WorkspaceStatus.IN_PROGRESS,
-        });
-      }
-
       return this.populateProposalQuery(FYPProposal.findById(proposal._id));
     }
 
@@ -1456,5 +2401,125 @@ export class ProposalService {
     }
 
     return proposal;
+  }
+
+  /**
+   * Cancel/revoke a pending (or declined) team invite by the proposal creator.
+   * Updates all proposals sharing the same submissionGroupId so the batch stays consistent.
+   */
+  public static async cancelTeamInvite(
+    targetId: string,
+    teammateStudentId: string,
+    callerUserId: string,
+    universityId: string,
+    byGroup = false
+  ): Promise<IFYPProposal[]> {
+    if (!Types.ObjectId.isValid(teammateStudentId)) {
+      throw new AppError('Invalid teammate ID format', 400, 'INVALID_ID');
+    }
+    if (!byGroup && !Types.ObjectId.isValid(targetId)) {
+      throw new AppError('Invalid proposal ID format', 400, 'INVALID_ID');
+    }
+
+    const universityObjId = new Types.ObjectId(universityId);
+    let docs: IFYPProposal[] = [];
+
+    if (byGroup) {
+      docs = await FYPProposal.find({
+        submissionGroupId: targetId,
+        universityId: universityObjId,
+      }).sort({ batchOrder: 1, createdAt: 1 });
+    } else {
+      const single = await FYPProposal.findOne({
+        _id: new Types.ObjectId(targetId),
+        universityId: universityObjId,
+      });
+      if (!single) {
+        throw new AppError('Proposal not found', 404, 'NOT_FOUND');
+      }
+      docs = single.submissionGroupId
+        ? await FYPProposal.find({
+            submissionGroupId: single.submissionGroupId,
+            universityId: universityObjId,
+          }).sort({ batchOrder: 1, createdAt: 1 })
+        : [single];
+    }
+
+    if (docs.length === 0) {
+      throw new AppError('Proposal batch not found', 404, 'NOT_FOUND');
+    }
+
+    if (docs[0].studentId.toString() !== callerUserId) {
+      throw new AppError(
+        'Only the proposal creator can cancel team invitations',
+        403,
+        'FORBIDDEN'
+      );
+    }
+
+    const blockedDoc = docs.find(
+      (d) =>
+        d.status !== ProposalStatus.DRAFT &&
+        d.status !== ProposalStatus.AWAITING_TEAM_APPROVAL &&
+        d.status !== ProposalStatus.REVISION_REQUESTED
+    );
+    if (blockedDoc) {
+      throw new AppError(
+        `Team invitations cannot be cancelled while proposal is in '${blockedDoc.status}' status`,
+        400,
+        'INVALID_STATUS_TRANSITION'
+      );
+    }
+
+    const matchingInvite = (docs[0].invitedStudents || []).find(
+      (inv) => inv.studentId.toString() === teammateStudentId
+    );
+    if (!matchingInvite) {
+      throw new AppError('Team invitation not found for this student', 404, 'INVITE_NOT_FOUND');
+    }
+    if (matchingInvite.status === 'ACCEPTED') {
+      throw new AppError(
+        'Cannot cancel an invitation that has already been accepted',
+        400,
+        'INVITE_ALREADY_ACCEPTED'
+      );
+    }
+
+    const savedIds: Types.ObjectId[] = [];
+    for (const doc of docs) {
+      const remaining = (doc.invitedStudents || []).filter(
+        (inv) => inv.studentId.toString() !== teammateStudentId
+      );
+      doc.invitedStudents = remaining as any;
+      doc.projectType = remaining.length > 0 ? 'Team FYP' : 'Individual FYP';
+      await doc.save();
+      savedIds.push(doc._id);
+    }
+
+    return this.populateProposalQuery(
+      FYPProposal.find({
+        _id: { $in: savedIds },
+        universityId: universityObjId,
+      }).sort({ batchOrder: 1, createdAt: 1 })
+    );
+  }
+
+  /**
+   * Checks whether the caller currently has a target user blocked.
+   */
+  public static async isUserBlockedByCaller(
+    callerUserId: string,
+    targetUserId: string,
+    universityId: string
+  ): Promise<boolean> {
+    if (!Types.ObjectId.isValid(callerUserId) || !Types.ObjectId.isValid(targetUserId)) {
+      return false;
+    }
+    const exists = await BlockedUser.exists({
+      universityId: new Types.ObjectId(universityId),
+      blockerId: new Types.ObjectId(callerUserId),
+      blockedId: new Types.ObjectId(targetUserId),
+    });
+    return Boolean(exists);
   }
 }

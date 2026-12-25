@@ -356,7 +356,7 @@ export const FindTeachersPage: React.FC = () => {
                           state: { supervisorId: teacherUserId },
                         })
                       }
-                      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-main px-3 text-xs font-semibold text-white transition-colors hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-main px-3 text-xs font-semibold text-white transition-colors hover:bg-main-hover cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
                     >
                       <Send className="h-3.5 w-3.5" />
                       <span>Request Supervision</span>

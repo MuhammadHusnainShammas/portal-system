@@ -226,7 +226,7 @@ export const TeacherPublicationsPage: React.FC<{ embedded?: boolean }> = ({ embe
                         href={`https://doi.org/${item.doi}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] text-sky-600 font-mono hover:underline bg-sky-50 px-2 py-1 rounded"
+                        className="inline-flex items-center gap-1 text-[11px] text-sky-600 font-mono hover:underline bg-sky-50 dark:bg-blue-500/15 dark:text-blue-400 dark:border dark:border-blue-500/20 px-2 py-1 rounded"
                       >
                         DOI: {item.doi} <ExternalLink className="h-3 w-3" />
                       </a>
@@ -251,7 +251,7 @@ export const TeacherPublicationsPage: React.FC<{ embedded?: boolean }> = ({ embe
                 )}
 
                 {item.verificationNotes && (
-                  <div className="p-2.5 rounded-lg text-xs border border-amber-200 bg-amber-50/70 text-amber-900">
+                  <div className="p-2.5 rounded-lg text-xs border border-amber-200 bg-amber-50/70 text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/15 dark:text-amber-300">
                     <strong>Admin Verification Note:</strong> {item.verificationNotes}
                   </div>
                 )}
@@ -262,7 +262,7 @@ export const TeacherPublicationsPage: React.FC<{ embedded?: boolean }> = ({ embe
                       size="sm"
                       variant="outline"
                       onClick={() => submitReviewMutation.mutate(item.id || (item as any)._id)}
-                      className="text-xs text-amber-700 border-amber-300 hover:bg-amber-50"
+                      className="text-xs text-amber-700 border-amber-300 hover:bg-amber-50 dark:text-amber-300 dark:border-amber-500/30 dark:hover:bg-amber-500/15"
                     >
                       <Send className="h-3 w-3 mr-1" /> Re-Submit for Review
                     </Button>
@@ -279,7 +279,7 @@ export const TeacherPublicationsPage: React.FC<{ embedded?: boolean }> = ({ embe
                     size="sm"
                     variant="ghost"
                     onClick={() => deleteMutation.mutate(item.id || (item as any)._id)}
-                    className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                    className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:text-rose-300 dark:hover:bg-rose-500/15"
                   >
                     <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
                   </Button>

@@ -109,60 +109,60 @@ export const UserManagementPage: React.FC = () => {
 
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="border-slate-200 shadow-sm dark:border-slate-800">
+        <Card className="border-border shadow-xs">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
-              <CardDescription className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <CardDescription className="text-xs font-semibold uppercase tracking-wider text-text">
                 Total Users
               </CardDescription>
-              <div className="p-2 rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-950 dark:text-sky-300">
+              <div className="p-2 rounded-lg bg-sky-50 text-sky-600 dark:bg-blue-500/15 dark:text-blue-400 dark:border dark:border-blue-500/20">
                 <Users className="h-4 w-4" />
               </div>
             </div>
-            <CardTitle className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+            <CardTitle className="text-2xl font-bold text-heading">
               {isLoading ? '...' : totalCount}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">Enrolled students, faculty, and admins</p>
+            <p className="text-[11px] text-text">Enrolled students, faculty, and admins</p>
           </CardContent>
         </Card>
 
-        <Card className="border-amber-200 bg-amber-50/40 shadow-sm dark:border-amber-900/60 dark:bg-amber-950/20">
+        <Card className="border-amber-200 bg-amber-50/40 shadow-xs dark:border-amber-500/20 dark:bg-amber-500/10">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardDescription className="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                 Pending Approval
               </CardDescription>
-              <div className="p-2 rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300">
+              <div className="p-2 rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400 dark:border dark:border-amber-500/25">
                 <Clock className="h-4 w-4" />
               </div>
             </div>
-            <CardTitle className="text-2xl font-bold text-amber-900 dark:text-amber-200">
+            <CardTitle className="text-2xl font-bold text-amber-900 dark:text-amber-300">
               {isLoading ? '...' : pendingCount}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <p className="text-[11px] text-amber-800 dark:text-amber-300 font-medium">Awaiting administrator verification</p>
+            <p className="text-[11px] text-amber-800 dark:text-amber-300/90 font-medium">Awaiting administrator verification</p>
           </CardContent>
         </Card>
 
-        <Card className="border-emerald-200 bg-emerald-50/40 shadow-sm dark:border-emerald-900/60 dark:bg-emerald-950/20">
+        <Card className="border-emerald-200 bg-emerald-50/40 shadow-xs dark:border-emerald-500/20 dark:bg-emerald-500/10">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardDescription className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                 Active & Approved
               </CardDescription>
-              <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300">
+              <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400 dark:border dark:border-emerald-500/25">
                 <CheckCircle2 className="h-4 w-4" />
               </div>
             </div>
-            <CardTitle className="text-2xl font-bold text-emerald-900 dark:text-emerald-200">
+            <CardTitle className="text-2xl font-bold text-emerald-900 dark:text-emerald-300">
               {isLoading ? '...' : approvedCount}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <p className="text-[11px] text-emerald-800 dark:text-emerald-300 font-medium">Full portal authorization granted</p>
+            <p className="text-[11px] text-emerald-800 dark:text-emerald-300/90 font-medium">Full portal authorization granted</p>
           </CardContent>
         </Card>
       </div>

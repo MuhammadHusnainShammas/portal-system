@@ -23,6 +23,12 @@ export const reorderMilestoneTemplatesSchema = z.object({
 
 export const toggleWorkspaceMilestoneSchema = z.object({
   completed: z.boolean(),
+  completedAt: z
+    .string()
+    .or(z.date())
+    .nullable()
+    .optional()
+    .transform((val) => (val ? new Date(val) : undefined)),
 });
 
 export const createBoardTaskSchema = z.object({

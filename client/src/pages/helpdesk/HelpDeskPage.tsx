@@ -238,7 +238,7 @@ export const HelpDeskPage: React.FC = () => {
             <button
               type="submit"
               disabled={!inputMessage.trim() || isTyping}
-              className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl bg-main px-4 text-white transition-colors hover:bg-main-hover disabled:opacity-50 cursor-pointer"
+              className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl bg-main px-4 text-white transition-colors hover:bg-main-hover cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
               aria-label="Send message"
             >
               <Send className="h-4 w-4" />

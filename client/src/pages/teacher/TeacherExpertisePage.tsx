@@ -111,13 +111,13 @@ export const TeacherExpertisePage: React.FC<{ embedded?: boolean }> = ({ embedde
   const getProficiencyBadgeClass = (level: ProficiencyLevel) => {
     switch (level) {
       case 'EXPERT':
-        return 'bg-purple-100 text-purple-800 border-purple-200';
+        return 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/25';
       case 'ADVANCED':
-        return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        return 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25';
       case 'INTERMEDIATE':
-        return 'bg-sky-100 text-sky-800 border-sky-200';
+        return 'bg-sky-100 text-sky-800 border-sky-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/25';
       default:
-        return 'bg-slate-100 text-slate-800 border-slate-200';
+        return 'bg-slate-100 text-slate-800 border-slate-200 dark:bg-[#1a1a1a] dark:text-text dark:border-border';
     }
   };
 
@@ -204,7 +204,7 @@ export const TeacherExpertisePage: React.FC<{ embedded?: boolean }> = ({ embedde
                     {item.researchKeywords.map((kw, i) => (
                       <span
                         key={i}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-teal-50 text-teal-700 border border-teal-200"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-teal-50 text-teal-700 border border-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/25"
                       >
                         <Tag className="h-2.5 w-2.5" />
                         {kw}
@@ -226,7 +226,7 @@ export const TeacherExpertisePage: React.FC<{ embedded?: boolean }> = ({ embedde
                     size="sm"
                     variant="ghost"
                     onClick={() => deleteMutation.mutate(item.id || (item as any)._id)}
-                    className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                    className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:text-rose-300 dark:hover:bg-rose-500/15"
                   >
                     <Trash2 className="h-3.5 w-3.5 mr-1" /> Remove
                   </Button>

@@ -172,8 +172,8 @@ export const SupervisorDirectoryAdminPage: React.FC = () => {
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${
                               isAvail
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : 'bg-slate-100 text-slate-500'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25'
+                                : 'bg-slate-100 text-slate-500 dark:bg-[#1a1a1a] dark:text-text dark:border dark:border-border'
                             }`}
                           >
                             {isAvail ? 'AVAILABLE' : 'CLOSED'}
@@ -188,7 +188,7 @@ export const SupervisorDirectoryAdminPage: React.FC = () => {
                         <td className="py-3.5 px-4">
                           <div className="flex flex-wrap gap-1">
                             {sup.eligibleDegreeLevels?.map((lvl) => (
-                              <span key={lvl} className="text-[10px] bg-purple-50 text-purple-700 border border-purple-200 px-1.5 py-0.5 rounded font-mono font-semibold">
+                              <span key={lvl} className="text-[10px] bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/25 px-1.5 py-0.5 rounded font-mono font-semibold">
                                 {lvl}
                               </span>
                             ))}

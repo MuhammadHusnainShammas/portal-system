@@ -40,10 +40,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       <div className="max-w-md mx-auto my-12">
         <Card className="border-red-200 shadow-sm">
           <CardHeader className="text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600 mb-2">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-400 dark:border dark:border-red-500/20 mb-2">
               <ShieldAlert className="h-6 w-6" />
             </div>
-            <CardTitle className="text-red-900">Access Denied (403)</CardTitle>
+            <CardTitle className="text-red-900 dark:text-red-300">Access Denied (403)</CardTitle>
             <CardDescription>
               Your role (<strong>{user.role}</strong>) does not have authorization to view this area.
             </CardDescription>

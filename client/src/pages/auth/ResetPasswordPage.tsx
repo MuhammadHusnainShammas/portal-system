@@ -162,7 +162,7 @@ export const ResetPasswordPage: React.FC = () => {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Minimum 8 characters"
-                      className="h-10 w-full rounded-lg border border-border bg-card pl-9 pr-10 text-sm text-heading"
+                      className="h-10 w-full rounded-lg border border-border bg-card pl-9 pr-10 text-sm text-heading dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]"
                     />
                     <button
                       type="button"
@@ -186,7 +186,7 @@ export const ResetPasswordPage: React.FC = () => {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter your new password"
-                      className="h-10 w-full rounded-lg border border-border bg-card pl-9 pr-10 text-sm text-heading"
+                      className="h-10 w-full rounded-lg border border-border bg-card pl-9 pr-10 text-sm text-heading dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]"
                     />
                     <button
                       type="button"
@@ -206,7 +206,7 @@ export const ResetPasswordPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-main px-4 text-xs font-semibold text-white transition-colors hover:bg-main-hover disabled:opacity-60 cursor-pointer"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-main px-4 text-xs font-semibold text-white transition-colors hover:bg-main-hover cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
                 >
                   {isSubmitting ? (
                     <>

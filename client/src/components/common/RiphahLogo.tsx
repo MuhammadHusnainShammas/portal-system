@@ -29,7 +29,7 @@ export const RiphahLogo: React.FC<RiphahLogoProps> = ({
 
   // Official Logo Image from University Assets
   const LogoImage = ({ customClass = '' }: { customClass?: string }) => (
-    <div className={`relative flex items-center justify-center shrink-0 rounded-xl overflow-hidden bg-white p-0.5 shadow-sm border border-amber-300/40 ${customClass || imageSizes[size]}`}>
+    <div className={`relative flex items-center justify-center shrink-0 rounded-xl overflow-hidden bg-white p-0.5 shadow-xs border border-amber-300/40 dark:bg-zinc-200/90 dark:border-white/15 dark:brightness-90 dark:contrast-110 ${customClass || imageSizes[size]}`}>
       <img
         src="/images/riphah-logo.png"
         alt="Riphah International University Official Crest"

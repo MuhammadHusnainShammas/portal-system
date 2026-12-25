@@ -247,7 +247,7 @@ export const AlumniDirectoryPage: React.FC = () => {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-1">
                         <h3 className="font-bold text-slate-900 text-base truncate">{fullName}</h3>
-                        <Badge className="bg-sky-100 text-sky-800 text-[10px] shrink-0 border-sky-200">
+                        <Badge className="bg-sky-100 text-sky-800 text-[10px] shrink-0 border-sky-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/25">
                           Class of {alumni.graduationYear}
                         </Badge>
                       </div>
@@ -308,7 +308,7 @@ export const AlumniDirectoryPage: React.FC = () => {
                           }
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="p-1.5 rounded-lg bg-sky-50 text-sky-600 hover:bg-sky-100 hover:text-sky-800 transition-colors"
+                          className="p-1.5 rounded-lg bg-sky-50 text-sky-600 hover:bg-sky-100 hover:text-sky-800 dark:bg-blue-500/15 dark:text-blue-400 dark:hover:bg-blue-500/25 transition-colors"
                           title="LinkedIn Profile"
                         >
                           <Linkedin className="h-4 w-4" />
@@ -328,7 +328,7 @@ export const AlumniDirectoryPage: React.FC = () => {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="text-xs h-8 text-sky-700 border-sky-200 hover:bg-sky-50"
+                      className="text-xs h-8 text-sky-700 border-sky-200 hover:bg-sky-50 dark:text-blue-400 dark:border-blue-500/30 dark:hover:bg-blue-500/15"
                       onClick={() => setSelectedAlumni(alumni)}
                     >
                       View Details
@@ -373,7 +373,7 @@ export const AlumniDirectoryPage: React.FC = () => {
             </div>
 
             <div className="space-y-4 text-xs sm:text-sm">
-              <div className="bg-sky-50/60 p-4 rounded-xl border border-sky-100 space-y-2">
+              <div className="bg-sky-50/60 p-4 rounded-xl border border-sky-100 dark:bg-blue-500/10 dark:border-blue-500/20 space-y-2">
                 <div className="flex items-center gap-2 text-slate-800 font-semibold">
                   <Briefcase className="h-4 w-4 text-sky-600" />
                   <span>{selectedAlumni.currentRole}</span>

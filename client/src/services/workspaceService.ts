@@ -142,11 +142,12 @@ export const workspaceService = {
   toggleWorkspaceMilestone: async (
     workspaceId: string,
     milestoneId: string,
-    completed: boolean
+    completed: boolean,
+    completedAt?: string
   ): Promise<IProjectWorkspace> => {
     const res = await apiClient.patch<ApiResponse<{ workspace: IProjectWorkspace }>>(
       `/workspaces/${workspaceId}/milestones/${milestoneId}/toggle`,
-      { completed }
+      { completed, ...(completedAt ? { completedAt } : {}) }
     );
     return res.data.data!.workspace;
   },

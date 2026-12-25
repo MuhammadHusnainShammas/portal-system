@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -27,6 +27,8 @@ import { studentService } from '../../services/studentService.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 import { FLAIR_BADGE_CLASSES, formatRelativeTime, getForumBasePath } from '../../components/forum/forumUi.js';
 import { UserAvatar } from '../../components/shared/UserAvatar.js';
+import { StudentBlockToggle } from '../../components/shared/StudentBlockToggle.js';
+import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
 import { cn } from '../../utils/cn.js';
 
 const isSafeExternalUrl = (url?: string): boolean => {
@@ -43,6 +45,7 @@ export const StudentProfilePage: React.FC = () => {
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
   const { user: currentUser } = useAuthStore();
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const targetId = id || currentUser?.id || '';
   const isViewingRouteParam = Boolean(id);
@@ -168,6 +171,14 @@ export const StudentProfilePage: React.FC = () => {
         </div>
       )}
 
+      {toast && (
+        <FeedbackBanner
+          type={toast.type}
+          message={toast.message}
+          onDismiss={() => setToast(null)}
+        />
+      )}
+
       {/* Hero Card (strictly matching TeacherDetailPage / image_863243.png layout) */}
       <div className="rounded-xl border-2 border-border bg-card p-6 sm:p-8 shadow-xs">
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
@@ -194,7 +205,7 @@ export const StudentProfilePage: React.FC = () => {
             </div>
           </div>
 
-          {profile.isOwnProfile && (
+          {profile.isOwnProfile ? (
             <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start sm:self-center">
               <Link
                 to="/student/profile/edit"
@@ -204,6 +215,20 @@ export const StudentProfilePage: React.FC = () => {
                 <span>Update Profile</span>
               </Link>
             </div>
+          ) : (
+            (currentUser?.role === 'TEACHER' || currentUser?.role === 'ADMIN') && (
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start sm:self-center">
+                <StudentBlockToggle
+                  studentId={profile.id}
+                  studentName={displayName}
+                  initialBlocked={profile.isBlockedByViewer}
+                  reason="Blocked from student profile"
+                  onStatusChange={(_blocked, message) =>
+                    setToast({ type: 'success', message })
+                  }
+                />
+              </div>
+            )
           )}
         </div>
       </div>

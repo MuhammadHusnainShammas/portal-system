@@ -160,14 +160,14 @@ export const ProgramManagementPage: React.FC = () => {
   const getLevelBadgeColor = (level: DegreeLevel) => {
     switch (level) {
       case 'BS':
-        return 'border-sky-300 text-sky-800 bg-sky-50';
+        return 'border-sky-300 text-sky-800 bg-sky-50 dark:border-blue-500/25 dark:text-blue-300 dark:bg-blue-500/15';
       case 'MS':
       case 'MPHIL':
-        return 'border-indigo-300 text-indigo-800 bg-indigo-50';
+        return 'border-indigo-300 text-indigo-800 bg-indigo-50 dark:border-indigo-500/25 dark:text-indigo-300 dark:bg-indigo-500/15';
       case 'PHD':
-        return 'border-purple-300 text-purple-800 bg-purple-50';
+        return 'border-purple-300 text-purple-800 bg-purple-50 dark:border-purple-500/25 dark:text-purple-300 dark:bg-purple-500/15';
       default:
-        return 'border-slate-300 text-slate-800 bg-slate-50';
+        return 'border-slate-300 text-slate-800 bg-slate-50 dark:border-border dark:text-text dark:bg-[#1a1a1a]';
     }
   };
 

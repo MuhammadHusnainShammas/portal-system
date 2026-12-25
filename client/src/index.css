@@ -17,12 +17,15 @@
 }
 
 .dark {
-  --bg-whole: #020617;
-  --card: #0f172a;
-  --bg: #1e293b;
-  --heading: #f8fafc;
-  --text: #94a3b8;
-  --color-border: #1e293b;
+  --bg-whole: #0a0a0a;
+  --card: #111111;
+  --bg: #1a1a1a;
+  --pending: #f97316;
+  --success: #22c55e;
+  --danger: #ef4444;
+  --heading: #ededed;
+  --text: #a1a1aa;
+  --color-border: #262626;
 }
 
 @theme inline {
@@ -162,8 +165,18 @@
   }
 
   .btn:disabled {
-    opacity: 0.5;
+    background-color: #e5e7eb;
+    color: #9ca3af;
+    border-color: #e5e7eb;
+    opacity: 1;
     cursor: not-allowed;
+    pointer-events: auto;
+  }
+
+  .dark .btn:disabled {
+    background-color: #1e293b;
+    color: #64748b;
+    border-color: #334155;
   }
 
   .card {
@@ -215,10 +228,10 @@
 }
 
 .dark .riphah-glass {
-  background: rgba(8, 23, 44, 0.85);
+  background: rgba(17, 17, 17, 0.88);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(197, 160, 69, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 /* Watermark background container */
@@ -243,73 +256,103 @@
   z-index: 0;
 }
 
-/* Comprehensive dark mode theme mappings for seamless contrast across all portal pages */
+/* Comprehensive Next.js (Geist)-inspired neutral dark mode mappings across portal pages */
+.dark .card {
+  box-shadow: none;
+}
+
 .dark .bg-white {
-  background-color: #08172c !important;
+  background-color: #111111 !important;
 }
 
-.dark .text-slate-900 {
-  color: #f8fafc !important;
+.dark .text-slate-900,
+.dark .text-gray-900 {
+  color: #ededed !important;
 }
 
-.dark .text-slate-800 {
-  color: #f1f5f9 !important;
+.dark .text-slate-800,
+.dark .text-gray-800 {
+  color: #e4e4e7 !important;
 }
 
-.dark .text-slate-700 {
-  color: #e2e8f0 !important;
+.dark .text-slate-700,
+.dark .text-gray-700 {
+  color: #d4d4d8 !important;
 }
 
-.dark .text-slate-600 {
-  color: #cbd5e1 !important;
+.dark .text-slate-600,
+.dark .text-gray-600 {
+  color: #a1a1aa !important;
+}
+
+.dark .text-slate-500,
+.dark .text-gray-500 {
+  color: #a1a1aa !important;
 }
 
 .dark .border-slate-100,
 .dark .border-slate-200,
-.dark .border-slate-300 {
-  border-color: #172f52 !important;
+.dark .border-slate-300,
+.dark .border-gray-100,
+.dark .border-gray-200,
+.dark .border-gray-300 {
+  border-color: #262626 !important;
 }
 
-.dark .bg-slate-50 {
-  background-color: #0c1f3b !important;
-}
-
-.dark .bg-slate-100 {
-  background-color: #0c1f3b !important;
-  color: #e2e8f0 !important;
+.dark .bg-slate-50,
+.dark .bg-slate-100,
+.dark .bg-gray-50,
+.dark .bg-gray-100 {
+  background-color: #1a1a1a !important;
+  color: #d4d4d8 !important;
 }
 
 .dark input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]),
 .dark select,
 .dark textarea {
-  background-color: #0a1c36 !important;
-  border-color: #1a3861 !important;
-  color: #f8fafc !important;
+  background-color: #1a1a1a !important;
+  border-color: #262626 !important;
+  color: #ededed !important;
+}
+
+.dark input:-webkit-autofill,
+.dark input:-webkit-autofill:hover,
+.dark input:-webkit-autofill:focus,
+.dark textarea:-webkit-autofill,
+.dark textarea:-webkit-autofill:hover,
+.dark textarea:-webkit-autofill:focus,
+.dark select:-webkit-autofill,
+.dark select:-webkit-autofill:hover,
+.dark select:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0px 1000px #1a1a1a inset !important;
+  -webkit-text-fill-color: #ededed !important;
+  caret-color: #ededed;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 .dark input::placeholder,
 .dark textarea::placeholder {
-  color: #94a3b8 !important;
+  color: #71717a !important;
 }
 
 .dark select option {
-  background-color: #061427 !important;
-  color: #f8fafc !important;
+  background-color: #111111 !important;
+  color: #ededed !important;
 }
 
 .dark table {
-  color: #e2e8f0;
+  color: #d4d4d8;
 }
 
 .dark thead tr {
-  background-color: #0c1f3b !important;
-  border-color: #172f52 !important;
+  background-color: #161616 !important;
+  border-color: #262626 !important;
 }
 
 .dark tbody tr {
-  border-color: #172f52 !important;
+  border-color: #262626 !important;
 }
 
 .dark tbody tr:hover {
-  background-color: rgba(12, 31, 59, 0.7) !important;
+  background-color: #171717 !important;
 }

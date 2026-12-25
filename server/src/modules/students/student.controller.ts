@@ -7,6 +7,7 @@ import { Program } from '../../models/Program.js';
 import { AcademicSemester } from '../../models/AcademicSemester.js';
 import { StudentSemesterRecord } from '../../models/StudentSemesterRecord.js';
 import { ForumPost } from '../../models/ForumPost.js';
+import { BlockedUser } from '../../models/BlockedUser.js';
 import { UserRole } from '../../constants/roles.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
 import { validateAvatarInput } from '../../utils/avatarValidation.js';
@@ -145,6 +146,15 @@ export class StudentController {
       });
 
       const hideNameForPeer = !isOwner && !isFacultyOrAdmin && Boolean(target.hideNameInForum);
+      const isBlockedByViewer = !isOwner
+        ? Boolean(
+            await BlockedUser.exists({
+              universityId: target.universityId,
+              blockerId: new Types.ObjectId(callerUserId),
+              blockedId: target._id,
+            })
+          )
+        : false;
 
       ApiResponse.success(res, 'Student profile retrieved', {
         profile: {
@@ -167,6 +177,7 @@ export class StudentController {
           isProfilePublic: isPublic,
           hideNameInForum: Boolean(target.hideNameInForum),
           isOwnProfile: isOwner,
+          isBlockedByViewer,
           forumPosts,
         },
       });

@@ -55,7 +55,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
           onClick={() => onPageChange(Math.max(1, page - 1))}
           aria-label="Previous page"
           className={cn(
-            'inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-border bg-card text-xs font-medium text-heading transition-colors hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
+            'inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-border bg-card text-xs font-medium text-heading transition-colors hover:bg-bg cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700',
             compactIcons ? 'w-8 p-0' : 'px-3'
           )}
         >
@@ -69,7 +69,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
           onClick={() => onPageChange(Math.min(Math.max(1, totalPages), page + 1))}
           aria-label="Next page"
           className={cn(
-            'inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-border bg-card text-xs font-medium text-heading transition-colors hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer',
+            'inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-border bg-card text-xs font-medium text-heading transition-colors hover:bg-bg cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700',
             compactIcons ? 'w-8 p-0' : 'px-3'
           )}
         >

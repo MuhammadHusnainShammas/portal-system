@@ -41,7 +41,7 @@ export const AdminAnalyticsPage: React.FC = () => {
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
               Executive Analytics & Institutional KPIs
             </h1>
-            <Badge className="bg-sky-100 text-sky-800 border-none font-medium text-xs">
+            <Badge className="bg-sky-100 text-sky-800 border-none dark:bg-blue-500/15 dark:text-blue-300 dark:border dark:border-blue-500/25 font-medium text-xs">
               Live Aggregate
             </Badge>
           </div>
@@ -77,10 +77,10 @@ export const AdminAnalyticsPage: React.FC = () => {
           <p className="text-sm font-medium">Aggregating institutional telemetry...</p>
         </div>
       ) : !kpiData ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-center text-rose-700">
-          <ShieldAlert className="h-8 w-8 mx-auto mb-2 text-rose-500" />
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-center text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/15 dark:text-rose-300">
+          <ShieldAlert className="h-8 w-8 mx-auto mb-2 text-rose-500 dark:text-rose-400" />
           <p className="font-semibold">Failed to aggregate institutional KPI metrics</p>
-          <p className="text-xs mt-1 text-rose-600">Please check server connectivity or try again.</p>
+          <p className="text-xs mt-1 text-rose-600 dark:text-rose-300/80">Please check server connectivity or try again.</p>
         </div>
       ) : (
         <>
@@ -93,7 +93,7 @@ export const AdminAnalyticsPage: React.FC = () => {
                   <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     Total Students
                   </span>
-                  <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg">
+                  <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg dark:bg-purple-500/15 dark:text-purple-400 dark:border dark:border-purple-500/20">
                     <GraduationCap className="h-5 w-5" />
                   </div>
                 </div>
@@ -115,7 +115,7 @@ export const AdminAnalyticsPage: React.FC = () => {
                   <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     Faculty Roster
                   </span>
-                  <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
+                  <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg dark:bg-emerald-500/15 dark:text-emerald-400 dark:border dark:border-emerald-500/20">
                     <Users className="h-5 w-5" />
                   </div>
                 </div>
@@ -137,7 +137,7 @@ export const AdminAnalyticsPage: React.FC = () => {
                   <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     Active Courses
                   </span>
-                  <div className="p-2 bg-sky-50 text-sky-600 rounded-lg">
+                  <div className="p-2 bg-sky-50 text-sky-600 rounded-lg dark:bg-blue-500/15 dark:text-blue-400 dark:border dark:border-blue-500/20">
                     <BookOpen className="h-5 w-5" />
                   </div>
                 </div>
@@ -159,7 +159,7 @@ export const AdminAnalyticsPage: React.FC = () => {
                   <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     Fee Collection
                   </span>
-                  <div className="p-2 bg-amber-50 text-amber-600 rounded-lg">
+                  <div className="p-2 bg-amber-50 text-amber-600 rounded-lg dark:bg-amber-500/15 dark:text-amber-400 dark:border dark:border-amber-500/20">
                     <DollarSign className="h-5 w-5" />
                   </div>
                 </div>
@@ -206,21 +206,21 @@ export const AdminAnalyticsPage: React.FC = () => {
               </CardHeader>
               <CardContent className="pt-5 space-y-5">
                 <div className="grid grid-cols-3 gap-3 text-center">
-                  <div className="bg-slate-50 p-3 rounded-lg border border-slate-100">
-                    <p className="text-xs text-slate-500 font-medium">Total Billed</p>
-                    <p className="text-base font-bold text-slate-800 mt-1">
+                  <div className="bg-bg p-3 rounded-lg border border-border">
+                    <p className="text-xs text-text font-medium">Total Billed</p>
+                    <p className="text-base font-bold text-heading mt-1">
                       Rs. {kpiData.financials.totalFeesBilled.toLocaleString()}
                     </p>
                   </div>
-                  <div className="bg-emerald-50/60 p-3 rounded-lg border border-emerald-100">
-                    <p className="text-xs text-emerald-700 font-medium">Total Collected</p>
-                    <p className="text-base font-bold text-emerald-800 mt-1">
+                  <div className="bg-emerald-50/60 p-3 rounded-lg border border-emerald-100 dark:bg-emerald-500/15 dark:border-emerald-500/20">
+                    <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">Total Collected</p>
+                    <p className="text-base font-bold text-emerald-800 dark:text-emerald-300 mt-1">
                       Rs. {kpiData.financials.totalFeesPaid.toLocaleString()}
                     </p>
                   </div>
-                  <div className="bg-rose-50/60 p-3 rounded-lg border border-rose-100">
-                    <p className="text-xs text-rose-700 font-medium">Total Pending</p>
-                    <p className="text-base font-bold text-rose-800 mt-1">
+                  <div className="bg-rose-50/60 p-3 rounded-lg border border-rose-100 dark:bg-rose-500/15 dark:border-rose-500/20">
+                    <p className="text-xs text-rose-700 dark:text-rose-400 font-medium">Total Pending</p>
+                    <p className="text-base font-bold text-rose-800 dark:text-rose-300 mt-1">
                       Rs. {kpiData.financials.totalPendingFees.toLocaleString()}
                     </p>
                   </div>
@@ -244,13 +244,13 @@ export const AdminAnalyticsPage: React.FC = () => {
                 <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
                   <span className="text-slate-500 font-medium">Vouchers Distribution:</span>
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="text-emerald-700 bg-emerald-50 border-emerald-200">
+                    <Badge variant="outline" className="text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/20">
                       Paid: {kpiData.financials.paidVouchers}
                     </Badge>
-                    <Badge variant="outline" className="text-amber-700 bg-amber-50 border-amber-200">
+                    <Badge variant="outline" className="text-amber-700 bg-amber-50 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/20">
                       Unpaid: {kpiData.financials.unpaidVouchers}
                     </Badge>
-                    <Badge variant="outline" className="text-rose-700 bg-rose-50 border-rose-200">
+                    <Badge variant="outline" className="text-rose-700 bg-rose-50 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/20">
                       Overdue: {kpiData.financials.overdueVouchers}
                     </Badge>
                   </div>
@@ -278,21 +278,21 @@ export const AdminAnalyticsPage: React.FC = () => {
               </CardHeader>
               <CardContent className="pt-5 space-y-5">
                 <div className="grid grid-cols-3 gap-3 text-center">
-                  <div className="bg-slate-50 p-3 rounded-lg border border-slate-100">
-                    <p className="text-xs text-slate-500 font-medium">Total Tickets</p>
-                    <p className="text-base font-bold text-slate-800 mt-1">
+                  <div className="bg-bg p-3 rounded-lg border border-border">
+                    <p className="text-xs text-text font-medium">Total Tickets</p>
+                    <p className="text-base font-bold text-heading mt-1">
                       {kpiData.support.totalTickets}
                     </p>
                   </div>
-                  <div className="bg-amber-50/60 p-3 rounded-lg border border-amber-100">
-                    <p className="text-xs text-amber-700 font-medium">Active Backlog</p>
-                    <p className="text-base font-bold text-amber-800 mt-1">
+                  <div className="bg-amber-50/60 p-3 rounded-lg border border-amber-100 dark:bg-amber-500/15 dark:border-amber-500/20">
+                    <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">Active Backlog</p>
+                    <p className="text-base font-bold text-amber-800 dark:text-amber-300 mt-1">
                       {kpiData.support.activeTickets}
                     </p>
                   </div>
-                  <div className="bg-emerald-50/60 p-3 rounded-lg border border-emerald-100">
-                    <p className="text-xs text-emerald-700 font-medium">Resolved</p>
-                    <p className="text-base font-bold text-emerald-800 mt-1">
+                  <div className="bg-emerald-50/60 p-3 rounded-lg border border-emerald-100 dark:bg-emerald-500/15 dark:border-emerald-500/20">
+                    <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">Resolved</p>
+                    <p className="text-base font-bold text-emerald-800 dark:text-emerald-300 mt-1">
                       {kpiData.support.resolvedTickets}
                     </p>
                   </div>
@@ -314,7 +314,7 @@ export const AdminAnalyticsPage: React.FC = () => {
 
                 <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
                   <span className="text-slate-500 font-medium">Status Health:</span>
-                  <Badge className="bg-sky-100 text-sky-800 border-none font-normal">
+                  <Badge className="bg-sky-100 text-sky-800 border-none dark:bg-blue-500/15 dark:text-blue-300 dark:border dark:border-blue-500/25 font-normal">
                     {kpiData.support.activeTickets === 0
                       ? 'Inbox Zero (Clean Queue)'
                       : `${kpiData.support.activeTickets} require attention`}
@@ -349,15 +349,15 @@ export const AdminAnalyticsPage: React.FC = () => {
                       {kpiData.researchAndFyp.totalProposals}
                     </p>
                   </div>
-                  <div className="bg-indigo-50/60 p-3 rounded-lg border border-indigo-100">
-                    <p className="text-xs text-indigo-700 font-medium">In Progress Workspaces</p>
-                    <p className="text-lg font-bold text-indigo-800 mt-1">
+                  <div className="bg-indigo-50/60 p-3 rounded-lg border border-indigo-100 dark:bg-blue-500/10 dark:border-blue-500/20">
+                    <p className="text-xs text-indigo-700 dark:text-blue-300 font-medium">In Progress Workspaces</p>
+                    <p className="text-lg font-bold text-indigo-800 dark:text-blue-200 mt-1">
                       {kpiData.researchAndFyp.activeWorkspaces}
                     </p>
                   </div>
-                  <div className="bg-emerald-50/60 p-3 rounded-lg border border-emerald-100">
-                    <p className="text-xs text-emerald-700 font-medium">Completed Projects</p>
-                    <p className="text-lg font-bold text-emerald-800 mt-1">
+                  <div className="bg-emerald-50/60 p-3 rounded-lg border border-emerald-100 dark:bg-emerald-500/10 dark:border-emerald-500/20">
+                    <p className="text-xs text-emerald-700 dark:text-emerald-300 font-medium">Completed Projects</p>
+                    <p className="text-lg font-bold text-emerald-800 dark:text-emerald-200 mt-1">
                       {kpiData.researchAndFyp.completedWorkspaces}
                     </p>
                   </div>
@@ -388,12 +388,12 @@ export const AdminAnalyticsPage: React.FC = () => {
                 </Link>
               </CardHeader>
               <CardContent className="pt-5 space-y-4">
-                <div className="flex items-center justify-between p-4 bg-purple-50/50 rounded-xl border border-purple-100">
+                <div className="flex items-center justify-between p-4 bg-purple-50/50 rounded-xl border border-purple-100 dark:bg-purple-500/10 dark:border-purple-500/20">
                   <div>
-                    <span className="text-xs font-semibold text-purple-800 uppercase tracking-wider">
+                    <span className="text-xs font-semibold text-purple-800 dark:text-purple-300 uppercase tracking-wider">
                       Total System Audit Logs
                     </span>
-                    <div className="text-3xl font-extrabold text-purple-950 mt-1">
+                    <div className="text-3xl font-extrabold text-purple-950 dark:text-heading mt-1">
                       {kpiData.system.totalAuditLogs}
                     </div>
                   </div>

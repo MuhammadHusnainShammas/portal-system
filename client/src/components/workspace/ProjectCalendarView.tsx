@@ -557,6 +557,16 @@ export const ProjectCalendarView: React.FC<ProjectCalendarViewProps> = ({
                     <span className="font-bold text-heading">{formatDateFull(activeDetail.dueDate)}</span>
                   </div>
 
+                  {activeDetail.type === 'MILESTONE' && currentMs?.completedAt && (currentMs.isCompleted || currentMs.status === 'COMPLETED') && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-success font-medium inline-flex items-center gap-1.5">
+                        <Check className="h-3.5 w-3.5" />
+                        Completed On
+                      </span>
+                      <span className="font-bold text-success">{formatDateFull(currentMs.completedAt)}</span>
+                    </div>
+                  )}
+
                   {activeDetail.priority && (
                     <div className="flex items-center justify-between">
                       <span className="text-text font-medium">Priority</span>
@@ -594,7 +604,7 @@ export const ProjectCalendarView: React.FC<ProjectCalendarViewProps> = ({
                         )
                       }
                       className={cn(
-                        'inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50',
+                        'inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-colors cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700',
                         currentMs.isCompleted || currentMs.status === 'COMPLETED'
                           ? 'border border-border bg-card text-heading hover:bg-bg'
                           : 'bg-success text-white hover:opacity-90'

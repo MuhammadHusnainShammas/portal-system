@@ -225,7 +225,7 @@ export const SupervisorSettingsPage: React.FC = () => {
                   onChange={(e) => setMaxCapacity(Number(e.target.value))}
                   className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-purple-600"
                 />
-                <span className="text-base font-black text-purple-700 w-12 text-center bg-purple-50 px-2 py-1 rounded border border-purple-200">
+                <span className="text-base font-black text-purple-700 w-12 text-center bg-purple-50 px-2 py-1 rounded border border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/25">
                   {maxCapacity}
                 </span>
               </div>
@@ -302,9 +302,9 @@ export const SupervisorSettingsPage: React.FC = () => {
                   {topics.map((t, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center justify-between p-2.5 bg-purple-50/60 border border-purple-100 rounded-lg text-xs"
+                      className="flex items-center justify-between p-2.5 bg-purple-50/60 border border-purple-100 dark:bg-purple-500/10 dark:border-purple-500/20 rounded-lg text-xs"
                     >
-                      <span className="font-medium text-purple-950">• {t}</span>
+                      <span className="font-medium text-purple-950 dark:text-purple-300">• {t}</span>
                       <Button
                         type="button"
                         size="sm"

@@ -35,6 +35,7 @@ export interface PublicStudentProfile {
   isProfilePublic: boolean;
   hideNameInForum: boolean;
   isOwnProfile: boolean;
+  isBlockedByViewer?: boolean;
   forumPosts: StudentProfilePostItem[];
 }
 

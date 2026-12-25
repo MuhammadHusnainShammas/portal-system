@@ -80,7 +80,7 @@ export const UniversityProfilePage: React.FC = () => {
 
   if (isError || !data) {
     return (
-      <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-800">
+      <div className="rounded-xl border border-red-200 bg-red-50 dark:border-red-500/25 dark:bg-red-500/15 dark:text-red-300 p-6 text-red-800">
         <p className="font-semibold">Unable to load university profile</p>
         <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-3">
           Retry
@@ -112,7 +112,7 @@ export const UniversityProfilePage: React.FC = () => {
       {/* Live Stats Overview */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex items-center gap-4">
-          <div className="rounded-xl bg-sky-50 p-3 text-sky-600">
+          <div className="rounded-xl bg-sky-50 p-3 text-sky-600 dark:bg-blue-500/15 dark:text-blue-400 dark:border dark:border-blue-500/20">
             <Layers className="h-6 w-6" />
           </div>
           <div>
@@ -124,7 +124,7 @@ export const UniversityProfilePage: React.FC = () => {
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex items-center gap-4">
-          <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
+          <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600 dark:bg-purple-500/15 dark:text-purple-400 dark:border dark:border-purple-500/20">
             <GraduationCap className="h-6 w-6" />
           </div>
           <div>
@@ -136,7 +136,7 @@ export const UniversityProfilePage: React.FC = () => {
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex items-center gap-4">
-          <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600">
+          <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border dark:border-emerald-500/20">
             <Calendar className="h-6 w-6" />
           </div>
           <div>
@@ -159,15 +159,15 @@ export const UniversityProfilePage: React.FC = () => {
 
         <CardContent>
           {successMessage && (
-            <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800 flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 dark:border-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-300 p-3 text-xs text-emerald-800 flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               <span>{successMessage}</span>
             </div>
           )}
 
           {errorMessage && (
-            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 text-red-600" />
+            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 dark:border-red-500/25 dark:bg-red-500/15 dark:text-red-300 p-3 text-xs text-red-800 flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
               <span>{errorMessage}</span>
             </div>
           )}

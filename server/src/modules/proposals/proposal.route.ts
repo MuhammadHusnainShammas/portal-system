@@ -9,6 +9,9 @@ import {
   reviewProposalSchema,
   respondInviteSchema,
   proposalQuerySchema,
+  saveOrSubmitBatchSchema,
+  requestRevisionSchema,
+  rejectProposalOrBatchSchema,
 } from './proposal.validator.js';
 
 const router = Router();
@@ -80,13 +83,101 @@ router.post(
   ProposalController.sendToSupervisor
 );
 
+router.delete(
+  '/:id/invites/:studentId',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  ProposalController.cancelProposalInvite
+);
+
+// Grouped Batch Student Endpoints
+router.post(
+  '/batch',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  validateRequest(saveOrSubmitBatchSchema),
+  ProposalController.createBatch
+);
+
+router.post(
+  '/batch/:submissionGroupId/duplicate',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  ProposalController.duplicateBatch
+);
+
+router.patch(
+  '/batch/:submissionGroupId',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  validateRequest(saveOrSubmitBatchSchema),
+  ProposalController.updateBatch
+);
+
+router.get(
+  '/batch/:submissionGroupId',
+  authenticateToken,
+  ProposalController.getBatchProposals
+);
+
+router.delete(
+  '/batch/:submissionGroupId',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  ProposalController.deleteBatch
+);
+
+router.patch(
+  '/batch/:submissionGroupId/withdraw',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  ProposalController.withdrawBatch
+);
+
+router.delete(
+  '/batch/:submissionGroupId/invites/:studentId',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  ProposalController.cancelBatchInvite
+);
+
 // Teacher Endpoints
+router.get(
+  '/teacher/grouped',
+  authenticateToken,
+  requireRole([UserRole.TEACHER]),
+  ProposalController.getTeacherGroupedProposals
+);
+
 router.get(
   '/received',
   authenticateToken,
   requireRole([UserRole.TEACHER]),
   validateRequest({ query: proposalQuerySchema }),
   ProposalController.getReceivedProposals
+);
+
+router.patch(
+  '/:id/accept',
+  authenticateToken,
+  requireRole([UserRole.TEACHER]),
+  ProposalController.acceptProposal
+);
+
+router.patch(
+  '/:id/request-revision',
+  authenticateToken,
+  requireRole([UserRole.TEACHER]),
+  validateRequest(requestRevisionSchema),
+  ProposalController.requestRevision
+);
+
+router.patch(
+  '/batch/:submissionGroupId/reject-all',
+  authenticateToken,
+  requireRole([UserRole.TEACHER]),
+  validateRequest(rejectProposalOrBatchSchema),
+  ProposalController.rejectBatch
 );
 
 router.patch(

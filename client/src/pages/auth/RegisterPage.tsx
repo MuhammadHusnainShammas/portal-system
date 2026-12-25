@@ -134,22 +134,22 @@ export const RegisterPage: React.FC = () => {
           </p>
         </div>
 
-        <Card className="shadow-xl border-amber-200/50 dark:border-amber-500/20 riphah-glass">
-          <CardHeader className="pb-3 border-b border-slate-100 dark:border-slate-800/80">
-            <CardTitle className="text-lg text-slate-900 dark:text-amber-300 font-serif">Academic Registration</CardTitle>
+        <Card className="shadow-xl border-amber-200/50 dark:border-border riphah-glass">
+          <CardHeader className="pb-3 border-b border-slate-100 dark:border-border">
+            <CardTitle className="text-lg text-slate-900 dark:text-heading font-serif">Academic Registration</CardTitle>
             <CardDescription className="text-xs">
               Fill in your university-affiliated credentials
             </CardDescription>
 
             {/* Role Switcher Tabs */}
-            <div className="mt-3 flex rounded-lg border border-slate-200 bg-slate-100 p-1">
+            <div className="mt-3 flex rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-[#262626] dark:bg-[#1a1a1a]">
               <button
                 type="button"
                 onClick={() => handleRoleChange('STUDENT')}
                 className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-all ${
                   selectedRole === 'STUDENT'
-                    ? 'bg-white text-sky-700 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-sky-700 shadow-sm dark:bg-[#111111] dark:text-blue-400'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
                 🎓 Student Account
@@ -159,8 +159,8 @@ export const RegisterPage: React.FC = () => {
                 onClick={() => handleRoleChange('TEACHER')}
                 className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-all ${
                   selectedRole === 'TEACHER'
-                    ? 'bg-white text-emerald-700 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-emerald-700 shadow-sm dark:bg-[#111111] dark:text-emerald-400'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200'
                 }`}
               >
                 👨‍🏫 Faculty / Teacher
@@ -177,8 +177,8 @@ export const RegisterPage: React.FC = () => {
 
           <CardContent>
             {errorMessage && (
-              <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 flex items-start gap-2">
-                <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+              <div className="mb-4 rounded-lg border border-red-200 bg-red-50 dark:border-red-500/25 dark:bg-red-500/15 dark:text-red-300 p-3 text-xs text-red-800 flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
                 <span>{errorMessage}</span>
               </div>
             )}
@@ -193,7 +193,7 @@ export const RegisterPage: React.FC = () => {
                       type="text"
                       {...register('firstName')}
                       placeholder="e.g. Ali"
-                      className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                      className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]"
                     />
                   </div>
                   {errors.firstName && (
@@ -207,7 +207,7 @@ export const RegisterPage: React.FC = () => {
                     type="text"
                     {...register('lastName')}
                     placeholder="e.g. Khan"
-                    className="w-full rounded-md border border-slate-300 py-2 px-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    className="w-full rounded-md border border-slate-300 py-2 px-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]"
                   />
                   {errors.lastName && (
                     <p className="text-[11px] text-red-600 mt-1">{errors.lastName.message}</p>
@@ -223,7 +223,7 @@ export const RegisterPage: React.FC = () => {
                   <Building className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                   <select
                     {...register('universityId')}
-                    className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm bg-white focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm bg-white focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:focus:border-[#3b82f6]"
                   >
                     {universities.map((uni) => {
                       const id = (uni as any)._id || uni.id;
@@ -251,7 +251,7 @@ export const RegisterPage: React.FC = () => {
                       type="email"
                       {...register('email')}
                       placeholder="user@nust.edu.pk"
-                      className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                      className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]"
                     />
                   </div>
                   {errors.email && (
@@ -267,7 +267,7 @@ export const RegisterPage: React.FC = () => {
                     type="text"
                     {...register('identifier')}
                     placeholder={selectedRole === 'STUDENT' ? 'e.g. 2022-CS-102' : 'e.g. EMP-CS-022'}
-                    className="w-full rounded-md border border-slate-300 py-2 px-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    className="w-full rounded-md border border-slate-300 py-2 px-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]"
                   />
                   {errors.identifier && (
                     <p className="text-[11px] text-red-600 mt-1">{errors.identifier.message}</p>
@@ -284,12 +284,12 @@ export const RegisterPage: React.FC = () => {
                       type={showPassword ? 'text' : 'password'}
                       {...register('password')}
                       placeholder="••••••••••••"
-                      className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-8 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                      className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-8 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                      className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:text-zinc-400 dark:hover:text-zinc-200"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -305,7 +305,7 @@ export const RegisterPage: React.FC = () => {
                     type={showPassword ? 'text' : 'password'}
                     {...register('confirmPassword')}
                     placeholder="••••••••••••"
-                    className="w-full rounded-md border border-slate-300 py-2 px-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    className="w-full rounded-md border border-slate-300 py-2 px-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]"
                   />
                   {errors.confirmPassword && (
                     <p className="text-[11px] text-red-600 mt-1">{errors.confirmPassword.message}</p>

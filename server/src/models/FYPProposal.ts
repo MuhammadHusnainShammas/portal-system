@@ -48,8 +48,13 @@ export interface IFYPProposal extends Document {
   technologies: string[];
   invitedStudents: IInvitedStudent[];
   status: ProposalStatus;
+  submissionGroupId?: string;
+  batchSize?: number;
+  batchOrder?: number;
+  currentStep?: number;
   rejectionReason?: string;
   revisionFeedback?: string;
+  revisionNotes?: string;
   sentAt?: Date;
   aiAnalysis?: IAIAnalysis;
   reviewedAt?: Date;
@@ -182,11 +187,36 @@ const FYPProposalSchema = new Schema<IFYPProposal>(
       default: ProposalStatus.PENDING,
       index: true,
     },
+    submissionGroupId: {
+      type: String,
+      trim: true,
+      index: true,
+    },
+    batchSize: {
+      type: Number,
+      min: 1,
+      max: 3,
+    },
+    batchOrder: {
+      type: Number,
+      min: 1,
+      max: 3,
+    },
+    currentStep: {
+      type: Number,
+      min: 1,
+      max: 5,
+      default: 1,
+    },
     rejectionReason: {
       type: String,
       trim: true,
     },
     revisionFeedback: {
+      type: String,
+      trim: true,
+    },
+    revisionNotes: {
       type: String,
       trim: true,
     },
@@ -242,25 +272,9 @@ FYPProposalSchema.pre('save', function (next) {
   next();
 });
 
-// Database-level enforcement of Single Active Proposal Rule
-// A student can only have ONE active proposal at any time.
-FYPProposalSchema.index(
-  { studentId: 1 },
-  {
-    unique: true,
-    partialFilterExpression: {
-      status: {
-        $in: [
-          ProposalStatus.AWAITING_TEAM_APPROVAL,
-          ProposalStatus.PENDING,
-          ProposalStatus.REVISION_REQUESTED,
-          ProposalStatus.ACCEPTED,
-        ],
-      },
-    },
-  }
-);
-
+// Non-unique indexes supporting grouped proposal batches per student/team
+FYPProposalSchema.index({ studentId: 1, status: 1 });
+FYPProposalSchema.index({ submissionGroupId: 1, batchOrder: 1 });
 FYPProposalSchema.index({ universityId: 1, status: 1 });
 FYPProposalSchema.index({ targetTeacherId: 1, status: 1 });
 FYPProposalSchema.index({ universityId: 1, departmentId: 1 });

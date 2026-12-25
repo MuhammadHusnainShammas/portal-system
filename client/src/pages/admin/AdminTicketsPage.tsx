@@ -435,7 +435,7 @@ export const AdminTicketsPage: React.FC = () => {
                       note: adminNote.trim(),
                     })
                   }
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-pending/40 bg-pending/10 px-3.5 text-xs font-semibold text-pending hover:bg-pending/20 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-pending/40 bg-pending/10 px-3.5 text-xs font-semibold text-pending hover:bg-pending/20 cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
                 >
                   <AlertCircle className="h-3.5 w-3.5" />
                   <span>Mark In Progress</span>
@@ -452,7 +452,7 @@ export const AdminTicketsPage: React.FC = () => {
                     note: adminNote.trim(),
                   })
                 }
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-success px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-success px-4 text-xs font-semibold text-white hover:opacity-90 cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 <span>

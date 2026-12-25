@@ -186,7 +186,7 @@ export const AdminCoursesPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Course Catalog & LMS</h1>
-            <Badge variant="default" className="bg-sky-100 text-sky-800 border-none">
+            <Badge variant="default" className="bg-sky-100 text-sky-800 border-none dark:bg-blue-500/15 dark:text-blue-300 dark:border dark:border-blue-500/25">
               Step 7 LMS
             </Badge>
           </div>
@@ -386,7 +386,7 @@ export const AdminCoursesPage: React.FC = () => {
         title={editingCourse ? 'Edit Course' : 'Create New Course'}
         subtitle="Enter academic course specifications"
         icon={
-          <div className="rounded-lg bg-sky-50 p-2 text-sky-600">
+          <div className="rounded-lg bg-sky-50 p-2 text-sky-600 dark:bg-blue-500/15 dark:text-blue-400 dark:border dark:border-blue-500/20">
             <BookOpen className="h-5 w-5" />
           </div>
         }

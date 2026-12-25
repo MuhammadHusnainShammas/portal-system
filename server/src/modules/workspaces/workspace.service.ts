@@ -904,7 +904,8 @@ export class WorkspaceService {
     callerUserId: string,
     callerRole: string,
     universityId: string,
-    completed: boolean
+    completed: boolean,
+    completedAt?: Date
   ): Promise<any> {
     const workspace = await this.assertStudentProjectEditor(
       workspaceId,
@@ -932,9 +933,14 @@ export class WorkspaceService {
     const filtered = existing.filter((entry) => entry.milestoneId.toString() !== milestoneId);
 
     if (completed) {
+      const validCompletedAt =
+        completedAt instanceof Date && !Number.isNaN(completedAt.getTime())
+          ? completedAt
+          : new Date();
+
       filtered.push({
         milestoneId: new Types.ObjectId(milestoneId),
-        completedAt: new Date(),
+        completedAt: validCompletedAt,
         completedBy: new Types.ObjectId(callerUserId),
       });
     }

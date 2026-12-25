@@ -58,11 +58,20 @@ const getActiveRouteTitle = (pathname: string, role?: 'ADMIN' | 'TEACHER' | 'STU
   if (/^\/(student|teacher|admin)\/forum(\/|$)/.test(pathname)) {
     return 'Forum';
   }
+  if (pathname === '/teacher/proposals') {
+    return 'FYP Proposals';
+  }
+  if (pathname.startsWith('/teacher/proposals/')) {
+    return 'Proposal Review';
+  }
   if (pathname === '/student/proposals/new') {
     return 'New Proposal';
   }
   if (pathname.startsWith('/student/proposals/') && pathname.endsWith('/edit')) {
     return 'Edit Proposal';
+  }
+  if (/^\/student\/proposals\/[^/]+$/.test(pathname)) {
+    return 'Proposal Details';
   }
   if (pathname.startsWith('/student/teachers/')) {
     return 'Teacher Profile';
@@ -346,7 +355,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
                 <img
                   src="/images/riphah-logo.png"
                   alt="User Profile"
-                  className="h-9 w-9 rounded-full border border-border bg-card object-contain p-0.5"
+                  className="h-9 w-9 rounded-full border border-border bg-white object-contain p-0.5 dark:border-white/15 dark:bg-zinc-200/90 dark:brightness-90 dark:contrast-110"
                 />
               )}
 

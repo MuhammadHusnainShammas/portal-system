@@ -6,6 +6,8 @@ import {
   ReviewProposalInput,
   ProposalQueryInput,
   SupervisorStats,
+  SaveOrSubmitBatchInput,
+  TeacherProposalGroup,
 } from '../types/proposal.js';
 
 interface ApiResponse<T> {
@@ -201,9 +203,136 @@ export const proposalService = {
    * Get single proposal by ID
    */
   getProposalById: async (proposalId: string): Promise<IFYPProposal> => {
-    const res = await apiClient.get<ApiResponse<{ proposal: IFYPProposal }>>(
-      `/proposals/${proposalId}`
+    const res = await apiClient.get<
+      ApiResponse<{ proposal: IFYPProposal; isStudentBlocked?: boolean }>
+    >(`/proposals/${proposalId}`);
+    return {
+      ...res.data.data!.proposal,
+      isStudentBlocked: res.data.data?.isStudentBlocked,
+    };
+  },
+
+  // --- Grouped Multi-Proposal Batch Methods ---
+
+  createBatch: async (
+    payload: SaveOrSubmitBatchInput
+  ): Promise<{ submissionGroupId: string; proposals: IFYPProposal[] }> => {
+    const res = await apiClient.post<
+      ApiResponse<{ submissionGroupId: string; proposals: IFYPProposal[] }>
+    >('/proposals/batch', payload);
+    return res.data.data!;
+  },
+
+  updateBatch: async (
+    submissionGroupId: string,
+    payload: SaveOrSubmitBatchInput
+  ): Promise<{ submissionGroupId: string; proposals: IFYPProposal[] }> => {
+    const res = await apiClient.patch<
+      ApiResponse<{ submissionGroupId: string; proposals: IFYPProposal[] }>
+    >(`/proposals/batch/${submissionGroupId}`, payload);
+    return res.data.data!;
+  },
+
+  getBatchProposals: async (submissionGroupId: string): Promise<IFYPProposal[]> => {
+    const res = await apiClient.get<
+      ApiResponse<{ submissionGroupId: string; proposals: IFYPProposal[] }>
+    >(`/proposals/batch/${submissionGroupId}`);
+    return res.data.data?.proposals || [];
+  },
+
+  deleteBatch: async (submissionGroupId: string): Promise<void> => {
+    await apiClient.delete(`/proposals/batch/${submissionGroupId}`);
+  },
+
+  duplicateBatch: async (
+    submissionGroupId: string
+  ): Promise<{ submissionGroupId: string; proposals: IFYPProposal[] }> => {
+    const res = await apiClient.post<
+      ApiResponse<{ submissionGroupId: string; proposals: IFYPProposal[] }>
+    >(`/proposals/batch/${submissionGroupId}/duplicate`);
+    return res.data.data!;
+  },
+
+  withdrawBatch: async (submissionGroupId: string): Promise<IFYPProposal[]> => {
+    const res = await apiClient.patch<
+      ApiResponse<{ submissionGroupId: string; proposals: IFYPProposal[] }>
+    >(`/proposals/batch/${submissionGroupId}/withdraw`);
+    return res.data.data?.proposals || [];
+  },
+
+  getTeacherGroupedProposals: async (params?: {
+    status?: string;
+    search?: string;
+  }): Promise<{
+    groups: TeacherProposalGroup[];
+    total: number;
+    supervisorStats: SupervisorStats | null;
+  }> => {
+    const res = await apiClient.get<
+      ApiResponse<{
+        groups: TeacherProposalGroup[];
+        total: number;
+        supervisorStats: SupervisorStats | null;
+      }>
+    >('/proposals/teacher/grouped', { params });
+    return (
+      res.data.data || {
+        groups: [],
+        total: 0,
+        supervisorStats: null,
+      }
+    );
+  },
+
+  acceptProposal: async (
+    proposalId: string
+  ): Promise<{ proposal: IFYPProposal; rejectedSiblingIds: string[] }> => {
+    const res = await apiClient.patch<
+      ApiResponse<{ proposal: IFYPProposal; rejectedSiblingIds: string[] }>
+    >(`/proposals/${proposalId}/accept`);
+    return res.data.data!;
+  },
+
+  requestProposalRevision: async (
+    proposalId: string,
+    revisionNotes: string
+  ): Promise<IFYPProposal> => {
+    const res = await apiClient.patch<ApiResponse<{ proposal: IFYPProposal }>>(
+      `/proposals/${proposalId}/request-revision`,
+      { revisionNotes }
     );
     return res.data.data!.proposal;
+  },
+
+  rejectBatch: async (
+    submissionGroupId: string,
+    rejectionReason?: string
+  ): Promise<IFYPProposal[]> => {
+    const res = await apiClient.patch<
+      ApiResponse<{ submissionGroupId: string; proposals: IFYPProposal[] }>
+    >(`/proposals/batch/${submissionGroupId}/reject-all`, {
+      rejectionReason,
+    });
+    return res.data.data?.proposals || [];
+  },
+
+  /**
+   * Cancel/revoke a pending team invite by proposal creator
+   */
+  cancelTeamInvite: async (proposalId: string, studentId: string): Promise<IFYPProposal[]> => {
+    const res = await apiClient.delete<ApiResponse<{ proposals: IFYPProposal[] }>>(
+      `/proposals/${proposalId}/invites/${studentId}`
+    );
+    return res.data.data?.proposals || [];
+  },
+
+  cancelBatchInvite: async (
+    submissionGroupId: string,
+    studentId: string
+  ): Promise<IFYPProposal[]> => {
+    const res = await apiClient.delete<ApiResponse<{ proposals: IFYPProposal[] }>>(
+      `/proposals/batch/${submissionGroupId}/invites/${studentId}`
+    );
+    return res.data.data?.proposals || [];
   },
 };

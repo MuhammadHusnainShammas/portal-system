@@ -1,649 +1,374 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronRight, FileText, Users, XCircle } from 'lucide-react';
 import { proposalService } from '../../services/proposalService.js';
-import { userService } from '../../services/userService.js';
-import { IFYPProposal, ProposalStatus } from '../../types/proposal.js';
+import { getStudentProfilePath } from '../../services/studentService.js';
+import { useAuthStore } from '../../store/useAuthStore.js';
+import { TeacherProposalGroup } from '../../types/proposal.js';
 import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card.js';
-import { Button } from '../../components/ui/button.js';
-import { Badge } from '../../components/ui/badge.js';
-import {
-  BrainCircuit,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  Sparkles,
-  User,
-  Filter,
-  AlertCircle,
-  Mail,
-  Calendar,
-  X,
-  FileCheck,
-  RotateCcw,
-  ShieldBan,
-  Users,
-} from 'lucide-react';
+import { SearchInput } from '../../components/shared/SearchInput.js';
+import { CountFilterTabs } from '../../components/student/CountFilterTabs.js';
+import { FormModal } from '../../components/shared/FormModal.js';
+import { ProposalGroupCard } from '../../components/shared/ProposalGroupCard.js';
+import { StudentBlockToggle } from '../../components/shared/StudentBlockToggle.js';
+import { cn } from '../../utils/cn.js';
+
+type TeacherFilterTab = 'ALL' | 'PENDING' | 'REVISION_REQUESTED' | 'ACCEPTED' | 'REJECTED';
+
+const DISABLED_BTN_CLASSES =
+  'disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700';
+
+const formatShortDate = (dateStr?: string): string => {
+  if (!dateStr) return '—';
+  return new Date(dateStr).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+};
 
 export const ProposalReviewPage: React.FC = () => {
   const queryClient = useQueryClient();
+  const { user: currentUser } = useAuthStore();
 
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
-  const [selectedProposal, setSelectedProposal] = useState<IFYPProposal | null>(null);
-  const [feedbackModalMode, setFeedbackModalMode] = useState<'REJECT' | 'REQUEST_REVISION' | null>(null);
-  const [feedbackText, setFeedbackText] = useState<string>('');
-  const [acceptModalOpen, setAcceptModalOpen] = useState<boolean>(false);
-  const [blockTarget, setBlockTarget] = useState<{
-    userId: string;
-    name: string;
-  } | null>(null);
-  const [modalError, setModalError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<TeacherFilterTab>('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [expandedGroupIds, setExpandedGroupIds] = useState<Record<string, boolean>>({});
+  const [rejectBatchTarget, setRejectBatchTarget] = useState<TeacherProposalGroup | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['receivedProposals', statusFilter],
-    queryFn: () =>
-      proposalService.getReceivedProposals({
-        status: statusFilter === 'ALL' ? undefined : (statusFilter as ProposalStatus),
-        limit: 50,
-      }),
+    queryKey: ['teacherGroupedProposals'],
+    queryFn: () => proposalService.getTeacherGroupedProposals(),
   });
 
-  const proposals = data?.proposals || [];
+  const groups = data?.groups || [];
   const stats = data?.supervisorStats;
 
-  const reviewMutation = useMutation({
-    mutationFn: ({
-      proposalId,
-      decision,
-      reason,
-    }: {
-      proposalId: string;
-      decision: 'ACCEPT' | 'REJECT' | 'REQUEST_REVISION';
-      reason?: string;
-    }) =>
-      proposalService.reviewProposal(proposalId, {
-        decision,
-        rejectionReason: reason,
-        feedback: reason,
-      }),
-    onSuccess: (_res, vars) => {
-      queryClient.invalidateQueries({ queryKey: ['receivedProposals'] });
-      setFeedbackModalMode(null);
-      setAcceptModalOpen(false);
-      setFeedbackText('');
-      setSelectedProposal(null);
-      setModalError(null);
-      setToastMsg(
-        vars.decision === 'ACCEPT'
-          ? 'Proposal accepted & project workspace created.'
-          : vars.decision === 'REQUEST_REVISION'
-            ? 'Revision feedback sent to student.'
-            : 'Proposal rejected.'
-      );
-      window.setTimeout(() => setToastMsg(null), 3500);
-    },
-    onError: (err: any) => {
-      setModalError(err.response?.data?.message || 'Failed to review proposal');
-    },
-  });
-
-  const blockMutation = useMutation({
-    mutationFn: (userId: string) =>
-      userService.blockUser(userId, 'Blocked by supervisor during proposal review'),
+  const rejectBatchMutation = useMutation({
+    mutationFn: ({ submissionGroupId, reason }: { submissionGroupId: string; reason?: string }) =>
+      proposalService.rejectBatch(submissionGroupId, reason),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['blockedUsers'] });
-      setBlockTarget(null);
-      setToastMsg('Student blocked. They can be unblocked anytime in Settings.');
+      queryClient.invalidateQueries({ queryKey: ['teacherGroupedProposals'] });
+      queryClient.invalidateQueries({ queryKey: ['receivedProposals'] });
+      setRejectBatchTarget(null);
+      setRejectReason('');
+      setModalError(null);
+      setToastMsg('All reviewable proposals in that group batch were rejected.');
       window.setTimeout(() => setToastMsg(null), 3500);
     },
     onError: (err: any) => {
-      setModalError(err.response?.data?.message || 'Failed to block student');
+      setModalError(err?.response?.data?.message || 'Unable to reject this proposal batch.');
     },
   });
 
-  const handleOpenFeedbackModal = (p: IFYPProposal, mode: 'REJECT' | 'REQUEST_REVISION') => {
-    setSelectedProposal(p);
-    setFeedbackText('');
-    setModalError(null);
-    setFeedbackModalMode(mode);
-  };
+  const tabCounts = useMemo(() => {
+    const counts: Record<TeacherFilterTab, number> = {
+      ALL: groups.length,
+      PENDING: 0,
+      REVISION_REQUESTED: 0,
+      ACCEPTED: 0,
+      REJECTED: 0,
+    };
 
-  const handleOpenAccept = (p: IFYPProposal) => {
-    setSelectedProposal(p);
-    setModalError(null);
-    setAcceptModalOpen(true);
-  };
-
-  const handleConfirmFeedback = () => {
-    if (!selectedProposal || !feedbackModalMode) return;
-    if (feedbackText.trim().length < 5) {
-      setModalError('Please provide at least 5 characters of feedback.');
-      return;
-    }
-    reviewMutation.mutate({
-      proposalId: selectedProposal.id,
-      decision: feedbackModalMode,
-      reason: feedbackText.trim(),
+    groups.forEach((g) => {
+      if (g.batchStatus === 'PENDING') counts.PENDING += 1;
+      else if (g.batchStatus === 'REVISION_REQUESTED') counts.REVISION_REQUESTED += 1;
+      else if (g.batchStatus === 'ACCEPTED' || g.batchStatus === 'COMPLETED') counts.ACCEPTED += 1;
+      else if (g.batchStatus === 'REJECTED') counts.REJECTED += 1;
     });
-  };
 
-  const handleConfirmAccept = () => {
-    if (!selectedProposal) return;
-    reviewMutation.mutate({
-      proposalId: selectedProposal.id,
-      decision: 'ACCEPT',
+    return counts;
+  }, [groups]);
+
+  const filteredGroups = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+
+    return groups.filter((g) => {
+      if (activeTab !== 'ALL') {
+        if (activeTab === 'ACCEPTED') {
+          if (g.batchStatus !== 'ACCEPTED' && g.batchStatus !== 'COMPLETED') return false;
+        } else if (
+          g.batchStatus !== activeTab &&
+          !g.proposals.some((p) => p.status === activeTab)
+        ) {
+          return false;
+        }
+      }
+
+      if (!q) return true;
+      const leaderName = `${g.leader?.firstName || ''} ${g.leader?.lastName || ''}`.toLowerCase();
+      const leaderId = (g.leader?.identifier || '').toLowerCase();
+      const memberMatch = g.teamMembers.some((m) =>
+        `${m.firstName} ${m.lastName} ${m.identifier || ''}`.toLowerCase().includes(q)
+      );
+      const propMatch = g.proposals.some(
+        (p) =>
+          p.title.toLowerCase().includes(q) ||
+          (p.proposalCode || '').toLowerCase().includes(q) ||
+          (p.category || '').toLowerCase().includes(q)
+      );
+      return leaderName.includes(q) || leaderId.includes(q) || memberMatch || propMatch;
     });
+  }, [groups, activeTab, searchTerm]);
+
+  const toggleExpanded = (groupId: string) => {
+    setExpandedGroupIds((prev) => ({
+      ...prev,
+      [groupId]: !(prev[groupId] ?? false),
+    }));
   };
 
-  const getStatusBadge = (status: ProposalStatus) => {
-    switch (status) {
-      case 'PENDING':
-        return (
-          <Badge variant="warning" className="gap-1">
-            <Clock className="h-3 w-3" />
-            Pending Review
-          </Badge>
-        );
-      case 'REVISION_REQUESTED':
-        return (
-          <Badge variant="info" className="gap-1 bg-blue-600 text-white">
-            <RotateCcw className="h-3 w-3" />
-            Revision Requested
-          </Badge>
-        );
-      case 'ACCEPTED':
-        return (
-          <Badge variant="success" className="gap-1 bg-emerald-600">
-            <CheckCircle2 className="h-3 w-3" />
-            Accepted
-          </Badge>
-        );
-      case 'REJECTED':
-        return (
-          <Badge variant="danger" className="gap-1">
-            <XCircle className="h-3 w-3" />
-            Rejected
-          </Badge>
-        );
-      case 'WITHDRAWN':
-        return <Badge variant="outline">Withdrawn</Badge>;
-      case 'COMPLETED':
-        return (
-          <Badge variant="info" className="gap-1 bg-sky-700">
-            <FileCheck className="h-3 w-3" />
-            Completed
-          </Badge>
-        );
-      default:
-        return <Badge variant="outline">{status}</Badge>;
-    }
-  };
+  const tabs: Array<{ key: TeacherFilterTab; label: string }> = [
+    { key: 'ALL', label: 'All Groups' },
+    { key: 'PENDING', label: 'Pending Review' },
+    { key: 'REVISION_REQUESTED', label: 'Revision Required' },
+    { key: 'ACCEPTED', label: 'Accepted' },
+    { key: 'REJECTED', label: 'Rejected' },
+  ];
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      {/* Header & Capacity Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+    <div className="mx-auto max-w-7xl space-y-6 pb-8">
+      {/* Page Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">FYP Proposal Inquiries &amp; Reviews</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Review student project submissions with AI compatibility insights, revision feedback, and capacity controls.
+          <h1 className="text-2xl font-bold tracking-tight text-heading">FYP Proposals</h1>
+          <p className="mt-1 text-sm text-text">
+            Review student submissions (1–3 options per team), request revisions, or accept one proposal.
           </p>
         </div>
 
         {stats && (
-          <div className="flex items-center gap-3 rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-xs">
+          <div className="flex items-center gap-3 self-start rounded-xl border border-border bg-card px-4 py-2.5 text-xs shadow-xs sm:self-auto">
             <div>
-              <span className="font-semibold text-sky-950 block">Supervision Capacity</span>
-              <span className="text-sky-800">
-                Load: <strong>{stats.currentLoad}</strong> / {stats.maxCapacity} active projects
+              <span className="block font-semibold text-heading">Supervision Capacity</span>
+              <span className="text-text">
+                {stats.currentLoad} / {stats.maxCapacity} active projects
               </span>
             </div>
-            <Badge
-              variant={stats.currentLoad < stats.maxCapacity ? 'success' : 'danger'}
-              className="px-2 py-0.5 text-[11px]"
+            <span
+              className={cn(
+                'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                stats.currentLoad < stats.maxCapacity
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25'
+                  : 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/25'
+              )}
             >
               {stats.currentLoad < stats.maxCapacity ? 'Intake Open' : 'Capacity Full'}
-            </Badge>
+            </span>
           </div>
         )}
       </div>
 
       {toastMsg && (
-        <FeedbackBanner
-          type="success"
-          message={toastMsg}
-          onDismiss={() => setToastMsg(null)}
-        />
+        <FeedbackBanner type="success" message={toastMsg} onDismiss={() => setToastMsg(null)} />
       )}
 
-      {/* Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-        <Filter className="h-4 w-4 text-slate-400 mr-1 flex-shrink-0" />
-        {[
-          { key: 'ALL', label: 'All' },
-          { key: 'PENDING', label: 'Pending Review' },
-          { key: 'REVISION_REQUESTED', label: 'Revision Requested' },
-          { key: 'ACCEPTED', label: 'Accepted' },
-          { key: 'REJECTED', label: 'Rejected' },
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setStatusFilter(tab.key)}
-            className={`rounded-lg px-3 py-1.5 font-medium transition-all cursor-pointer whitespace-nowrap ${
-              statusFilter === tab.key
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      {/* Search & Filter Toolbar */}
+      <div className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs">
+        <SearchInput
+          value={searchTerm}
+          onChange={setSearchTerm}
+          placeholder="Search by group leader, roll no, proposal title, or ID..."
+        />
+
+        <CountFilterTabs
+          tabs={tabs.map((t) => ({
+            key: t.key,
+            label: t.label,
+            count: tabCounts[t.key],
+          }))}
+          activeKey={activeTab}
+          onChange={setActiveTab}
+        />
       </div>
 
-      {/* Proposals Roster */}
+      {/* Grouped Proposals List */}
       {isLoading ? (
-        <div className="py-12 text-center text-slate-400">Loading received proposals...</div>
-      ) : proposals.length === 0 ? (
-        <Card className="border-dashed border-2 border-slate-200 py-12 text-center">
-          <CardContent className="space-y-3">
-            <BrainCircuit className="mx-auto h-10 w-10 text-slate-300" />
-            <h3 className="text-base font-semibold text-slate-800">No Proposals Found</h3>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              No student submissions match status &ldquo;{statusFilter}&rdquo;. New proposals targeted to your profile will appear here.
-            </p>
-          </CardContent>
-        </Card>
+        <div className="space-y-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-32 animate-pulse rounded-xl border border-border bg-card" />
+          ))}
+        </div>
+      ) : filteredGroups.length === 0 ? (
+        <div className="rounded-xl border border-border bg-card p-12 text-center">
+          <FileText className="mx-auto mb-3 h-10 w-10 text-text/40" />
+          <h2 className="text-base font-bold text-heading">No Proposal Groups Found</h2>
+          <p className="mx-auto mt-1 max-w-md text-xs text-text">
+            {groups.length === 0
+              ? 'Student groups who submit proposals to you will appear here.'
+              : 'Try adjusting your search query or status filter.'}
+          </p>
+        </div>
       ) : (
-        <div className="space-y-5">
-          {proposals.map((p) => {
-            const ai = p.aiAnalysis;
-            const isPending = p.status === 'PENDING';
-            const studentIdStr = p.studentId?.id || p.studentId?._id || '';
-            const studentName = `${p.studentId?.firstName || ''} ${p.studentId?.lastName || ''}`.trim();
+        <div className="space-y-4">
+          {filteredGroups.map((group) => {
+            const isExpanded = expandedGroupIds[group.submissionGroupId] ?? false;
+            const leaderId = group.leader?.id || group.leader?._id || '';
+            const leaderName = group.leader
+              ? `${group.leader.firstName} ${group.leader.lastName}`
+              : 'Student Group';
+            const canRejectAll =
+              group.isGroupedBatch &&
+              group.batchStatus !== 'ACCEPTED' &&
+              group.batchStatus !== 'COMPLETED' &&
+              group.batchStatus !== 'REJECTED' &&
+              group.proposals.some((p) => p.status === 'PENDING' || p.status === 'REVISION_REQUESTED');
 
             return (
-              <Card key={p.id} className="overflow-hidden shadow-sm hover:shadow-md transition-shadow">
-                <CardHeader className="bg-slate-50/50 pb-4">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {p.proposalCode && (
-                          <span className="font-mono text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded">
-                            {p.proposalCode}
-                          </span>
-                        )}
-                        <CardTitle className="text-base font-bold text-slate-900">{p.title}</CardTitle>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                        <span className="flex items-center gap-1">
-                          <User className="h-3 w-3 text-slate-400" />
-                          Student:{' '}
-                          {studentIdStr ? (
-                            <Link
-                              to={`/teacher/students/${studentIdStr}`}
-                              className="font-bold text-main hover:underline"
-                            >
-                              {studentName}
-                            </Link>
-                          ) : (
-                            <strong className="text-slate-700">{studentName}</strong>
-                          )}
-                          {p.studentId?.identifier && ` (${p.studentId.identifier})`}
+              <ProposalGroupCard
+                key={group.submissionGroupId}
+                isExpanded={isExpanded}
+                onToggleExpand={() => toggleExpanded(group.submissionGroupId)}
+                avatar={{
+                  firstName: group.leader?.firstName,
+                  lastName: group.leader?.lastName,
+                  fallbackInitials: 'ST',
+                }}
+                titleNode={
+                  leaderId ? (
+                    <Link
+                      to={getStudentProfilePath(currentUser?.role, leaderId, currentUser?.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      className="text-sm font-bold text-heading hover:text-main hover:underline"
+                    >
+                      {leaderName}
+                    </Link>
+                  ) : (
+                    <span className="text-sm font-bold text-heading">{leaderName}</span>
+                  )
+                }
+                identifierBadge={group.leader?.identifier}
+                proposalCount={group.proposalCount}
+                batchStatus={group.batchStatus}
+                metaContent={
+                  <>
+                    <span>Submitted {formatShortDate(group.submittedAt)}</span>
+                    {group.teamMembers.length > 0 && (
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5" />
+                        <span>
+                          Team:{' '}
+                          {group.teamMembers
+                            .map((m) => `${m.firstName} ${m.lastName}`)
+                            .join(', ')}
                         </span>
-                        <span className="flex items-center gap-1">
-                          <Mail className="h-3 w-3 text-slate-400" />
-                          {p.studentId?.email}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Calendar className="h-3 w-3 text-slate-400" />
-                          {new Date(p.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">{getStatusBadge(p.status)}</div>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="pt-4 space-y-4">
-                  {ai && (
-                    <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-sky-950 font-semibold text-xs">
-                          <Sparkles className="h-4 w-4 text-sky-600" />
-                          <span>AI Alignment with Your Research Expertise</span>
-                        </div>
-                        <Badge variant="info" className="text-xs px-2.5 py-0.5 font-bold">
-                          Suitability: {ai.matchingScore}%
-                        </Badge>
-                      </div>
-
-                      <p className="text-xs text-slate-700 leading-relaxed">{ai.summary}</p>
-
-                      <div className="space-y-1">
-                        <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
-                          Extracted Domain Keywords:
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {ai.keywords?.map((kw, idx) => (
-                            <span
-                              key={idx}
-                              className="rounded bg-white px-2 py-0.5 text-[11px] font-medium text-sky-800 border border-sky-200"
-                            >
-                              #{kw}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="rounded-lg bg-white/90 p-3 border border-sky-200 text-xs text-slate-700">
-                        <span className="font-semibold text-slate-800">Matching Explanation: </span>
-                        {ai.matchingExplanation}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Summary / Technologies / Team */}
-                  <div className="space-y-3 text-xs">
-                    <div>
-                      <span className="font-semibold text-slate-700 uppercase tracking-wider text-[10px]">
-                        Project Summary
                       </span>
-                      <p className="mt-1 text-slate-600 leading-relaxed">
-                        {p.summary || p.abstract}
-                      </p>
-                    </div>
-
-                    {p.technologies && p.technologies.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {p.technologies.map((tech) => (
-                          <span
-                            key={tech}
-                            className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
-                          >
-                            {tech}
-                          </span>
-                        ))}
-                      </div>
                     )}
-
-                    {p.invitedStudents && p.invitedStudents.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
-                        <Users className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                        <span>Invited Team:</span>
-                        {p.invitedStudents.map((inv, idx) => {
-                          const invId = inv.studentId?.id || inv.studentId?._id || '';
-                          const invName = `${inv.studentId?.firstName || ''} ${inv.studentId?.lastName || ''}`.trim();
-                          return (
-                            <span key={invId || idx} className="inline-flex items-center gap-1">
-                              {invId ? (
-                                <Link
-                                  to={`/teacher/students/${invId}`}
-                                  className="font-semibold text-main hover:underline"
-                                >
-                                  {invName}
-                                </Link>
-                              ) : (
-                                <span className="font-semibold">{invName}</span>
-                              )}
-                              <span className="text-slate-500">
-                                ({inv.status}){idx < p.invitedStudents!.length - 1 ? ',' : ''}
-                              </span>
-                            </span>
-                          );
-                        })}
-                      </div>
+                  </>
+                }
+                headerActions={
+                  <>
+                    {leaderId && (
+                      <StudentBlockToggle
+                        studentId={leaderId}
+                        studentName={leaderName}
+                        initialBlocked={group.isStudentBlocked}
+                        reason="Blocked by supervisor during proposal review"
+                        compact
+                        onStatusChange={(_blocked, msg) => {
+                          setToastMsg(msg);
+                          window.setTimeout(() => setToastMsg(null), 3500);
+                        }}
+                      />
                     )}
-                  </div>
-
-                  {p.status === 'REVISION_REQUESTED' && p.revisionFeedback && (
-                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">
-                      <strong>Revision Feedback Sent:</strong> {p.revisionFeedback}
-                    </div>
-                  )}
-
-                  {p.status === 'REJECTED' && p.rejectionReason && (
-                    <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-                      <strong>Rejection Reason Given:</strong> {p.rejectionReason}
-                    </div>
-                  )}
-
-                  {/* Teacher Action Bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                    {studentIdStr && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
+                    {canRejectAll && (
+                      <button
+                        type="button"
                         onClick={() => {
                           setModalError(null);
-                          setBlockTarget({ userId: studentIdStr, name: studentName || 'Student' });
+                          setRejectReason('');
+                          setRejectBatchTarget(group);
                         }}
-                        className="text-xs text-slate-500 hover:text-red-600 hover:bg-red-50 gap-1"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-danger/30 bg-card px-3 text-xs font-semibold text-danger hover:bg-danger/10 cursor-pointer"
                       >
-                        <ShieldBan className="h-3.5 w-3.5" />
-                        Block Student
-                      </Button>
+                        <XCircle className="h-3.5 w-3.5" />
+                        <span>Reject All</span>
+                      </button>
                     )}
-
-                    {isPending && (
-                      <div className="flex flex-wrap items-center justify-end gap-2.5 ml-auto">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleOpenFeedbackModal(p, 'REJECT')}
-                          className="text-xs text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200 gap-1"
-                        >
-                          <XCircle className="h-3.5 w-3.5" />
-                          Reject
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleOpenFeedbackModal(p, 'REQUEST_REVISION')}
-                          className="text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50 border-blue-200 gap-1"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Request Revision
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={() => handleOpenAccept(p)}
-                          disabled={stats ? stats.currentLoad >= stats.maxCapacity : false}
-                          className="text-xs bg-emerald-600 hover:bg-emerald-700 gap-1 text-white"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Accept Proposal
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
+                  </>
+                }
+                proposals={group.proposals}
+                renderProposalActions={(p) => (
+                  <Link
+                    to={`/teacher/proposals/${p.id}`}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-main px-3.5 text-xs font-semibold text-white transition-colors hover:bg-main-hover"
+                  >
+                    <span>Review Proposal</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+              />
             );
           })}
         </div>
       )}
 
-      {/* REJECT / REQUEST REVISION MODAL */}
-      {feedbackModalMode && selectedProposal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                {feedbackModalMode === 'REJECT' ? (
-                  <>
-                    <XCircle className="h-5 w-5 text-red-500" />
-                    Reject Project Proposal
-                  </>
-                ) : (
-                  <>
-                    <RotateCcw className="h-5 w-5 text-blue-600" />
-                    Request Proposal Revision
-                  </>
-                )}
-              </h3>
-              <button
-                onClick={() => setFeedbackModalMode(null)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-600">
-              Provide constructive feedback to{' '}
-              <strong>
-                {selectedProposal.studentId?.firstName} {selectedProposal.studentId?.lastName}
-              </strong>{' '}
-              for &ldquo;{selectedProposal.title}&rdquo;.
+      {/* Reject All Confirmation Modal */}
+      {rejectBatchTarget && (
+        <FormModal
+          isOpen={Boolean(rejectBatchTarget)}
+          onClose={() => !rejectBatchMutation.isPending && setRejectBatchTarget(null)}
+          title="Reject All Proposals in Batch?"
+          subtitle={`Group Leader: ${rejectBatchTarget.leader?.firstName || ''} ${rejectBatchTarget.leader?.lastName || ''}`.trim()}
+          icon={
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-danger/10 text-danger">
+              <XCircle className="h-4 w-4" />
+            </span>
+          }
+          maxWidthClass="max-w-md"
+        >
+          <div className="space-y-4">
+            <p className="text-xs leading-relaxed text-text">
+              This will mark all <strong className="text-heading">{rejectBatchTarget.proposalCount} proposals</strong> in this group batch as <strong className="text-danger">Rejected</strong>.
             </p>
-
-            {modalError && (
-              <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-xs text-red-700 flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 flex-shrink-0" />
-                <span>{modalError}</span>
-              </div>
-            )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {feedbackModalMode === 'REJECT' ? 'Rejection Reason *' : 'Revision Instructions *'}
+              <label className="mb-1.5 block text-xs font-semibold text-heading">
+                Feedback Note (Optional)
               </label>
               <textarea
-                rows={4}
-                value={feedbackText}
-                onChange={(e) => setFeedbackText(e.target.value)}
-                placeholder={
-                  feedbackModalMode === 'REQUEST_REVISION'
-                    ? 'Specify what needs refinement in scope, methodology, or technologies...'
-                    : 'Explain why this proposal cannot be accepted...'
-                }
-                className="w-full rounded-lg border border-slate-300 p-2.5 text-xs"
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Explain why these proposals are not suitable..."
+                className="w-full rounded-lg border border-border bg-bg p-2.5 text-xs text-heading"
               />
-              <p className="text-[11px] text-slate-400 mt-1">Minimum 5 characters required.</p>
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setFeedbackModalMode(null)}
-                className="text-xs"
+            {modalError && <p className="text-xs font-medium text-danger">{modalError}</p>}
+
+            <div className="flex justify-end gap-2 border-t border-border pt-3">
+              <button
+                type="button"
+                disabled={rejectBatchMutation.isPending}
+                onClick={() => setRejectBatchTarget(null)}
+                className="h-9 rounded-lg border border-border bg-card px-4 text-xs font-semibold text-heading hover:bg-bg cursor-pointer"
               >
                 Cancel
-              </Button>
-              <Button
-                variant={feedbackModalMode === 'REJECT' ? 'danger' : 'default'}
-                size="sm"
-                onClick={handleConfirmFeedback}
-                disabled={reviewMutation.isPending}
-                className="text-xs gap-1"
-              >
-                {reviewMutation.isPending
-                  ? 'Submitting...'
-                  : feedbackModalMode === 'REJECT'
-                    ? 'Confirm Rejection'
-                    : 'Send Revision Request'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ACCEPT MODAL */}
-      {acceptModalOpen && selectedProposal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                Confirm FYP Supervisor Acceptance
-              </h3>
+              </button>
               <button
-                onClick={() => setAcceptModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                type="button"
+                disabled={rejectBatchMutation.isPending}
+                onClick={() =>
+                  rejectBatchMutation.mutate({
+                    submissionGroupId: rejectBatchTarget.submissionGroupId,
+                    reason: rejectReason.trim() || undefined,
+                  })
+                }
+                className={cn(
+                  'h-9 rounded-lg bg-danger px-4 text-xs font-semibold text-white hover:opacity-90 cursor-pointer',
+                  DISABLED_BTN_CLASSES
+                )}
               >
-                <X className="h-5 w-5" />
+                {rejectBatchMutation.isPending ? 'Rejecting...' : 'Confirm Reject All'}
               </button>
             </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Accept{' '}
-              <strong>
-                {selectedProposal.studentId?.firstName} {selectedProposal.studentId?.lastName}
-              </strong>{' '}
-              for the project &ldquo;{selectedProposal.title}&rdquo;?
-            </p>
-
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-900 space-y-1">
-              <p className="font-semibold">Capacity Impact:</p>
-              <p>
-                Accepting this proposal increments your supervision load from {stats?.currentLoad} to{' '}
-                {(stats?.currentLoad || 0) + 1} / {stats?.maxCapacity}.
-              </p>
-            </div>
-
-            {modalError && (
-              <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-xs text-red-700 flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 flex-shrink-0" />
-                <span>{modalError}</span>
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setAcceptModalOpen(false)}
-                className="text-xs"
-              >
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleConfirmAccept}
-                disabled={reviewMutation.isPending}
-                className="text-xs bg-emerald-600 hover:bg-emerald-700 gap-1 text-white"
-              >
-                {reviewMutation.isPending ? 'Accepting...' : 'Confirm & Accept'}
-              </Button>
-            </div>
           </div>
-        </div>
-      )}
-
-      {/* BLOCK STUDENT MODAL */}
-      {blockTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl space-y-4">
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <ShieldBan className="h-5 w-5 text-red-500" />
-              Block {blockTarget.name}?
-            </h3>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Once blocked, {blockTarget.name} will no longer see you in the supervisor directory and cannot send you proposals. You can unblock them anytime in Settings.
-            </p>
-            {modalError && (
-              <p className="text-xs text-red-600">{modalError}</p>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setBlockTarget(null)} className="text-xs">
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                disabled={blockMutation.isPending}
-                onClick={() => blockMutation.mutate(blockTarget.userId)}
-                className="text-xs"
-              >
-                {blockMutation.isPending ? 'Blocking...' : 'Confirm Block'}
-              </Button>
-            </div>
-          </div>
-        </div>
+        </FormModal>
       )}
     </div>
   );

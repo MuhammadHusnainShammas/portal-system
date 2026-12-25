@@ -59,6 +59,21 @@ export class ProposalController {
     }
   }
 
+  public static async duplicateBatch(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const studentUserId = req.user!.userId;
+      const universityId = req.user!.universityId;
+      const result = await ProposalService.duplicateBatch(
+        req.params.submissionGroupId,
+        studentUserId,
+        universityId
+      );
+      ApiResponse.created(res, 'Proposal batch duplicated as a new draft batch', result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   public static async deleteProposal(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const studentUserId = req.user!.userId;
@@ -222,7 +237,211 @@ export class ProposalController {
         callerRole,
         universityId
       );
-      ApiResponse.success(res, 'Proposal details retrieved', { proposal });
+      const ownerId =
+        (proposal.studentId as any)?._id?.toString() || proposal.studentId?.toString() || '';
+      const isStudentBlocked =
+        ownerId && ownerId !== callerUserId
+          ? await ProposalService.isUserBlockedByCaller(callerUserId, ownerId, universityId)
+          : false;
+      ApiResponse.success(res, 'Proposal details retrieved', { proposal, isStudentBlocked });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // --- Grouped Multi-Proposal Batch Endpoints ---
+
+  public static async createBatch(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await ProposalService.saveOrSubmitBatch(
+        req.user!.userId,
+        req.user!.universityId,
+        null,
+        req.body
+      );
+      const isDraft = req.body.action !== 'SEND';
+      const firstStatus = result.proposals[0]?.status;
+      const msg = isDraft
+        ? 'Proposal batch saved as draft'
+        : firstStatus === 'AWAITING_TEAM_APPROVAL'
+          ? 'Proposal batch created! Waiting for invited teammates to accept before sending to supervisor.'
+          : 'Proposal batch submitted successfully to supervisor!';
+      ApiResponse.created(res, msg, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async updateBatch(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await ProposalService.saveOrSubmitBatch(
+        req.user!.userId,
+        req.user!.universityId,
+        req.params.submissionGroupId,
+        req.body
+      );
+      const isDraft = req.body.action !== 'SEND';
+      const firstStatus = result.proposals[0]?.status;
+      const msg = isDraft
+        ? 'Proposal batch draft saved'
+        : firstStatus === 'AWAITING_TEAM_APPROVAL'
+          ? 'Proposal batch updated! Waiting for invited teammates to accept.'
+          : 'Proposal batch submitted successfully to supervisor!';
+      ApiResponse.success(res, msg, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async getBatchProposals(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const proposals = await ProposalService.getBatchProposals(
+        req.params.submissionGroupId,
+        req.user!.userId,
+        req.user!.role,
+        req.user!.universityId
+      );
+      ApiResponse.success(res, 'Proposal batch retrieved successfully', {
+        submissionGroupId: req.params.submissionGroupId,
+        proposals,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async deleteBatch(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      await ProposalService.deleteBatch(
+        req.params.submissionGroupId,
+        req.user!.userId,
+        req.user!.universityId
+      );
+      ApiResponse.success(res, 'Proposal batch deleted successfully', {
+        submissionGroupId: req.params.submissionGroupId,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async withdrawBatch(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const proposals = await ProposalService.withdrawBatch(
+        req.params.submissionGroupId,
+        req.user!.userId,
+        req.user!.universityId
+      );
+      ApiResponse.success(res, 'Proposal batch withdrawn successfully', {
+        submissionGroupId: req.params.submissionGroupId,
+        proposals,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async getTeacherGroupedProposals(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const result = await ProposalService.getTeacherGroupedProposals(
+        req.user!.userId,
+        req.user!.universityId,
+        req.query as { status?: string; search?: string }
+      );
+      ApiResponse.success(res, 'Grouped received proposals retrieved successfully', result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async acceptProposal(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await ProposalService.acceptProposal(
+        req.params.id,
+        req.user!.userId,
+        req.user!.universityId
+      );
+      ApiResponse.success(
+        res,
+        result.rejectedSiblingIds.length > 0
+          ? 'Proposal accepted! Other proposals in this group batch have been automatically rejected.'
+          : 'Proposal accepted and project workspace created.',
+        result
+      );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async rejectBatch(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const reason = req.body?.rejectionReason || req.body?.feedback;
+      const proposals = await ProposalService.rejectBatch(
+        req.params.submissionGroupId,
+        req.user!.userId,
+        req.user!.universityId,
+        reason
+      );
+      ApiResponse.success(res, 'All proposals in this group batch have been rejected.', {
+        submissionGroupId: req.params.submissionGroupId,
+        proposals,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async requestRevision(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const proposal = await ProposalService.requestProposalRevision(
+        req.params.id,
+        req.user!.userId,
+        req.user!.universityId,
+        req.body.revisionNotes
+      );
+      ApiResponse.success(res, 'Revision request sent to student.', { proposal });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async cancelProposalInvite(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const proposals = await ProposalService.cancelTeamInvite(
+        req.params.id,
+        req.params.studentId,
+        req.user!.userId,
+        req.user!.universityId,
+        false
+      );
+      ApiResponse.success(res, 'Team invitation cancelled.', { proposals });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async cancelBatchInvite(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const proposals = await ProposalService.cancelTeamInvite(
+        req.params.submissionGroupId,
+        req.params.studentId,
+        req.user!.userId,
+        req.user!.universityId,
+        true
+      );
+      ApiResponse.success(res, 'Team invitation cancelled for this batch.', { proposals });
     } catch (error) {
       next(error);
     }

@@ -65,12 +65,18 @@ export interface IFYPProposal {
   technologies?: string[];
   invitedStudents?: InvitedStudentEntry[];
   status: ProposalStatus;
+  submissionGroupId?: string;
+  batchSize?: number;
+  batchOrder?: number;
+  currentStep?: number;
   rejectionReason?: string;
   revisionFeedback?: string;
+  revisionNotes?: string;
   sentAt?: string;
   aiAnalysis?: IAIAnalysis;
   reviewedAt?: string;
   reviewedBy?: string;
+  isStudentBlocked?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -90,6 +96,7 @@ export interface SubmitProposalInput {
   projectType?: string;
   technologies?: string[];
   invitedStudentIds?: string[];
+  currentStep?: number;
 }
 
 export interface UpdateProposalInput {
@@ -107,6 +114,7 @@ export interface UpdateProposalInput {
   projectType?: string;
   technologies?: string[];
   invitedStudentIds?: string[];
+  currentStep?: number;
 }
 
 export interface ReviewProposalInput {
@@ -129,4 +137,39 @@ export interface SupervisorStats {
   currentLoad: number;
   maxCapacity: number;
   isAvailable: boolean;
+}
+
+export interface BatchProposalItemInput {
+  id?: string;
+  title: string;
+  summary?: string;
+  abstract?: string;
+  objectives?: string;
+  methodology?: string;
+  category?: string;
+  technologies?: string[];
+}
+
+export interface SaveOrSubmitBatchInput {
+  action: 'SAVE_DRAFT' | 'SEND';
+  targetTeacherId?: string | null;
+  departmentId?: string;
+  programId?: string;
+  academicSemesterId?: string;
+  invitedStudentIds?: string[];
+  plannedCount?: 1 | 2 | 3;
+  currentStep?: number;
+  proposals: BatchProposalItemInput[];
+}
+
+export interface TeacherProposalGroup {
+  submissionGroupId: string;
+  isGroupedBatch: boolean;
+  leader: ProposalStudentRef;
+  isStudentBlocked?: boolean;
+  teamMembers: ProposalStudentRef[];
+  submittedAt: string;
+  proposalCount: number;
+  batchStatus: ProposalStatus;
+  proposals: IFYPProposal[];
 }

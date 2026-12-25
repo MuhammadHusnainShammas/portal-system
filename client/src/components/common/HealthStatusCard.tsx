@@ -66,28 +66,28 @@ export const HealthStatusCard: React.FC = () => {
         {data && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
-                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  <Server className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+              <div className="rounded-lg border border-border bg-bg p-3">
+                <div className="flex items-center gap-2 text-xs text-text font-medium">
+                  <Server className="h-4 w-4 text-main" />
                   REST API Service
                 </div>
                 <div className="mt-1 flex items-center justify-between">
-                  <span className="font-semibold text-slate-800 dark:text-slate-100">{data.service}</span>
+                  <span className="font-semibold text-heading">{data.service}</span>
                   <Badge variant="success" className="flex items-center gap-1 text-[11px]">
                     <CheckCircle2 className="h-3 w-3" />
                     {data.status}
                   </Badge>
                 </div>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Uptime: {data.uptimeSeconds}s | Env: {data.environment}</p>
+                <p className="text-[11px] text-text mt-1">Uptime: {data.uptimeSeconds}s | Env: {data.environment}</p>
               </div>
 
-              <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
-                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  <Database className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+              <div className="rounded-lg border border-border bg-bg p-3">
+                <div className="flex items-center gap-2 text-xs text-text font-medium">
+                  <Database className="h-4 w-4 text-main" />
                   MongoDB Connection
                 </div>
                 <div className="mt-1 flex items-center justify-between">
-                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                  <span className="font-semibold text-heading">
                     {data.database.connected ? 'Connected' : 'Standby / Degraded'}
                   </span>
                   <Badge
@@ -97,35 +97,35 @@ export const HealthStatusCard: React.FC = () => {
                     {data.database.connected ? 'Mongoose Ready' : 'Awaiting Service'}
                   </Badge>
                 </div>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                <p className="text-[11px] text-text mt-1">
                   DB: {data.database.databaseName} | Host: {data.database.host}
                 </p>
               </div>
 
-              <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
-                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <div className="rounded-lg border border-border bg-bg p-3">
+                <div className="flex items-center gap-2 text-xs text-text font-medium">
+                  <CheckCircle2 className="h-4 w-4 text-success" />
                   Step 14 Final State
                 </div>
                 <div className="mt-1 flex items-center justify-between">
-                  <span className="font-semibold text-slate-800 dark:text-slate-100">Full 14-Stage Suite</span>
+                  <span className="font-semibold text-heading">Full 14-Stage Suite</span>
                   <Badge variant="success" className="text-[11px]">
                     Step 14 Complete
                   </Badge>
                 </div>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Production Ready & Polished</p>
+                <p className="text-[11px] text-text mt-1">Production Ready & Polished</p>
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Module Implementation Registry (Stage Status)</p>
+            <div className="rounded-lg border border-border bg-card p-3">
+              <p className="text-xs font-semibold text-heading mb-2">Module Implementation Registry (Stage Status)</p>
               <div className="flex flex-wrap gap-2 text-xs">
                 {Object.entries(data.modules).map(([modName, modStatus]) => (
                   <span
                     key={modName}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-100 text-slate-700 font-mono text-[11px] dark:bg-slate-800 dark:text-slate-300"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-bg text-heading font-mono text-[11px] border border-border"
                   >
-                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-main" />
                     <strong>{modName}:</strong> {modStatus}
                   </span>
                 ))}

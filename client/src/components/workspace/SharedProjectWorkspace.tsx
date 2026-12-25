@@ -7,6 +7,8 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Crown,
   Eye,
   Kanban,
@@ -30,6 +32,7 @@ import {
   WorkspaceUserRef,
 } from '../../types/workspace.js';
 import { ProjectCalendarView } from './ProjectCalendarView.js';
+import { FormModal } from '../shared/FormModal.js';
 import { cn } from '../../utils/cn.js';
 
 interface SharedProjectWorkspaceProps {
@@ -54,10 +57,186 @@ const PRIORITY_STYLES: Record<BoardTaskPriority, { label: string; classes: strin
   LOW: { label: 'Low', classes: 'bg-bg text-text' },
 };
 
+type MilestoneVisualStatus = ProjectMilestoneStatus | 'UPCOMING';
+
 const getEffectiveMilestoneStatus = (ms: IProjectMilestoneItem): ProjectMilestoneStatus => {
   if (ms.isCompleted || ms.status === 'COMPLETED') return 'COMPLETED';
   if (ms.dueDate && new Date(ms.dueDate).getTime() < Date.now()) return 'OVERDUE';
   return 'PENDING';
+};
+
+const getMilestoneVisualStatus = (
+  ms: IProjectMilestoneItem,
+  index: number,
+  firstUncompletedIdx: number
+): MilestoneVisualStatus => {
+  if (ms.isCompleted || ms.status === 'COMPLETED') return 'COMPLETED';
+  if (index === firstUncompletedIdx) {
+    if (ms.dueDate && new Date(ms.dueDate).getTime() < Date.now()) return 'OVERDUE';
+    return 'PENDING';
+  }
+  return 'UPCOMING';
+};
+
+const toTodayDateInput = (): string => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const toNoonIso = (dateInput: string): string => {
+  const [y, m, d] = dateInput.split('-').map(Number);
+  if (!y || !m || !d) return new Date(dateInput).toISOString();
+  return new Date(y, m - 1, d, 12, 0, 0, 0).toISOString();
+};
+
+const CALENDAR_WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+const toDateKey = (dt: Date): string => {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const parseDateKey = (key: string): Date => {
+  const [y, m, d] = key.split('-').map(Number);
+  if (!y || !m || !d) return new Date();
+  return new Date(y, m - 1, d);
+};
+
+interface CompletionCalendarPickerProps {
+  value: string;
+  onChange: (nextDateKey: string) => void;
+}
+
+const CompletionCalendarPicker: React.FC<CompletionCalendarPickerProps> = ({ value, onChange }) => {
+  const initialDate = parseDateKey(value || toTodayDateInput());
+  const [cursorMonth, setCursorMonth] = useState<Date>(
+    () => new Date(initialDate.getFullYear(), initialDate.getMonth(), 1)
+  );
+
+  const year = cursorMonth.getFullYear();
+  const month = cursorMonth.getMonth();
+  const todayKey = toTodayDateInput();
+
+  const monthCells = useMemo(() => {
+    const firstWeekday = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const prevMonthDays = new Date(year, month, 0).getDate();
+
+    const cells: Array<{ dateKey: string; day: number; inMonth: boolean; date: Date }> = [];
+
+    for (let i = firstWeekday - 1; i >= 0; i--) {
+      const dt = new Date(year, month - 1, prevMonthDays - i);
+      cells.push({ dateKey: toDateKey(dt), day: dt.getDate(), inMonth: false, date: dt });
+    }
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dt = new Date(year, month, d);
+      cells.push({ dateKey: toDateKey(dt), day: d, inMonth: true, date: dt });
+    }
+
+    while (cells.length % 7 !== 0) {
+      const nextDay = cells.length - (firstWeekday + daysInMonth) + 1;
+      const dt = new Date(year, month + 1, nextDay);
+      cells.push({ dateKey: toDateKey(dt), day: dt.getDate(), inMonth: false, date: dt });
+    }
+
+    return cells;
+  }, [year, month]);
+
+  const monthTitle = cursorMonth.toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const handleSelectDate = (cell: { dateKey: string; date: Date; inMonth: boolean }) => {
+    onChange(cell.dateKey);
+    if (!cell.inMonth) {
+      setCursorMonth(new Date(cell.date.getFullYear(), cell.date.getMonth(), 1));
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-border bg-bg/40 p-3 space-y-2.5 dark:bg-[#161616]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-bold text-heading">{monthTitle}</span>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              const now = new Date();
+              setCursorMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+              onChange(toDateKey(now));
+            }}
+            className="rounded-md border border-border bg-card px-2 py-1 text-[11px] font-semibold text-heading hover:bg-bg cursor-pointer"
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            aria-label="Previous month"
+            onClick={() => setCursorMonth(new Date(year, month - 1, 1))}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-text hover:bg-bg hover:text-heading cursor-pointer"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next month"
+            onClick={() => setCursorMonth(new Date(year, month + 1, 1))}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-text hover:bg-bg hover:text-heading cursor-pointer"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1 text-center">
+        {CALENDAR_WEEKDAYS.map((wd) => (
+          <div key={wd} className="py-1 text-[10px] font-semibold uppercase text-text">
+            {wd}
+          </div>
+        ))}
+
+        {monthCells.map((cell) => {
+          const isSelected = cell.dateKey === value;
+          const isToday = cell.dateKey === todayKey;
+
+          return (
+            <button
+              key={cell.dateKey}
+              type="button"
+              onClick={() => handleSelectDate(cell)}
+              className={cn(
+                'flex h-8 w-full items-center justify-center rounded-lg text-xs transition-colors cursor-pointer',
+                isSelected
+                  ? 'bg-main font-bold text-white shadow-xs'
+                  : isToday
+                    ? 'border border-main/50 bg-main/10 font-semibold text-main hover:bg-main/15'
+                    : cell.inMonth
+                      ? 'font-medium text-heading hover:bg-card dark:hover:bg-[#222222]'
+                      : 'text-text/45 hover:bg-card/60'
+              )}
+            >
+              {cell.day}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center justify-between border-t border-border pt-2 text-[11px]">
+        <span className="text-text">Selected completion date</span>
+        <span className="font-semibold text-heading">
+          {value ? formatDateShort(toNoonIso(value)) : 'None'}
+        </span>
+      </div>
+    </div>
+  );
 };
 
 const getInitials = (u?: WorkspaceUserRef | string): string => {
@@ -113,6 +292,12 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
   const [taskTagsInput, setTaskTagsInput] = useState('');
   const [taskDueDate, setTaskDueDate] = useState('');
   const [taskAssigneeId, setTaskAssigneeId] = useState('');
+
+  // Milestone completion date prompt modal state
+  const [completionModalMilestone, setCompletionModalMilestone] =
+    useState<IProjectMilestoneItem | null>(null);
+  const [completionDateInput, setCompletionDateInput] = useState(toTodayDateInput);
+  const [completionDateError, setCompletionDateError] = useState<string | null>(null);
 
   const showToast = (type: 'success' | 'error', message: string) => {
     setToast({ type, message });
@@ -178,13 +363,19 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
     }
   }, [milestones, selectedMilestoneId]);
 
-  const selectedMilestone = useMemo(
-    () =>
-      milestones.find((m) => (m.milestoneId || m.id || m._id) === selectedMilestoneId) ||
-      milestones[0] ||
-      null,
-    [milestones, selectedMilestoneId]
+  const firstUncompletedIndex = useMemo(
+    () => milestones.findIndex((m) => !(m.isCompleted || m.status === 'COMPLETED')),
+    [milestones]
   );
+
+  const selectedMilestoneIndex = useMemo(() => {
+    const idx = milestones.findIndex(
+      (m) => (m.milestoneId || m.id || m._id) === selectedMilestoneId
+    );
+    return idx >= 0 ? idx : 0;
+  }, [milestones, selectedMilestoneId]);
+
+  const selectedMilestone = milestones[selectedMilestoneIndex] || null;
 
   // Metrics
   const completedMilestonesCount = milestones.filter(
@@ -198,10 +389,21 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
 
   // --- Mutations ---
   const toggleMilestoneMutation = useMutation({
-    mutationFn: ({ milestoneId, completed }: { milestoneId: string; completed: boolean }) =>
-      workspaceService.toggleWorkspaceMilestone(workspace.id, milestoneId, completed),
+    mutationFn: ({
+      milestoneId,
+      completed,
+      completedAt,
+    }: {
+      milestoneId: string;
+      completed: boolean;
+      completedAt?: string;
+    }) => workspaceService.toggleWorkspaceMilestone(workspace.id, milestoneId, completed, completedAt),
     onSuccess: (updated, vars) => {
       syncWorkspaceQueries(updated);
+      if (vars.completed) {
+        setCompletionModalMilestone(null);
+        setCompletionDateError(null);
+      }
       showToast(
         'success',
         vars.completed ? 'Milestone marked as done.' : 'Milestone completion undone.'
@@ -211,6 +413,44 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
       showToast('error', err?.response?.data?.message || 'Unable to update milestone.');
     },
   });
+
+  const openCompletionDateModal = (ms: IProjectMilestoneItem) => {
+    setCompletionModalMilestone(ms);
+    setCompletionDateInput(toTodayDateInput());
+    setCompletionDateError(null);
+  };
+
+  const handleMilestoneToggleRequest = (milestoneId: string, nextCompleted: boolean) => {
+    if (!nextCompleted) {
+      toggleMilestoneMutation.mutate({ milestoneId, completed: false });
+      return;
+    }
+    const target = milestones.find((m) => (m.milestoneId || m.id || m._id) === milestoneId);
+    if (target) {
+      openCompletionDateModal(target);
+    }
+  };
+
+  const handleConfirmCompletion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!completionModalMilestone) return;
+    if (!completionDateInput) {
+      setCompletionDateError('Please select a completion date.');
+      return;
+    }
+    const targetId =
+      completionModalMilestone.milestoneId ||
+      completionModalMilestone.id ||
+      completionModalMilestone._id ||
+      '';
+    if (!targetId) return;
+
+    toggleMilestoneMutation.mutate({
+      milestoneId: targetId,
+      completed: true,
+      completedAt: toNoonIso(completionDateInput),
+    });
+  };
 
   const saveTaskMutation = useMutation({
     mutationFn: async () => {
@@ -504,9 +744,7 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
           tasks={boardTasks}
           readOnly={readOnly}
           isTogglingMilestone={toggleMilestoneMutation.isPending}
-          onToggleMilestone={(milestoneId, completed) =>
-            toggleMilestoneMutation.mutate({ milestoneId, completed })
-          }
+          onToggleMilestone={handleMilestoneToggleRequest}
           onEditTask={openEditTask}
         />
       ) : (
@@ -530,7 +768,11 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
                   </span>
                   <span className="inline-flex items-center gap-1 font-medium text-pending">
                     <span className="h-2 w-2 rounded-full bg-pending" />
-                    Pending
+                    Current / Pending
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-medium text-text">
+                    <span className="h-2 w-2 rounded-full bg-zinc-400 dark:bg-zinc-600" />
+                    Upcoming
                   </span>
                   <span className="inline-flex items-center gap-1 font-medium text-danger">
                     <span className="h-2 w-2 rounded-full bg-danger" />
@@ -551,7 +793,7 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
             ) : (
               <>
                 {/* Horizontal Scrollable Stepper */}
-                <div className="overflow-x-auto pb-2">
+                <div className="overflow-x-auto pt-4 pb-3 px-2 -mx-2">
                   <div className="flex min-w-[700px] items-start justify-between gap-2">
                     {milestones.map((ms, idx) => {
                       const mId = ms.milestoneId || ms.id || ms._id || String(idx);
@@ -559,9 +801,10 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
                         (selectedMilestone?.milestoneId ||
                           selectedMilestone?.id ||
                           selectedMilestone?._id) === mId;
-                      const st = getEffectiveMilestoneStatus(ms);
+                      const st = getMilestoneVisualStatus(ms, idx, firstUncompletedIndex);
                       const isDone = st === 'COMPLETED';
                       const isOverdue = st === 'OVERDUE';
+                      const isCurrentPending = st === 'PENDING';
 
                       return (
                         <div key={mId} className="relative flex flex-1 flex-col items-center text-center">
@@ -579,12 +822,14 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
                             type="button"
                             onClick={() => setSelectedMilestoneId(mId)}
                             className={cn(
-                              'relative z-10 flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold transition-all cursor-pointer text-white',
+                              'relative z-10 flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold transition-all cursor-pointer',
                               isDone
-                                ? 'bg-success'
+                                ? 'bg-emerald-500 text-white'
                                 : isOverdue
-                                  ? 'bg-danger'
-                                  : 'bg-pending',
+                                  ? 'bg-danger text-white'
+                                  : isCurrentPending
+                                    ? 'bg-orange-500 text-white'
+                                    : 'bg-zinc-300 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-300',
                               isSelected && 'ring-4 ring-main/25 scale-105'
                             )}
                           >
@@ -614,9 +859,14 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
                 {/* Selected Milestone Summary Strip */}
                 {selectedMilestone && (
                   (() => {
-                    const st = getEffectiveMilestoneStatus(selectedMilestone);
+                    const st = getMilestoneVisualStatus(
+                      selectedMilestone,
+                      selectedMilestoneIndex,
+                      firstUncompletedIndex
+                    );
                     const isDone = st === 'COMPLETED';
                     const isOverdue = st === 'OVERDUE';
+                    const isCurrentPending = st === 'PENDING';
                     const mId =
                       selectedMilestone.milestoneId ||
                       selectedMilestone.id ||
@@ -637,7 +887,9 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
                                   ? 'bg-success/10 text-success'
                                   : isOverdue
                                     ? 'bg-danger/10 text-danger'
-                                    : 'bg-pending/10 text-pending'
+                                    : isCurrentPending
+                                      ? 'bg-pending/10 text-pending'
+                                      : 'bg-bg text-text border border-border'
                               )}
                             >
                               <span
@@ -647,15 +899,29 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
                                     ? 'bg-success'
                                     : isOverdue
                                       ? 'bg-danger'
-                                      : 'bg-pending'
+                                      : isCurrentPending
+                                        ? 'bg-pending'
+                                        : 'bg-zinc-400 dark:bg-zinc-500'
                                 )}
                               />
-                              {isDone ? 'Completed' : isOverdue ? 'Overdue' : 'Pending'}
+                              {isDone
+                                ? 'Completed'
+                                : isOverdue
+                                  ? 'Overdue'
+                                  : isCurrentPending
+                                    ? 'Current / Pending'
+                                    : 'Upcoming'}
                             </span>
                             <span className="inline-flex items-center gap-1 text-xs text-text">
                               <Calendar className="h-3.5 w-3.5" />
                               Due {formatDateShort(selectedMilestone.dueDate)}
                             </span>
+                            {isDone && selectedMilestone.completedAt && (
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Completed {formatDateShort(selectedMilestone.completedAt)}
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-text leading-relaxed">
                             {selectedMilestone.description ||
@@ -668,14 +934,9 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
                             <button
                               type="button"
                               disabled={toggleMilestoneMutation.isPending}
-                              onClick={() =>
-                                toggleMilestoneMutation.mutate({
-                                  milestoneId: mId,
-                                  completed: !isDone,
-                                })
-                              }
+                              onClick={() => handleMilestoneToggleRequest(mId, !isDone)}
                               className={cn(
-                                'inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50',
+                                'inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-colors cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700',
                                 isDone
                                   ? 'border border-border bg-card text-heading hover:bg-bg'
                                   : 'bg-success text-white hover:opacity-90'
@@ -1046,7 +1307,7 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
                   type="button"
                   disabled={taskTitle.trim().length < 2 || saveTaskMutation.isPending}
                   onClick={() => saveTaskMutation.mutate()}
-                  className="h-9 rounded-lg bg-main px-4 text-xs font-semibold text-white hover:bg-main-hover disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-main px-4 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
                 >
                   {saveTaskMutation.isPending ? 'Saving...' : 'Save Task'}
                 </button>
@@ -1055,6 +1316,65 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
           </div>
         </div>
       )}
+
+      {/* Milestone Completion Date Modal */}
+      <FormModal
+        isOpen={Boolean(completionModalMilestone)}
+        onClose={() => {
+          if (!toggleMilestoneMutation.isPending) {
+            setCompletionModalMilestone(null);
+            setCompletionDateError(null);
+          }
+        }}
+        title="Record Milestone Completion"
+        subtitle={completionModalMilestone?.title}
+        icon={
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500">
+            <CheckCircle2 className="h-4 w-4" />
+          </span>
+        }
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleConfirmCompletion} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-heading">
+              Completion Date
+            </label>
+            <CompletionCalendarPicker
+              value={completionDateInput}
+              onChange={(nextKey) => {
+                setCompletionDateInput(nextKey);
+                if (completionDateError) setCompletionDateError(null);
+              }}
+            />
+            {completionDateError && (
+              <p className="text-[11px] font-medium text-danger">{completionDateError}</p>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+            <button
+              type="button"
+              disabled={toggleMilestoneMutation.isPending}
+              onClick={() => {
+                setCompletionModalMilestone(null);
+                setCompletionDateError(null);
+              }}
+              className="h-9 rounded-lg border border-border bg-card px-4 text-xs font-semibold text-heading hover:bg-bg cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!completionDateInput || toggleMilestoneMutation.isPending}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-success px-4 text-xs font-semibold text-white hover:opacity-90 cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>{toggleMilestoneMutation.isPending ? 'Saving...' : 'Confirm Completion'}</span>
+            </button>
+          </div>
+        </form>
+      </FormModal>
 
       {/* Toast */}
       {toast && (

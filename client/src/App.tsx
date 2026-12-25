@@ -25,7 +25,9 @@ import { FindTeachersPage } from './pages/student/FindTeachersPage.js';
 import { TeacherDetailPage } from './pages/student/TeacherDetailPage.js';
 import { MyProposalsPage } from './pages/student/MyProposalsPage.js';
 import { ProposalWizardPage } from './pages/student/ProposalWizardPage.js';
+import { StudentProposalDetailPage } from './pages/student/StudentProposalDetailPage.js';
 import { ProposalReviewPage } from './pages/teacher/ProposalReviewPage.js';
+import { TeacherProposalDetailPage } from './pages/teacher/TeacherProposalDetailPage.js';
 import { AdminProposalsPage } from './pages/admin/AdminProposalsPage.js';
 import { MyProjectWorkspacePage } from './pages/student/MyProjectWorkspacePage.js';
 import { SupervisionWorkspacePage } from './pages/teacher/SupervisionWorkspacePage.js';
@@ -170,6 +172,14 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute allowedRoles={['STUDENT']}>
                   <ProposalWizardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/proposals/:id"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <StudentProposalDetailPage />
                 </ProtectedRoute>
               }
             />
@@ -412,6 +422,14 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute allowedRoles={['TEACHER']}>
                   <ProposalReviewPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/proposals/:id"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <TeacherProposalDetailPage />
                 </ProtectedRoute>
               }
             />

@@ -115,7 +115,7 @@ export const StudentCoursesPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Academic LMS & Courses</h1>
-            <Badge variant="default" className="bg-sky-100 text-sky-800 border-none">
+            <Badge variant="default" className="bg-sky-100 text-sky-800 border-none dark:bg-blue-500/15 dark:text-blue-300 dark:border dark:border-blue-500/25">
               Student Portal
             </Badge>
           </div>
@@ -215,7 +215,7 @@ export const StudentCoursesPage: React.FC = () => {
                     <div>
                       <CardHeader className="pb-3">
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-100">
+                          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-100 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/25">
                             {course?.code}
                           </span>
                           <span className="text-xs text-slate-500 font-medium flex items-center gap-1">
@@ -257,7 +257,7 @@ export const StudentCoursesPage: React.FC = () => {
                             dropMutation.mutate(enrollmentId);
                           }
                         }}
-                        className="w-full text-rose-600 hover:text-rose-700 hover:bg-rose-50 text-xs flex items-center justify-center gap-1.5"
+                        className="w-full text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:text-rose-300 dark:hover:bg-rose-500/15 text-xs flex items-center justify-center gap-1.5"
                       >
                         <LogOut className="h-3.5 w-3.5" />
                         <span>Drop Course</span>
@@ -329,7 +329,7 @@ export const StudentCoursesPage: React.FC = () => {
                     <div>
                       <CardHeader className="pb-3">
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-100">
+                          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-100 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/25">
                             {course.code}
                           </span>
                           <span className="text-xs text-slate-500 font-medium flex items-center gap-1">
@@ -355,8 +355,8 @@ export const StudentCoursesPage: React.FC = () => {
 
                     <div className="p-4 pt-0">
                       {isEnrolled ? (
-                        <div className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-emerald-50 text-emerald-800 rounded-lg font-semibold text-xs border border-emerald-200">
-                          <Check className="h-4 w-4 text-emerald-600" />
+                        <div className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-emerald-50 text-emerald-800 rounded-lg font-semibold text-xs border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25">
+                          <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                           <span>Already Enrolled</span>
                         </div>
                       ) : (

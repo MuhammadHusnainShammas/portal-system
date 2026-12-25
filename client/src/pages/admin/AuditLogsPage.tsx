@@ -45,15 +45,15 @@ export const AuditLogsPage: React.FC = () => {
   const getActionBadge = (action: AuditAction) => {
     switch (action) {
       case AuditAction.CREATE:
-        return <Badge className="bg-emerald-100 text-emerald-800 border-none font-medium text-xs">CREATE</Badge>;
+        return <Badge className="bg-emerald-100 text-emerald-800 border-none dark:bg-emerald-500/15 dark:text-emerald-300 dark:border dark:border-emerald-500/25 font-medium text-xs">CREATE</Badge>;
       case AuditAction.UPDATE:
-        return <Badge className="bg-sky-100 text-sky-800 border-none font-medium text-xs">UPDATE</Badge>;
+        return <Badge className="bg-sky-100 text-sky-800 border-none dark:bg-blue-500/15 dark:text-blue-300 dark:border dark:border-blue-500/25 font-medium text-xs">UPDATE</Badge>;
       case AuditAction.DELETE:
-        return <Badge className="bg-rose-100 text-rose-800 border-none font-medium text-xs">DELETE</Badge>;
+        return <Badge className="bg-rose-100 text-rose-800 border-none dark:bg-rose-500/15 dark:text-rose-300 dark:border dark:border-rose-500/25 font-medium text-xs">DELETE</Badge>;
       case AuditAction.LOGIN:
-        return <Badge className="bg-purple-100 text-purple-800 border-none font-medium text-xs">LOGIN</Badge>;
+        return <Badge className="bg-purple-100 text-purple-800 border-none dark:bg-purple-500/15 dark:text-purple-300 dark:border dark:border-purple-500/25 font-medium text-xs">LOGIN</Badge>;
       case AuditAction.SYSTEM_ACTION:
-        return <Badge className="bg-amber-100 text-amber-800 border-none font-medium text-xs">SYSTEM</Badge>;
+        return <Badge className="bg-amber-100 text-amber-800 border-none dark:bg-amber-500/15 dark:text-amber-300 dark:border dark:border-amber-500/25 font-medium text-xs">SYSTEM</Badge>;
       default:
         return <Badge variant="secondary">{action}</Badge>;
     }
@@ -87,7 +87,7 @@ export const AuditLogsPage: React.FC = () => {
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
               System Audit Logs & Activity Trail
             </h1>
-            <Badge className="bg-purple-100 text-purple-800 border-none font-medium text-xs">
+            <Badge className="bg-purple-100 text-purple-800 border-none dark:bg-purple-500/15 dark:text-purple-300 dark:border dark:border-purple-500/25 font-medium text-xs">
               Immutable
             </Badge>
           </div>
@@ -305,7 +305,7 @@ export const AuditLogsPage: React.FC = () => {
               <div>
                 <p className="text-[10px] uppercase font-bold text-slate-400 mb-1.5">Actor Info</p>
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 flex items-center gap-3">
-                  <div className="p-2 bg-sky-100 text-sky-700 rounded-full">
+                  <div className="p-2 bg-sky-100 text-sky-700 dark:bg-blue-500/15 dark:text-blue-400 dark:border dark:border-blue-500/20 rounded-full">
                     <User className="h-4 w-4" />
                   </div>
                   <div>

@@ -179,14 +179,14 @@ export const MyCalendarPage: React.FC = () => {
   const getEventBadgeClass = (type: CalendarEventType) => {
     switch (type) {
       case 'EXAM':
-        return 'bg-amber-100 text-amber-900 border-amber-300';
+        return 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/25';
       case 'DEADLINE':
-        return 'bg-rose-100 text-rose-900 border-rose-300';
+        return 'bg-rose-100 text-rose-900 border-rose-300 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/25';
       case 'MEETING':
-        return 'bg-purple-100 text-purple-900 border-purple-300';
+        return 'bg-purple-100 text-purple-900 border-purple-300 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/25';
       case 'TODO':
       default:
-        return 'bg-sky-100 text-sky-900 border-sky-300';
+        return 'bg-sky-100 text-sky-900 border-sky-300 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/25';
     }
   };
 
@@ -268,7 +268,7 @@ export const MyCalendarPage: React.FC = () => {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <Card className="border-slate-200 shadow-sm">
           <CardContent className="p-4 flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-sky-50 text-sky-600">
+            <div className="p-2.5 rounded-xl bg-sky-50 text-sky-600 dark:bg-blue-500/15 dark:text-blue-400 dark:border dark:border-blue-500/20">
               <CalendarDays className="h-5 w-5" />
             </div>
             <div>
@@ -280,7 +280,7 @@ export const MyCalendarPage: React.FC = () => {
 
         <Card className="border-slate-200 shadow-sm">
           <CardContent className="p-4 flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
+            <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 dark:bg-purple-500/15 dark:text-purple-400 dark:border dark:border-purple-500/20">
               <ListTodo className="h-5 w-5" />
             </div>
             <div>
@@ -292,7 +292,7 @@ export const MyCalendarPage: React.FC = () => {
 
         <Card className="border-slate-200 shadow-sm">
           <CardContent className="p-4 flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-rose-50 text-rose-600">
+            <div className="p-2.5 rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400 dark:border dark:border-rose-500/20">
               <Clock className="h-5 w-5" />
             </div>
             <div>
@@ -304,7 +304,7 @@ export const MyCalendarPage: React.FC = () => {
 
         <Card className="border-slate-200 shadow-sm">
           <CardContent className="p-4 flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
+            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border dark:border-emerald-500/20">
               <CheckCircle2 className="h-5 w-5" />
             </div>
             <div>
@@ -320,8 +320,8 @@ export const MyCalendarPage: React.FC = () => {
         <div
           className={`p-4 rounded-xl flex items-center justify-between text-xs sm:text-sm font-medium ${
             feedback.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border border-rose-200'
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25'
+              : 'bg-rose-50 text-rose-800 border border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/25'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -397,8 +397,8 @@ export const MyCalendarPage: React.FC = () => {
                     onClick={() => setSelectedDay(dayNum)}
                     className={`min-h-[70px] sm:min-h-[95px] p-1.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between group ${
                       isSelected
-                        ? 'border-sky-500 bg-sky-50/40 shadow-sm ring-2 ring-sky-500/20'
-                        : 'border-slate-200/80 bg-white hover:border-slate-300 hover:bg-slate-50/60'
+                        ? 'border-sky-500 bg-sky-50/40 dark:bg-blue-500/15 shadow-sm ring-2 ring-sky-500/20'
+                        : 'border-slate-200/80 bg-white hover:border-slate-300 hover:bg-slate-50/60 dark:border-border dark:bg-card dark:hover:border-white/20 dark:hover:bg-[#171717]'
                     }`}
                   >
                     {/* Day Number & Today indicator */}
@@ -408,7 +408,7 @@ export const MyCalendarPage: React.FC = () => {
                           isToday
                             ? 'bg-sky-600 text-white font-extrabold shadow'
                             : isSelected
-                            ? 'bg-sky-100 text-sky-800'
+                            ? 'bg-sky-100 text-sky-800 dark:bg-blue-500/20 dark:text-blue-300'
                             : 'text-slate-700'
                         }`}
                       >
@@ -446,7 +446,7 @@ export const MyCalendarPage: React.FC = () => {
                     {/* Mobile Badge Counter */}
                     <div className="sm:hidden mt-auto">
                       {dayEvents.length > 0 && (
-                        <span className="text-[10px] font-bold text-sky-700 bg-sky-100 px-1.5 py-0.5 rounded-md">
+                        <span className="text-[10px] font-bold text-sky-700 bg-sky-100 dark:bg-blue-500/20 dark:text-blue-300 px-1.5 py-0.5 rounded-md">
                           {dayEvents.length}
                         </span>
                       )}
@@ -471,7 +471,7 @@ export const MyCalendarPage: React.FC = () => {
                   {selectedDayItems.length} activities scheduled
                 </p>
               </div>
-              <Badge className="bg-sky-100 text-sky-800 text-[10px]">Day Details</Badge>
+              <Badge className="bg-sky-100 text-sky-800 dark:bg-blue-500/20 dark:text-blue-300 dark:border-blue-500/30 text-[10px]">Day Details</Badge>
             </div>
 
             {/* List of day activities */}
@@ -497,14 +497,14 @@ export const MyCalendarPage: React.FC = () => {
                       key={item.id}
                       className={`p-3 rounded-xl border transition-all space-y-1.5 ${
                         item.isCompleted
-                          ? 'bg-slate-50/80 border-slate-200 opacity-75'
+                          ? 'bg-slate-50/80 border-slate-200 dark:bg-[#1a1a1a] dark:border-border opacity-75'
                           : item.eventType === 'EXAM'
-                          ? 'bg-amber-50/50 border-amber-200'
+                          ? 'bg-amber-50/50 border-amber-200 dark:bg-amber-500/10 dark:border-amber-500/25'
                           : item.eventType === 'DEADLINE'
-                          ? 'bg-rose-50/50 border-rose-200'
+                          ? 'bg-rose-50/50 border-rose-200 dark:bg-rose-500/10 dark:border-rose-500/25'
                           : item.eventType === 'MEETING'
-                          ? 'bg-purple-50/50 border-purple-200'
-                          : 'bg-white border-slate-200'
+                          ? 'bg-purple-50/50 border-purple-200 dark:bg-purple-500/10 dark:border-purple-500/25'
+                          : 'bg-white border-slate-200 dark:bg-card dark:border-border'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">

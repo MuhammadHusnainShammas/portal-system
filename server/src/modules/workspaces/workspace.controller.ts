@@ -275,7 +275,8 @@ export class WorkspaceController {
         req.user!.userId,
         req.user!.role,
         req.user!.universityId,
-        Boolean(req.body.completed)
+        Boolean(req.body.completed),
+        req.body.completedAt
       );
       ApiResponse.success(res, 'Project milestone completion updated', { workspace });
     } catch (error) {

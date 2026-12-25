@@ -9,7 +9,7 @@ interface LogoProps {
 export const Logo: React.FC<LogoProps> = ({ onlyLogo = false, className }) => {
   return (
     <div className={cn('inline-flex items-center gap-2.5 select-none', className)}>
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-card p-0.5 shadow-xs">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-white p-0.5 shadow-xs dark:border-white/15 dark:bg-zinc-200/90 dark:brightness-90 dark:contrast-110">
         <img
           src="/images/riphah-logo.png"
           alt="SmartUni Logo"

@@ -4,34 +4,28 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   ArrowUpDown,
-  BrainCircuit,
-  Check,
   CheckCircle2,
   ChevronRight,
-  Clock,
-  Copy,
   CopyPlus,
-  FileEdit,
   FileText,
-  Info,
   Pencil,
   Plus,
   RefreshCw,
   Send,
-  Sparkles,
   Trash2,
   UserPlus,
   Users,
   X,
-  XCircle,
 } from 'lucide-react';
 import { proposalService } from '../../services/proposalService.js';
 import { getStudentProfilePath } from '../../services/studentService.js';
 import { IFYPProposal, ProposalStatus } from '../../types/proposal.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
-import { UserAvatar } from '../../components/shared/UserAvatar.js';
 import { SearchInput } from '../../components/shared/SearchInput.js';
 import { CountFilterTabs } from '../../components/student/CountFilterTabs.js';
+import { FormModal } from '../../components/shared/FormModal.js';
+import { ProposalGroupCard } from '../../components/shared/ProposalGroupCard.js';
+import { UserAvatar } from '../../components/shared/UserAvatar.js';
 import { cn } from '../../utils/cn.js';
 
 type FilterTab =
@@ -46,6 +40,9 @@ type FilterTab =
   | 'TEAM_INVITES';
 
 type SortMode = 'NEWEST' | 'OLDEST' | 'TITLE_ASC';
+
+const DISABLED_BTN_CLASSES =
+  'disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700';
 
 const formatShortDate = (dateStr?: string): string => {
   if (!dateStr) return '—';
@@ -64,10 +61,10 @@ const getTeamGateState = (proposal: IFYPProposal, currentUserId?: string) => {
   const pending = invites.filter((i) => i.status === 'PENDING').length;
   const ownerId = proposal.studentId?.id || proposal.studentId?._id;
   const isCreator = Boolean(currentUserId && ownerId === currentUserId);
-  const allAccepted = total > 0 && accepted === total;
+  const allAccepted = total === 0 || accepted === total;
   const waitingHint =
     rejected > 0
-      ? `${rejected} teammate${rejected === 1 ? '' : 's'} declined — edit proposal to update team`
+      ? `${rejected} teammate${rejected === 1 ? '' : 's'} declined — cancel or update invite`
       : pending > 0
         ? `Waiting for ${pending} teammate${pending === 1 ? '' : 's'} to accept`
         : '';
@@ -83,58 +80,26 @@ const getTeamGateState = (proposal: IFYPProposal, currentUserId?: string) => {
   };
 };
 
-const getStatusBadgeConfig = (status: ProposalStatus) => {
-  switch (status) {
-    case 'DRAFT':
-      return {
-        label: 'Draft',
-        classes: 'bg-bg text-text border border-border',
-        Icon: FileEdit,
-      };
-    case 'AWAITING_TEAM_APPROVAL':
-      return {
-        label: 'Awaiting Team',
-        classes: 'bg-pending/10 text-pending border border-pending/20',
-        Icon: Users,
-      };
-    case 'PENDING':
-      return {
-        label: 'Under Review',
-        classes: 'bg-pending/10 text-pending border border-pending/20',
-        Icon: Clock,
-      };
-    case 'REVISION_REQUESTED':
-      return {
-        label: 'Revision Required',
-        classes: 'bg-main/10 text-main border border-main/20',
-        Icon: AlertCircle,
-      };
-    case 'ACCEPTED':
-      return {
-        label: 'Approved',
-        classes: 'bg-success/10 text-success border border-success/20',
-        Icon: CheckCircle2,
-      };
-    case 'COMPLETED':
-      return {
-        label: 'Completed',
-        classes: 'bg-success/10 text-success border border-success/20',
-        Icon: CheckCircle2,
-      };
-    case 'REJECTED':
-      return {
-        label: 'Rejected',
-        classes: 'bg-danger/10 text-danger border border-danger/20',
-        Icon: XCircle,
-      };
-    case 'WITHDRAWN':
-    default:
-      return {
-        label: 'Withdrawn',
-        classes: 'bg-bg text-text border border-border',
-        Icon: Info,
-      };
-  }
+interface GroupedStudentBatch {
+  key: string;
+  submissionGroupId?: string;
+  items: IFYPProposal[];
+  primary: IFYPProposal;
+  batchStatus: ProposalStatus;
+  updatedAt: string;
+  isInvitationEntry: boolean;
+}
+
+const deriveBatchStatus = (items: IFYPProposal[]): ProposalStatus => {
+  if (items.some((i) => i.status === 'ACCEPTED')) return 'ACCEPTED';
+  if (items.some((i) => i.status === 'COMPLETED')) return 'COMPLETED';
+  if (items.some((i) => i.status === 'REVISION_REQUESTED')) return 'REVISION_REQUESTED';
+  if (items.some((i) => i.status === 'PENDING')) return 'PENDING';
+  if (items.some((i) => i.status === 'AWAITING_TEAM_APPROVAL')) return 'AWAITING_TEAM_APPROVAL';
+  if (items.some((i) => i.status === 'DRAFT')) return 'DRAFT';
+  if (items.every((i) => i.status === 'REJECTED')) return 'REJECTED';
+  if (items.every((i) => i.status === 'WITHDRAWN')) return 'WITHDRAWN';
+  return items[0].status;
 };
 
 export const MyProposalsPage: React.FC = () => {
@@ -146,8 +111,12 @@ export const MyProposalsPage: React.FC = () => {
   const [sortMode, setSortMode] = useState<SortMode>('NEWEST');
   const [activeTab, setActiveTab] = useState<FilterTab>('ALL');
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
-  const [detailProposal, setDetailProposal] = useState<IFYPProposal | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<IFYPProposal | null>(null);
+  const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+  const [deleteTarget, setDeleteTarget] = useState<{
+    type: 'SINGLE' | 'BATCH';
+    id: string;
+    label: string;
+  } | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const showToast = (type: 'success' | 'error', message: string) => {
@@ -178,6 +147,71 @@ export const MyProposalsPage: React.FC = () => {
     refetchInterval: 15000,
   });
 
+  const groupedTeamInvites = useMemo<GroupedStudentBatch[]>(() => {
+    const map = new Map<string, IFYPProposal[]>();
+    teamInvites.forEach((inv) => {
+      const key = inv.submissionGroupId || `single-${inv.id}`;
+      const list = map.get(key) || [];
+      list.push(inv);
+      map.set(key, list);
+    });
+
+    return Array.from(map.entries()).map(([key, list]) => {
+      const sorted = [...list].sort((a, b) => (a.batchOrder || 0) - (b.batchOrder || 0));
+      const primary = sorted[0];
+      const latestUpdated = sorted
+        .map((i) => i.updatedAt || i.createdAt)
+        .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0];
+
+      return {
+        key,
+        submissionGroupId: primary.submissionGroupId,
+        items: sorted,
+        primary,
+        batchStatus: deriveBatchStatus(sorted),
+        updatedAt: latestUpdated,
+        isInvitationEntry: true,
+      };
+    });
+  }, [teamInvites]);
+
+  const groupedBatches = useMemo<GroupedStudentBatch[]>(() => {
+    const map = new Map<string, IFYPProposal[]>();
+    proposals.forEach((p) => {
+      const key = p.submissionGroupId || `single-${p.id}`;
+      const list = map.get(key) || [];
+      list.push(p);
+      map.set(key, list);
+    });
+
+    return Array.from(map.entries()).map(([key, list]) => {
+      const sorted = [...list].sort((a, b) => (a.batchOrder || 0) - (b.batchOrder || 0));
+      const primary = sorted[0];
+      const ownerId = primary.studentId?.id || primary.studentId?._id;
+      const isInvitationEntry = Boolean(currentUser?.id && ownerId !== currentUser.id);
+      const latestUpdated = sorted
+        .map((i) => i.updatedAt || i.createdAt)
+        .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0];
+
+      return {
+        key,
+        submissionGroupId: primary.submissionGroupId,
+        items: sorted,
+        primary,
+        batchStatus: deriveBatchStatus(sorted),
+        updatedAt: latestUpdated,
+        isInvitationEntry,
+      };
+    });
+  }, [proposals, currentUser?.id]);
+
+  // Combine creator batches + all non-duplicate invited batches for the "All" view
+  const allCombinedBatches = useMemo<GroupedStudentBatch[]>(() => {
+    const existingKeys = new Set(groupedBatches.map((b) => b.key));
+    const pendingOrDeclinedInvites = groupedTeamInvites.filter((inv) => !existingKeys.has(inv.key));
+    return [...groupedBatches, ...pendingOrDeclinedInvites];
+  }, [groupedBatches, groupedTeamInvites]);
+
   const duplicateMutation = useMutation({
     mutationFn: (id: string) => proposalService.duplicateProposal(id),
     onSuccess: (copy) => {
@@ -189,39 +223,72 @@ export const MyProposalsPage: React.FC = () => {
     },
   });
 
+  const duplicateBatchMutation = useMutation({
+    mutationFn: async (batch: GroupedStudentBatch) => {
+      if (batch.submissionGroupId) {
+        return proposalService.duplicateBatch(batch.submissionGroupId);
+      }
+      const copy = await proposalService.duplicateProposal(batch.primary.id);
+      return {
+        submissionGroupId: copy.submissionGroupId || copy.id,
+        proposals: [copy],
+      };
+    },
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['myProposals'] });
+      showToast(
+        'success',
+        `Duplicated ${res.proposals.length} proposal${res.proposals.length === 1 ? '' : 's'} into a new draft batch.`
+      );
+    },
+    onError: (err: any) => {
+      showToast('error', err?.response?.data?.message || 'Failed to duplicate proposal batch.');
+    },
+  });
+
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => proposalService.deleteProposal(id),
+    mutationFn: async (target: { type: 'SINGLE' | 'BATCH'; id: string }) => {
+      if (target.type === 'BATCH') {
+        await proposalService.deleteBatch(target.id);
+      } else {
+        await proposalService.deleteProposal(target.id);
+      }
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['myProposals'] });
       setDeleteTarget(null);
-      showToast('success', 'Proposal deleted successfully.');
+      showToast('success', 'Deleted successfully.');
     },
     onError: (err: any) => {
-      showToast('error', err?.response?.data?.message || 'Failed to delete proposal.');
+      showToast('error', err?.response?.data?.message || 'Failed to delete.');
     },
   });
 
   const withdrawMutation = useMutation({
-    mutationFn: (id: string) => proposalService.withdrawProposal(id),
-    onSuccess: (updated) => {
+    mutationFn: async (vars: { type: 'SINGLE' | 'BATCH'; id: string }) => {
+      if (vars.type === 'BATCH') {
+        return proposalService.withdrawBatch(vars.id);
+      }
+      const res = await proposalService.withdrawProposal(vars.id);
+      return [res];
+    },
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['myProposals'] });
-      setDetailProposal(updated);
       showToast('success', 'Proposal withdrawn successfully.');
     },
     onError: (err: any) => {
-      showToast('error', err?.response?.data?.message || 'Failed to withdraw proposal.');
+      showToast('error', err?.response?.data?.message || 'Failed to withdraw.');
     },
   });
 
   const sendToSupervisorMutation = useMutation({
     mutationFn: (id: string) => proposalService.sendToSupervisor(id),
-    onSuccess: (updated) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['myProposals'] });
-      setDetailProposal(updated);
-      showToast('success', 'Proposal sent to supervisor for review!');
+      showToast('success', 'Proposal batch sent to supervisor for review!');
     },
     onError: (err: any) => {
-      showToast('error', err?.response?.data?.message || 'Failed to send proposal to supervisor.');
+      showToast('error', err?.response?.data?.message || 'Failed to send to supervisor.');
     },
   });
 
@@ -241,9 +308,31 @@ export const MyProposalsPage: React.FC = () => {
     },
   });
 
+  const cancelInviteMutation = useMutation({
+    mutationFn: (vars: {
+      submissionGroupId?: string;
+      proposalId: string;
+      studentId: string;
+    }) => {
+      if (vars.submissionGroupId) {
+        return proposalService.cancelBatchInvite(vars.submissionGroupId, vars.studentId);
+      }
+      return proposalService.cancelTeamInvite(vars.proposalId, vars.studentId);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['myProposals'] });
+      queryClient.invalidateQueries({ queryKey: ['myTeamInvites'] });
+      showToast('success', 'Team invitation cancelled.');
+    },
+    onError: (err: any) => {
+      showToast('error', err?.response?.data?.message || 'Failed to cancel invitation.');
+    },
+  });
+
   const tabCounts = useMemo(() => {
+    const totalAllCount = allCombinedBatches.reduce((sum, b) => sum + b.items.length, 0);
     const counts: Record<FilterTab, number> = {
-      ALL: proposals.length,
+      ALL: totalAllCount,
       DRAFT: 0,
       AWAITING_TEAM_APPROVAL: 0,
       PENDING: 0,
@@ -251,7 +340,7 @@ export const MyProposalsPage: React.FC = () => {
       ACCEPTED: 0,
       REJECTED: 0,
       WITHDRAWN: 0,
-      TEAM_INVITES: teamInvites.length,
+      TEAM_INVITES: groupedTeamInvites.length,
     };
 
     proposals.forEach((p) => {
@@ -265,26 +354,26 @@ export const MyProposalsPage: React.FC = () => {
     });
 
     return counts;
-  }, [proposals, teamInvites]);
+  }, [allCombinedBatches, proposals, groupedTeamInvites]);
 
-  const readyToSendProposals = useMemo(
+  const readyToSendBatches = useMemo(
     () =>
-      proposals.filter((p) => {
-        if (p.status !== 'AWAITING_TEAM_APPROVAL') return false;
-        const gate = getTeamGateState(p, currentUser?.id);
+      groupedBatches.filter((b) => {
+        if (!b.items.some((i) => i.status === 'AWAITING_TEAM_APPROVAL')) return false;
+        const gate = getTeamGateState(b.primary, currentUser?.id);
         return gate.isCreator && gate.allAccepted;
       }),
-    [proposals, currentUser?.id]
+    [groupedBatches, currentUser?.id]
   );
 
-  const declinedTeamProposals = useMemo(
+  const declinedTeamBatches = useMemo(
     () =>
-      proposals.filter((p) => {
-        if (p.status !== 'AWAITING_TEAM_APPROVAL') return false;
-        const gate = getTeamGateState(p, currentUser?.id);
+      groupedBatches.filter((b) => {
+        if (!b.items.some((i) => i.status === 'AWAITING_TEAM_APPROVAL')) return false;
+        const gate = getTeamGateState(b.primary, currentUser?.id);
         return gate.isCreator && gate.rejected > 0;
       }),
-    [proposals, currentUser?.id]
+    [groupedBatches, currentUser?.id]
   );
 
   const acceptedProjectProposal = useMemo(
@@ -292,42 +381,69 @@ export const MyProposalsPage: React.FC = () => {
     [proposals]
   );
 
-  const filteredAndSortedProposals = useMemo(() => {
+  const hasActivePendingBatch = useMemo(
+    () =>
+      proposals.some(
+        (p) =>
+          p.status === 'AWAITING_TEAM_APPROVAL' ||
+          p.status === 'PENDING' ||
+          p.status === 'REVISION_REQUESTED' ||
+          p.status === 'ACCEPTED'
+      ),
+    [proposals]
+  );
+
+  const filteredAndSortedBatches = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
+    const sourceBatches =
+      activeTab === 'ALL'
+        ? allCombinedBatches
+        : activeTab === 'TEAM_INVITES'
+          ? groupedTeamInvites
+          : groupedBatches;
 
-    const filtered = proposals.filter((p) => {
-      if (activeTab !== 'ALL' && activeTab !== 'TEAM_INVITES') {
-        if (activeTab === 'ACCEPTED') {
-          if (p.status !== 'ACCEPTED' && p.status !== 'COMPLETED') return false;
-        } else if (p.status !== activeTab) {
-          return false;
-        }
-      }
+    const filtered = sourceBatches
+      .map((batch) => {
+        const matchingItems = batch.items.filter((p) => {
+          if (activeTab !== 'ALL' && activeTab !== 'TEAM_INVITES') {
+            if (activeTab === 'ACCEPTED') {
+              if (p.status !== 'ACCEPTED' && p.status !== 'COMPLETED') return false;
+            } else if (p.status !== activeTab) {
+              return false;
+            }
+          }
 
-      if (!q) return true;
+          if (!q) return true;
+          const supName = p.targetTeacherId
+            ? `${p.targetTeacherId.firstName} ${p.targetTeacherId.lastName}`.toLowerCase()
+            : '';
+          const ownerName = p.studentId
+            ? `${p.studentId.firstName} ${p.studentId.lastName}`.toLowerCase()
+            : '';
+          const code = (p.proposalCode || p.id || '').toLowerCase();
+          const cat = (p.category || '').toLowerCase();
+          return (
+            p.title.toLowerCase().includes(q) ||
+            code.includes(q) ||
+            cat.includes(q) ||
+            supName.includes(q) ||
+            ownerName.includes(q)
+          );
+        });
 
-      const supName = p.targetTeacherId
-        ? `${p.targetTeacherId.firstName} ${p.targetTeacherId.lastName}`.toLowerCase()
-        : '';
-      const code = (p.proposalCode || p.id || '').toLowerCase();
-      const cat = (p.category || '').toLowerCase();
-      return (
-        p.title.toLowerCase().includes(q) ||
-        code.includes(q) ||
-        cat.includes(q) ||
-        supName.includes(q)
-      );
-    });
+        return { ...batch, items: matchingItems };
+      })
+      .filter((b) => b.items.length > 0);
 
-    return [...filtered].sort((a, b) => {
+    return filtered.sort((a, b) => {
       if (sortMode === 'TITLE_ASC') {
-        return a.title.localeCompare(b.title);
+        return a.primary.title.localeCompare(b.primary.title);
       }
-      const timeA = new Date(a.updatedAt || a.createdAt).getTime();
-      const timeB = new Date(b.updatedAt || b.createdAt).getTime();
+      const timeA = new Date(a.updatedAt).getTime();
+      const timeB = new Date(b.updatedAt).getTime();
       return sortMode === 'OLDEST' ? timeA - timeB : timeB - timeA;
     });
-  }, [proposals, activeTab, searchTerm, sortMode]);
+  }, [allCombinedBatches, groupedTeamInvites, groupedBatches, activeTab, searchTerm, sortMode]);
 
   const handleCopyCode = async (id: string, code: string) => {
     try {
@@ -339,17 +455,31 @@ export const MyProposalsPage: React.FC = () => {
     }
   };
 
+  const toggleExpanded = (key: string) => {
+    setExpandedKeys((prev) => ({
+      ...prev,
+      [key]: !(prev[key] ?? true),
+    }));
+  };
+
   const tabs: Array<{ key: FilterTab; label: string }> = [
     { key: 'ALL', label: 'All' },
     { key: 'DRAFT', label: 'Drafts' },
     { key: 'AWAITING_TEAM_APPROVAL', label: 'Awaiting Team' },
-    { key: 'PENDING', label: 'Under Review' },
+    { key: 'PENDING', label: 'Submitted' },
     { key: 'REVISION_REQUESTED', label: 'Revision Required' },
     { key: 'ACCEPTED', label: 'Approved' },
     { key: 'REJECTED', label: 'Rejected' },
     { key: 'WITHDRAWN', label: 'Withdrawn' },
     { key: 'TEAM_INVITES', label: 'Team Invites' },
   ];
+
+  const isLoadingView =
+    activeTab === 'TEAM_INVITES'
+      ? loadingInvites
+      : activeTab === 'ALL'
+        ? loadingProposals && loadingInvites
+        : loadingProposals;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 pb-8">
@@ -358,20 +488,25 @@ export const MyProposalsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-heading">My Proposals</h1>
           <p className="mt-1 text-sm text-text">
-            Manage FYP drafts, supervisor submissions, revision requests, and teammate invitations.
+            Manage proposal batches (1–3 ideas), supervisor revisions, and teammate invitations.
           </p>
         </div>
 
         <button
           type="button"
-          disabled={Boolean(acceptedProjectProposal)}
+          disabled={Boolean(acceptedProjectProposal) || hasActivePendingBatch}
           onClick={() => navigate('/student/proposals/new')}
           title={
             acceptedProjectProposal
               ? 'Locked: you are already part of an accepted FYP project'
-              : 'Create a new FYP proposal'
+              : hasActivePendingBatch
+                ? 'You already have an active proposal batch under review'
+                : 'Create a new FYP proposal batch'
           }
-          className="inline-flex h-10 items-center gap-2 rounded-lg bg-main px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer self-start sm:self-auto"
+          className={cn(
+            'inline-flex h-10 items-center gap-2 rounded-lg bg-main px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-main-hover cursor-pointer self-start sm:self-auto',
+            DISABLED_BTN_CLASSES
+          )}
         >
           <Plus className="h-4 w-4" />
           <span>Create New Proposal</span>
@@ -388,9 +523,7 @@ export const MyProposalsPage: React.FC = () => {
                 Active FYP Project Locked — &ldquo;{acceptedProjectProposal.title}&rdquo;
               </p>
               <p className="mt-0.5 text-text">
-                Because your proposal has been accepted, creating or sending new proposals and
-                joining other teams is disabled. Manage your milestones, checklist, and Kanban board
-                inside your shared Project Workspace.
+                Your selected proposal was accepted! Manage milestones and tasks inside your shared Project Workspace.
               </p>
             </div>
           </div>
@@ -406,26 +539,25 @@ export const MyProposalsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Team Approval Notifications for Proposal Creator */}
-      {readyToSendProposals.map((readyProp) => (
+      {/* Ready-to-Send Team Approval Banners */}
+      {readyToSendBatches.map((batch) => (
         <div
-          key={`ready-${readyProp.id}`}
+          key={`ready-${batch.key}`}
           className="flex flex-col justify-between gap-3 rounded-xl border border-success/30 bg-success/10 p-4 sm:flex-row sm:items-center"
         >
           <div className="flex items-start gap-3">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" />
             <div className="text-xs">
               <p className="font-bold text-heading">
-                All teammates have accepted! You can now send your proposal to the supervisor.
+                Ready to submit! Forward your {batch.items.length}-proposal submission to your supervisor.
               </p>
               <p className="mt-0.5 text-text">
-                &ldquo;{readyProp.title}&rdquo; is ready to be forwarded to{' '}
+                Target Supervisor:{' '}
                 <strong className="text-heading">
-                  {readyProp.targetTeacherId
-                    ? `${readyProp.targetTeacherId.firstName} ${readyProp.targetTeacherId.lastName}`
-                    : 'your selected supervisor'}
+                  {batch.primary.targetTeacherId
+                    ? `${batch.primary.targetTeacherId.firstName} ${batch.primary.targetTeacherId.lastName}`
+                    : 'Selected supervisor'}
                 </strong>
-                .
               </p>
             </div>
           </div>
@@ -433,8 +565,11 @@ export const MyProposalsPage: React.FC = () => {
           <button
             type="button"
             disabled={sendToSupervisorMutation.isPending}
-            onClick={() => sendToSupervisorMutation.mutate(readyProp.id)}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-main px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-main-hover disabled:opacity-50 cursor-pointer"
+            onClick={() => sendToSupervisorMutation.mutate(batch.primary.id)}
+            className={cn(
+              'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-main px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-main-hover cursor-pointer',
+              DISABLED_BTN_CLASSES
+            )}
           >
             <Send className="h-3.5 w-3.5" />
             <span>
@@ -444,31 +579,28 @@ export const MyProposalsPage: React.FC = () => {
         </div>
       ))}
 
-      {declinedTeamProposals.map((declinedProp) => (
+      {declinedTeamBatches.map((batch) => (
         <div
-          key={`declined-${declinedProp.id}`}
+          key={`declined-${batch.key}`}
           className="flex flex-col justify-between gap-3 rounded-xl border border-danger/30 bg-danger/10 p-4 sm:flex-row sm:items-center"
         >
           <div className="flex items-start gap-3">
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
             <div className="text-xs">
-              <p className="font-bold text-danger">
-                Team Invitation Declined on &ldquo;{declinedProp.title}&rdquo;
-              </p>
+              <p className="font-bold text-danger">Team Invitation Declined</p>
               <p className="mt-0.5 text-heading">
-                One or more teammates declined your invite. Edit the proposal to remove or replace
-                them before sending to your supervisor.
+                A teammate declined your invite on this batch. Cancel the declined invite or edit your team before sending.
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={() => navigate(`/student/proposals/${declinedProp.id}/edit`)}
+            onClick={() => navigate(`/student/proposals/${batch.primary.id}/edit`)}
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-danger/30 bg-card px-4 text-xs font-semibold text-danger hover:bg-danger/10 cursor-pointer"
           >
             <Pencil className="h-3.5 w-3.5" />
-            <span>Edit Team</span>
+            <span>Edit Batch</span>
           </button>
         </div>
       ))}
@@ -498,7 +630,6 @@ export const MyProposalsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Filter Pill Tabs with Live Counts */}
         <CountFilterTabs
           tabs={tabs.map((tab) => ({
             key: tab.key,
@@ -510,128 +641,11 @@ export const MyProposalsPage: React.FC = () => {
         />
       </div>
 
-      {/* Main Content Area */}
-      {activeTab === 'TEAM_INVITES' ? (
-        loadingInvites ? (
-          <div className="space-y-3">
-            {[1, 2].map((i) => (
-              <div key={i} className="h-28 animate-pulse rounded-xl border border-border bg-card p-5" />
-            ))}
-          </div>
-        ) : teamInvites.length === 0 ? (
-          <div className="rounded-xl border border-border bg-card p-12 text-center">
-            <Users className="mx-auto mb-3 h-10 w-10 text-text/40" />
-            <h2 className="text-base font-bold text-heading">No Incoming Team Invitations</h2>
-            <p className="mt-1 text-xs text-text">
-              When classmates invite you to join their FYP proposal team, invitations will appear here.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {teamInvites.map((inv) => {
-              const myInvite = (inv.invitedStudents || []).find(
-                (entry) =>
-                  (entry.studentId?.id || entry.studentId?._id) === currentUser?.id
-              );
-              const myStatus = myInvite?.status || 'PENDING';
-              const ownerId = inv.studentId?.id || inv.studentId?._id || '';
-              const ownerName = inv.studentId
-                ? `${inv.studentId.firstName} ${inv.studentId.lastName}`
-                : 'Classmate';
-              const supervisorName = inv.targetTeacherId
-                ? `${inv.targetTeacherId.firstName} ${inv.targetTeacherId.lastName}`
-                : 'Unassigned';
-
-              return (
-                <div
-                  key={inv.id}
-                  className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5 shadow-xs sm:flex-row sm:items-center"
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-main">
-                        {inv.proposalCode || `PROP-${inv.id.slice(-4).toUpperCase()}`}
-                      </span>
-                      <span className="rounded-full bg-bg px-2.5 py-0.5 text-[11px] font-medium text-text">
-                        {inv.category || 'Software Engineering'}
-                      </span>
-                    </div>
-                    <h3 className="text-base font-bold text-heading">{inv.title}</h3>
-                    <p className="text-xs text-text">
-                      Invited by{' '}
-                      {ownerId ? (
-                        <Link
-                          to={getStudentProfilePath(currentUser?.role, ownerId, currentUser?.id)}
-                          className="font-bold text-main hover:underline"
-                        >
-                          {ownerName}
-                        </Link>
-                      ) : (
-                        <strong className="text-heading">{ownerName}</strong>
-                      )}{' '}
-                      &bull; Supervisor: <strong className="text-heading">{supervisorName}</strong>
-                    </p>
-                    {inv.technologies && inv.technologies.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {inv.technologies.slice(0, 5).map((tech) => (
-                          <span
-                            key={tech}
-                            className="rounded-full bg-bg px-2.5 py-0.5 text-[11px] font-medium text-heading/80"
-                          >
-                            {tech}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {myStatus === 'PENDING' ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={respondInviteMutation.isPending}
-                          onClick={() =>
-                            respondInviteMutation.mutate({ proposalId: inv.id, decision: 'REJECT' })
-                          }
-                          className="h-9 rounded-lg border border-danger/30 bg-card px-3 text-xs font-semibold text-danger hover:bg-danger/10 cursor-pointer"
-                        >
-                          Reject
-                        </button>
-                        <button
-                          type="button"
-                          disabled={respondInviteMutation.isPending}
-                          onClick={() =>
-                            respondInviteMutation.mutate({ proposalId: inv.id, decision: 'ACCEPT' })
-                          }
-                          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-main px-3.5 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer"
-                        >
-                          <UserPlus className="h-3.5 w-3.5" />
-                          <span>Accept Invite</span>
-                        </button>
-                      </>
-                    ) : (
-                      <span
-                        className={cn(
-                          'rounded-full px-3 py-1 text-xs font-semibold',
-                          myStatus === 'ACCEPTED'
-                            ? 'bg-success/10 text-success'
-                            : 'bg-danger/10 text-danger'
-                        )}
-                      >
-                        {myStatus === 'ACCEPTED' ? 'Joined Team' : 'Declined'}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )
-      ) : loadingProposals ? (
+      {/* Main Content */}
+      {isLoadingView ? (
         <div className="rounded-xl border border-border bg-card p-6 space-y-4">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-16 animate-pulse rounded-lg bg-bg" />
+            <div key={i} className="h-24 animate-pulse rounded-lg bg-bg" />
           ))}
         </div>
       ) : isErrorProposals ? (
@@ -650,18 +664,28 @@ export const MyProposalsPage: React.FC = () => {
             Retry
           </button>
         </div>
-      ) : filteredAndSortedProposals.length === 0 ? (
+      ) : filteredAndSortedBatches.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-12 text-center">
-          <FileText className="mx-auto mb-3 h-11 w-11 text-text/40" />
+          {activeTab === 'TEAM_INVITES' ? (
+            <Users className="mx-auto mb-3 h-10 w-10 text-text/40" />
+          ) : (
+            <FileText className="mx-auto mb-3 h-11 w-11 text-text/40" />
+          )}
           <h2 className="text-base font-bold text-heading">
-            {proposals.length === 0 ? 'No Proposals Yet' : 'No Matching Proposals'}
+            {activeTab === 'TEAM_INVITES'
+              ? 'No Incoming Team Invitations'
+              : proposals.length === 0
+                ? 'No Proposals Yet'
+                : 'No Matching Proposals'}
           </h2>
           <p className="mx-auto mt-1 max-w-md text-xs text-text">
-            {proposals.length === 0
-              ? 'Start drafting your Final Year Project proposal with our 4-step wizard and AI supervisor matching.'
-              : 'Try clearing your search query or switching filter tabs.'}
+            {activeTab === 'TEAM_INVITES'
+              ? 'When classmates invite you to join their FYP proposal batch, invitations will appear here.'
+              : proposals.length === 0
+                ? 'Submit 1–3 FYP proposals to your chosen faculty supervisor.'
+                : 'Try clearing your search query or switching filter tabs.'}
           </p>
-          {proposals.length === 0 && (
+          {activeTab !== 'TEAM_INVITES' && proposals.length === 0 && (
             <button
               type="button"
               onClick={() => navigate('/student/proposals/new')}
@@ -673,498 +697,399 @@ export const MyProposalsPage: React.FC = () => {
           )}
         </div>
       ) : (
-        /* Proposals Table */
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-bg text-[11px] font-bold uppercase tracking-wider text-text">
-                <tr>
-                  <th className="px-5 py-3.5">Proposal</th>
-                  <th className="px-4 py-3.5">Supervisor</th>
-                  <th className="px-4 py-3.5">Status</th>
-                  <th className="px-4 py-3.5">Dates</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
+        <div className="space-y-4">
+          {filteredAndSortedBatches.map((batch) => {
+            const firstItem = batch.primary;
+            const gate = getTeamGateState(firstItem, currentUser?.id);
+            const isExpanded = expandedKeys[batch.key] ?? true;
 
-              <tbody className="divide-y divide-border">
-                {filteredAndSortedProposals.map((p) => {
-                  const code = p.proposalCode || `PROP-${p.id.slice(-4).toUpperCase()}`;
-                  const badge = getStatusBadgeConfig(p.status);
-                  const StatusIcon = badge.Icon;
-                  const gate = getTeamGateState(p, currentUser?.id);
-                  const canEdit =
-                    p.status === 'DRAFT' ||
-                    p.status === 'REVISION_REQUESTED' ||
-                    (p.status === 'AWAITING_TEAM_APPROVAL' && gate.isCreator);
-                  const canDelete =
-                    p.status === 'DRAFT' || p.status === 'REJECTED' || p.status === 'WITHDRAWN';
+            const ownerId = firstItem.studentId?.id || firstItem.studentId?._id || '';
+            const ownerName = firstItem.studentId
+              ? `${firstItem.studentId.firstName} ${firstItem.studentId.lastName}`
+              : 'Classmate';
+            const supervisorName = firstItem.targetTeacherId
+              ? `${firstItem.targetTeacherId.firstName} ${firstItem.targetTeacherId.lastName}`
+              : 'Unassigned';
 
-                  return (
-                    <tr key={p.id} className="transition-colors hover:bg-bg/40">
-                      {/* PROPOSAL COLUMN */}
-                      <td className="px-5 py-4 max-w-xs">
-                        <p className="truncate font-bold text-heading" title={p.title}>
-                          {p.title}
-                        </p>
+            const isDraftBatch = batch.items.every((i) => i.status === 'DRAFT');
+            const isDeletableBatch = batch.items.every(
+              (i) => i.status === 'DRAFT' || i.status === 'REJECTED' || i.status === 'WITHDRAWN'
+            );
+            const canEditBatch =
+              gate.isCreator &&
+              (isDraftBatch || batch.items.some((i) => i.status === 'AWAITING_TEAM_APPROVAL'));
+            const canWithdrawBatch =
+              gate.isCreator &&
+              batch.items.some(
+                (i) => i.status === 'PENDING' || i.status === 'AWAITING_TEAM_APPROVAL'
+              ) &&
+              !batch.items.some((i) => i.status === 'ACCEPTED');
 
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleCopyCode(p.id, code)}
-                            title="Copy proposal ID"
-                            className="inline-flex items-center gap-1 rounded bg-bg px-1.5 py-0.5 font-mono text-[11px] font-medium text-text hover:text-heading cursor-pointer"
-                          >
-                            <span>{code}</span>
-                            {copiedCodeId === p.id ? (
-                              <Check className="h-3 w-3 text-success" />
-                            ) : (
-                              <Copy className="h-3 w-3" />
-                            )}
-                          </button>
+            const myInvite = (firstItem.invitedStudents || []).find(
+              (entry) => (entry.studentId?.id || entry.studentId?._id) === currentUser?.id
+            );
 
-                          {p.category && (
-                            <span className="rounded-full bg-bg px-2.5 py-0.5 text-[11px] font-medium text-heading/80">
-                              {p.category}
-                            </span>
-                          )}
-                        </div>
+            const extraBadges = batch.isInvitationEntry ? (
+              <span className="inline-flex items-center rounded-full border border-main/25 bg-main/10 px-2.5 py-0.5 text-[11px] font-semibold text-main">
+                Invitation
+              </span>
+            ) : undefined;
 
-                        <p className="mt-1 text-[11px] text-text">
-                          {p.projectType || 'Individual FYP'}
-                        </p>
-                      </td>
-
-                      {/* SUPERVISOR COLUMN */}
-                      <td className="px-4 py-4">
-                        {p.targetTeacherId ? (
-                          <div className="flex items-center gap-2.5">
-                            <UserAvatar
-                              firstName={p.targetTeacherId.firstName}
-                              lastName={p.targetTeacherId.lastName}
-                              fallbackInitials="TR"
-                              size="md"
-                              className="h-9 w-9"
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-semibold text-heading">
-                                {p.targetTeacherId.firstName} {p.targetTeacherId.lastName}
-                              </p>
-                              <p className="truncate text-[11px] text-text">
-                                {p.departmentId?.name || 'Faculty Supervisor'}
-                              </p>
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-xs italic text-text">Unassigned</span>
-                        )}
-                      </td>
-
-                      {/* STATUS COLUMN */}
-                      <td className="px-4 py-4">
-                        <span
-                          className={cn(
-                            'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap',
-                            badge.classes
-                          )}
-                        >
-                          <StatusIcon className="h-3.5 w-3.5 shrink-0" />
-                          <span>{badge.label}</span>
-                        </span>
-                        {p.status === 'AWAITING_TEAM_APPROVAL' && gate.total > 0 && (
-                          <p
-                            className={cn(
-                              'mt-1 text-[11px] font-medium whitespace-nowrap',
-                              gate.rejected > 0
-                                ? 'text-danger'
-                                : gate.allAccepted
-                                  ? 'text-success'
-                                  : 'text-text'
-                            )}
-                          >
-                            {gate.rejected > 0
-                              ? `${gate.rejected} declined (${gate.accepted}/${gate.total} accepted)`
-                              : gate.allAccepted
-                                ? `${gate.accepted}/${gate.total} accepted · Ready`
-                                : `${gate.accepted}/${gate.total} teammates accepted`}
-                          </p>
-                        )}
-                      </td>
-
-                      {/* DATES COLUMN */}
-                      <td className="px-4 py-4 whitespace-nowrap">
-                        <p className="text-xs font-bold text-heading">
-                          {formatShortDate(p.updatedAt || p.createdAt)}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-text">
-                          {p.sentAt ? `Sent ${formatShortDate(p.sentAt)}` : 'Not submitted'}
-                        </p>
-                      </td>
-
-                      {/* ACTIONS COLUMN */}
-                      <td className="px-5 py-4 text-right">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                          {p.status === 'AWAITING_TEAM_APPROVAL' && gate.isCreator && (
-                            <button
-                              type="button"
-                              disabled={!gate.allAccepted || sendToSupervisorMutation.isPending}
-                              onClick={() => sendToSupervisorMutation.mutate(p.id)}
-                              title={
-                                gate.allAccepted
-                                  ? 'All teammates accepted — send proposal to supervisor'
-                                  : gate.waitingHint
-                              }
-                              className={cn(
-                                'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors whitespace-nowrap',
-                                gate.allAccepted
-                                  ? 'bg-main text-white hover:bg-main-hover cursor-pointer'
-                                  : 'border border-border bg-bg text-text opacity-65 cursor-not-allowed'
-                              )}
-                            >
-                              <Send className="h-3 w-3" />
-                              <span>
-                                {sendToSupervisorMutation.isPending
-                                  ? 'Sending...'
-                                  : 'Send to Supervisor'}
-                              </span>
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => setDetailProposal(p)}
-                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-main px-2.5 text-xs font-semibold text-white transition-colors hover:bg-main-hover cursor-pointer"
-                          >
-                            <span>Details</span>
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          </button>
-
-                          {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/student/proposals/${p.id}/edit`)}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-xs font-semibold text-heading transition-colors hover:bg-bg cursor-pointer"
-                            >
-                              <Pencil className="h-3 w-3" />
-                              <span>Edit</span>
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            disabled={duplicateMutation.isPending}
-                            onClick={() => duplicateMutation.mutate(p.id)}
-                            title="Duplicate as new draft"
-                            aria-label="Duplicate proposal"
-                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-text transition-colors hover:bg-bg hover:text-heading cursor-pointer"
-                          >
-                            <CopyPlus className="h-3.5 w-3.5" />
-                          </button>
-
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(p)}
-                              title="Delete proposal"
-                              aria-label="Delete proposal"
-                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-danger/20 bg-card text-danger transition-colors hover:bg-danger/10 cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* --- DETAILS MODAL --- */}
-      {detailProposal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-border bg-card p-6 shadow-2xl space-y-5">
-            <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs font-semibold text-main">
-                    {detailProposal.proposalCode ||
-                      `PROP-${detailProposal.id.slice(-4).toUpperCase()}`}
-                  </span>
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                      getStatusBadgeConfig(detailProposal.status).classes
-                    )}
+            const headerActions = batch.isInvitationEntry ? (
+              myInvite?.status === 'PENDING' ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={respondInviteMutation.isPending}
+                    onClick={() =>
+                      respondInviteMutation.mutate({ proposalId: firstItem.id, decision: 'REJECT' })
+                    }
+                    className="h-8 rounded-lg border border-danger/30 bg-card px-3 text-xs font-semibold text-danger hover:bg-danger/10 cursor-pointer"
                   >
-                    {getStatusBadgeConfig(detailProposal.status).label}
-                  </span>
-                </div>
-                <h2 className="mt-1.5 text-lg font-bold text-heading">{detailProposal.title}</h2>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setDetailProposal(null)}
-                className="rounded-lg p-1 text-text hover:bg-bg hover:text-heading cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {/* Revision / Rejection Feedback Banners */}
-            {detailProposal.status === 'REVISION_REQUESTED' && detailProposal.revisionFeedback && (
-              <div className="rounded-xl border border-main/30 bg-main/5 p-4 text-xs">
-                <p className="font-bold text-main">Supervisor Revision Feedback</p>
-                <p className="mt-1 text-heading leading-relaxed">
-                  {detailProposal.revisionFeedback}
-                </p>
-              </div>
-            )}
-
-            {detailProposal.status === 'REJECTED' && detailProposal.rejectionReason && (
-              <div className="rounded-xl border border-danger/30 bg-danger/5 p-4 text-xs">
-                <p className="font-bold text-danger">Rejection Feedback</p>
-                <p className="mt-1 text-heading leading-relaxed">
-                  {detailProposal.rejectionReason}
-                </p>
-              </div>
-            )}
-
-            {detailProposal.status === 'AWAITING_TEAM_APPROVAL' && (() => {
-              const modalGate = getTeamGateState(detailProposal, currentUser?.id);
-              return (
-                <div
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    disabled={respondInviteMutation.isPending}
+                    onClick={() =>
+                      respondInviteMutation.mutate({ proposalId: firstItem.id, decision: 'ACCEPT' })
+                    }
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-main px-3 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    <span>Accept Invite</span>
+                  </button>
+                </>
+              ) : myInvite ? (
+                <span
                   className={cn(
-                    'rounded-xl border p-4 text-xs',
-                    modalGate.rejected > 0
-                      ? 'border-danger/30 bg-danger/5'
-                      : modalGate.allAccepted
-                        ? 'border-success/30 bg-success/10'
-                        : 'border-pending/30 bg-pending/10'
+                    'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                    myInvite.status === 'ACCEPTED'
+                      ? 'bg-success/10 text-success'
+                      : 'bg-danger/10 text-danger'
                   )}
                 >
-                  <p className="font-bold text-heading">
-                    {modalGate.rejected > 0
-                      ? 'Team Invitation Declined'
-                      : modalGate.allAccepted
-                        ? 'All teammates have accepted! You can now send your proposal to the supervisor.'
-                        : modalGate.waitingHint}
-                  </p>
-                  <p className="mt-1 text-text">
-                    {modalGate.rejected > 0
-                      ? 'Edit this proposal to remove or replace the teammate who declined before sending to the supervisor.'
-                      : modalGate.allAccepted
-                        ? 'Click "Send to Supervisor" below to forward this proposal to your chosen faculty supervisor.'
-                        : `Teammate approvals: ${modalGate.accepted} of ${modalGate.total} accepted.`}
-                  </p>
-                </div>
-              );
-            })()}
+                  {myInvite.status === 'ACCEPTED' ? 'Joined Team' : 'Declined'}
+                </span>
+              ) : undefined
+            ) : (
+              <>
+                {gate.isCreator && batch.batchStatus === 'AWAITING_TEAM_APPROVAL' && (
+                  <button
+                    type="button"
+                    disabled={!gate.allAccepted || sendToSupervisorMutation.isPending}
+                    title={gate.waitingHint || 'Send batch to supervisor'}
+                    onClick={() => sendToSupervisorMutation.mutate(firstItem.id)}
+                    className={cn(
+                      'inline-flex h-8 items-center gap-1.5 rounded-lg bg-main px-3 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer',
+                      DISABLED_BTN_CLASSES
+                    )}
+                  >
+                    <Send className="h-3 w-3" />
+                    <span>Send to Supervisor</span>
+                  </button>
+                )}
 
-            {/* Summary & Tech */}
-            <div className="space-y-3 text-xs">
-              <div>
-                <p className="font-bold uppercase tracking-wider text-[11px] text-text">
-                  Project Summary
-                </p>
-                <p className="mt-1 leading-relaxed text-heading">
-                  {detailProposal.summary || detailProposal.abstract || 'No summary provided yet.'}
-                </p>
-              </div>
+                {canEditBatch && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/student/proposals/${firstItem.id}/edit`)}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-heading hover:bg-bg cursor-pointer"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    <span>{isDraftBatch ? 'Resume Draft' : 'Edit Batch'}</span>
+                  </button>
+                )}
 
-              {detailProposal.technologies && detailProposal.technologies.length > 0 && (
-                <div>
-                  <p className="font-bold uppercase tracking-wider text-[11px] text-text">
-                    Technologies
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {detailProposal.technologies.map((tech) => (
-                      <span
-                        key={tech}
-                        className="rounded-full bg-bg px-2.5 py-1 text-xs font-medium text-heading"
-                      >
-                        {tech}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
+                {!acceptedProjectProposal && (
+                  <button
+                    type="button"
+                    disabled={duplicateBatchMutation.isPending}
+                    onClick={() => duplicateBatchMutation.mutate(batch)}
+                    title="Duplicate entire batch as a new draft"
+                    className={cn(
+                      'inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-heading hover:bg-bg cursor-pointer',
+                      DISABLED_BTN_CLASSES
+                    )}
+                  >
+                    <CopyPlus className="h-3.5 w-3.5 text-main" />
+                    <span>Duplicate Batch</span>
+                  </button>
+                )}
 
-              {/* Supervisor & Team */}
-              <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
-                <div className="rounded-lg border border-border bg-bg/50 p-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-text">
-                    Target Supervisor
-                  </p>
-                  <p className="mt-1 font-semibold text-heading">
-                    {detailProposal.targetTeacherId
-                      ? `${detailProposal.targetTeacherId.firstName} ${detailProposal.targetTeacherId.lastName}`
-                      : 'Unassigned'}
-                  </p>
-                  {detailProposal.targetTeacherId?.email && (
-                    <p className="text-[11px] text-text">{detailProposal.targetTeacherId.email}</p>
-                  )}
-                </div>
-
-                <div className="rounded-lg border border-border bg-bg/50 p-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-text">
-                    Team Invitations
-                  </p>
-                  {detailProposal.invitedStudents && detailProposal.invitedStudents.length > 0 ? (
-                    <ul className="mt-1 space-y-1">
-                      {detailProposal.invitedStudents.map((inv, idx) => {
-                        const teammateId = inv.studentId?.id || inv.studentId?._id || '';
-                        const teammateName = `${inv.studentId?.firstName || ''} ${inv.studentId?.lastName || ''}`.trim();
-                        return (
-                          <li key={teammateId || idx} className="flex items-center justify-between gap-2">
-                            {teammateId ? (
-                              <Link
-                                to={getStudentProfilePath(
-                                  currentUser?.role,
-                                  teammateId,
-                                  currentUser?.id
-                                )}
-                                className="truncate font-semibold text-main hover:underline"
-                              >
-                                {teammateName}
-                              </Link>
-                            ) : (
-                              <span className="truncate font-medium text-heading">{teammateName}</span>
-                            )}
-                            <span className="text-[10px] font-bold uppercase text-text">
-                              {inv.status}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <p className="mt-1 text-text">Individual FYP (No teammates invited)</p>
-                  )}
-                </div>
-              </div>
-
-              {/* AI Compatibility Analysis */}
-              {detailProposal.aiAnalysis && (
-                <div className="rounded-xl border border-main/20 bg-main/5 p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 font-bold text-main">
-                      <Sparkles className="h-4 w-4" />
-                      AI Compatibility Analysis
-                    </span>
-                    <span className="rounded-full bg-main px-2.5 py-0.5 text-[11px] font-bold text-white">
-                      {detailProposal.aiAnalysis.matchingScore}% Match
-                    </span>
-                  </div>
-                  <p className="text-heading leading-relaxed">
-                    {detailProposal.aiAnalysis.matchingExplanation}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-              <div>
-                {(detailProposal.status === 'PENDING' ||
-                  (detailProposal.status === 'AWAITING_TEAM_APPROVAL' &&
-                    getTeamGateState(detailProposal, currentUser?.id).isCreator)) && (
+                {canWithdrawBatch && (
                   <button
                     type="button"
                     disabled={withdrawMutation.isPending}
-                    onClick={() => withdrawMutation.mutate(detailProposal.id)}
-                    className="h-9 rounded-lg border border-danger/30 bg-card px-3.5 text-xs font-semibold text-danger hover:bg-danger/10 cursor-pointer"
+                    onClick={() =>
+                      withdrawMutation.mutate(
+                        batch.submissionGroupId
+                          ? { type: 'BATCH', id: batch.submissionGroupId }
+                          : { type: 'SINGLE', id: firstItem.id }
+                      )
+                    }
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-danger/30 bg-card px-3 text-xs font-semibold text-danger hover:bg-danger/10 cursor-pointer"
                   >
-                    {withdrawMutation.isPending ? 'Withdrawing...' : 'Withdraw Proposal'}
+                    <span>Withdraw</span>
                   </button>
                 )}
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {detailProposal.status === 'AWAITING_TEAM_APPROVAL' &&
-                  (() => {
-                    const modalGate = getTeamGateState(detailProposal, currentUser?.id);
-                    if (!modalGate.isCreator) return null;
-                    return (
-                      <button
-                        type="button"
-                        disabled={!modalGate.allAccepted || sendToSupervisorMutation.isPending}
-                        onClick={() => sendToSupervisorMutation.mutate(detailProposal.id)}
-                        title={
-                          modalGate.allAccepted
-                            ? 'Send proposal to supervisor'
-                            : modalGate.waitingHint
-                        }
-                        className={cn(
-                          'inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-colors',
-                          modalGate.allAccepted
-                            ? 'bg-main text-white hover:bg-main-hover cursor-pointer'
-                            : 'border border-border bg-bg text-text opacity-65 cursor-not-allowed'
-                        )}
-                      >
-                        <Send className="h-3.5 w-3.5" />
-                        <span>
-                          {sendToSupervisorMutation.isPending
-                            ? 'Sending...'
-                            : 'Send to Supervisor'}
-                        </span>
-                      </button>
-                    );
-                  })()}
-
-                {(detailProposal.status === 'DRAFT' ||
-                  detailProposal.status === 'REVISION_REQUESTED' ||
-                  (detailProposal.status === 'AWAITING_TEAM_APPROVAL' &&
-                    getTeamGateState(detailProposal, currentUser?.id).isCreator)) && (
+                {isDeletableBatch && gate.isCreator && (
                   <button
                     type="button"
-                    onClick={() => {
-                      const targetId = detailProposal.id;
-                      setDetailProposal(null);
-                      navigate(`/student/proposals/${targetId}/edit`);
-                    }}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-4 text-xs font-semibold text-heading hover:bg-bg cursor-pointer"
+                    onClick={() =>
+                      setDeleteTarget({
+                        type: batch.submissionGroupId ? 'BATCH' : 'SINGLE',
+                        id: batch.submissionGroupId || firstItem.id,
+                        label:
+                          batch.items.length > 1
+                            ? `this ${batch.items.length}-proposal batch`
+                            : `"${firstItem.title}"`,
+                      })
+                    }
+                    aria-label="Delete proposal batch"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-danger/25 bg-card text-danger hover:bg-danger/10 cursor-pointer"
                   >
-                    <Pencil className="h-3.5 w-3.5" />
-                    <span>Edit Proposal</span>
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 )}
+              </>
+            );
 
-                <button
-                  type="button"
-                  onClick={() => setDetailProposal(null)}
-                  className="h-9 rounded-lg border border-border bg-card px-4 text-xs font-semibold text-heading hover:bg-bg cursor-pointer"
-                >
-                  Close
-                </button>
+            // Creator Team Invitations & Cancel Invite Gate Bar
+            const showTeamInvitesBar =
+              gate.isCreator &&
+              (batch.batchStatus === 'AWAITING_TEAM_APPROVAL' || batch.batchStatus === 'DRAFT') &&
+              (firstItem.invitedStudents || []).length > 0;
+
+            const groupBanner = showTeamInvitesBar ? (
+              <div className="flex flex-col gap-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-heading inline-flex items-center gap-1.5">
+                    <Users className="h-3.5 w-3.5 text-main" />
+                    Team Invitations ({gate.accepted}/{gate.total} Accepted)
+                  </span>
+                  {gate.waitingHint && (
+                    <span className="text-[11px] font-medium text-text">{gate.waitingHint}</span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {(firstItem.invitedStudents || []).map((inv, idx) => {
+                    const invUserId = inv.studentId?.id || inv.studentId?._id || '';
+                    const invName = inv.studentId
+                      ? `${inv.studentId.firstName} ${inv.studentId.lastName}`
+                      : 'Teammate';
+                    return (
+                      <div
+                        key={invUserId || idx}
+                        className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5"
+                      >
+                        <UserAvatar
+                          firstName={inv.studentId?.firstName}
+                          lastName={inv.studentId?.lastName}
+                          fallbackInitials="ST"
+                          size="xs"
+                        />
+                        {invUserId ? (
+                          <Link
+                            to={getStudentProfilePath(currentUser?.role, invUserId, currentUser?.id)}
+                            className="font-semibold text-heading hover:text-main hover:underline"
+                          >
+                            {invName}
+                          </Link>
+                        ) : (
+                          <span className="font-semibold text-heading">{invName}</span>
+                        )}
+
+                        <span
+                          className={cn(
+                            'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                            inv.status === 'ACCEPTED'
+                              ? 'bg-success/10 text-success'
+                              : inv.status === 'REJECTED'
+                                ? 'bg-danger/10 text-danger'
+                                : 'bg-pending/10 text-pending'
+                          )}
+                        >
+                          {inv.status}
+                        </span>
+
+                        {inv.status !== 'ACCEPTED' && invUserId && (
+                          <button
+                            type="button"
+                            disabled={cancelInviteMutation.isPending}
+                            onClick={() =>
+                              cancelInviteMutation.mutate({
+                                submissionGroupId: batch.submissionGroupId,
+                                proposalId: firstItem.id,
+                                studentId: invUserId,
+                              })
+                            }
+                            title="Cancel invitation"
+                            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold text-danger hover:bg-danger/10 cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                            <span>Cancel Invite</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          </div>
+            ) : undefined;
+
+            return (
+              <ProposalGroupCard
+                key={batch.key}
+                isExpanded={isExpanded}
+                onToggleExpand={() => toggleExpanded(batch.key)}
+                avatar={
+                  batch.isInvitationEntry
+                    ? {
+                        firstName: firstItem.studentId?.firstName,
+                        lastName: firstItem.studentId?.lastName,
+                        fallbackInitials: 'ST',
+                      }
+                    : {
+                        firstName: firstItem.targetTeacherId?.firstName,
+                        lastName: firstItem.targetTeacherId?.lastName,
+                        fallbackInitials: 'TR',
+                      }
+                }
+                titleNode={
+                  batch.isInvitationEntry ? (
+                    <span className="text-sm font-bold text-heading">
+                      Invited by{' '}
+                      {ownerId ? (
+                        <Link
+                          to={getStudentProfilePath(currentUser?.role, ownerId, currentUser?.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-main hover:underline"
+                        >
+                          {ownerName}
+                        </Link>
+                      ) : (
+                        ownerName
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-sm font-bold text-heading">
+                      Supervisor: {supervisorName}
+                    </span>
+                  )
+                }
+                proposalCount={batch.items.length}
+                batchStatus={batch.batchStatus}
+                extraBadges={extraBadges}
+                metaContent={
+                  batch.isInvitationEntry ? (
+                    <>
+                      <span>Supervisor: {supervisorName}</span>
+                      <span>Updated {formatShortDate(batch.updatedAt)}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Updated {formatShortDate(batch.updatedAt)}</span>
+                      <span>{firstItem.projectType || 'Individual FYP'}</span>
+                    </>
+                  )
+                }
+                headerActions={headerActions}
+                groupBanner={groupBanner}
+                proposals={batch.items}
+                copiedCodeId={copiedCodeId}
+                onCopyCode={handleCopyCode}
+                renderProposalTitle={(p) => (
+                  <Link
+                    to={`/student/proposals/${p.id}`}
+                    className="block text-sm font-bold text-heading hover:text-main hover:underline truncate"
+                  >
+                    {p.title}
+                  </Link>
+                )}
+                renderProposalActions={(p) => (
+                  <>
+                    {gate.isCreator && p.status === 'REVISION_REQUESTED' && (
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/student/proposals/${p.id}/edit`)}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-main px-3 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Edit &amp; Resubmit</span>
+                      </button>
+                    )}
+
+                    <Link
+                      to={`/student/proposals/${p.id}`}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-heading hover:bg-bg"
+                    >
+                      <span>{batch.isInvitationEntry ? 'View Proposal' : 'Details'}</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Link>
+
+                    {!batch.isInvitationEntry && (
+                      <button
+                        type="button"
+                        disabled={duplicateMutation.isPending}
+                        onClick={() => duplicateMutation.mutate(p.id)}
+                        title="Duplicate as draft"
+                        aria-label="Duplicate proposal"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-text hover:bg-bg hover:text-heading cursor-pointer"
+                      >
+                        <CopyPlus className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </>
+                )}
+                renderProposalFooter={(p) => {
+                  const notes = p.revisionNotes || p.revisionFeedback;
+                  return (
+                    <>
+                      {p.status === 'REVISION_REQUESTED' && notes && (
+                        <div className="flex items-start gap-2.5 rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs dark:border-blue-500/25 dark:bg-blue-500/10">
+                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                          <div>
+                            <span className="font-bold text-blue-900 dark:text-blue-300">
+                              Supervisor Revision Notes:
+                            </span>{' '}
+                            <span className="text-heading">{notes}</span>
+                          </div>
+                        </div>
+                      )}
+
+                      {p.status === 'REJECTED' && p.rejectionReason && (
+                        <div className="rounded-lg border border-rose-200 bg-rose-50/60 p-3 text-xs dark:border-rose-500/25 dark:bg-rose-500/10">
+                          <span className="font-bold text-rose-800 dark:text-rose-300">
+                            Rejection Note:
+                          </span>{' '}
+                          <span className="text-heading">{p.rejectionReason}</span>
+                        </div>
+                      )}
+                    </>
+                  );
+                }}
+              />
+            );
+          })}
         </div>
       )}
 
-      {/* --- DELETE CONFIRMATION MODAL --- */}
+      {/* Delete Confirmation Modal */}
       {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
+        <FormModal
+          isOpen={Boolean(deleteTarget)}
+          onClose={() => !deleteMutation.isPending && setDeleteTarget(null)}
+          title="Delete Proposal Batch?"
+          maxWidthClass="max-w-sm"
         >
-          <div className="w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-xl">
-            <h3 className="text-base font-bold text-heading">Delete Proposal?</h3>
-            <p className="mt-2 text-xs leading-relaxed text-text">
-              Are you sure you want to permanently delete &ldquo;{deleteTarget.title}&rdquo;? This
-              action cannot be undone.
+          <div className="space-y-4">
+            <p className="text-xs leading-relaxed text-text">
+              Are you sure you want to permanently delete {deleteTarget.label}? This action cannot be undone.
             </p>
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 disabled={deleteMutation.isPending}
@@ -1176,22 +1101,27 @@ export const MyProposalsPage: React.FC = () => {
               <button
                 type="button"
                 disabled={deleteMutation.isPending}
-                onClick={() => deleteMutation.mutate(deleteTarget.id)}
-                className="h-9 rounded-lg bg-danger px-4 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
+                onClick={() =>
+                  deleteMutation.mutate({ type: deleteTarget.type, id: deleteTarget.id })
+                }
+                className={cn(
+                  'h-9 rounded-lg bg-danger px-4 text-xs font-semibold text-white hover:opacity-90 cursor-pointer',
+                  DISABLED_BTN_CLASSES
+                )}
               >
                 {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </div>
-        </div>
+        </FormModal>
       )}
 
-      {/* --- TOAST --- */}
+      {/* Toast */}
       {toast && (
         <div
           role="status"
           className={cn(
-            'fixed bottom-5 right-5 z-50 flex items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-semibold shadow-lg',
+            'fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold shadow-lg',
             toast.type === 'success'
               ? 'border-success/30 bg-card text-success'
               : 'border-danger/30 bg-card text-danger'
@@ -1203,14 +1133,6 @@ export const MyProposalsPage: React.FC = () => {
             <AlertCircle className="h-4 w-4 shrink-0" />
           )}
           <span className="text-heading">{toast.message}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            className="ml-1 text-text hover:text-heading cursor-pointer"
-          >
-            <BrainCircuit className="hidden h-3 w-3" />
-            <X className="h-3.5 w-3.5" />
-          </button>
         </div>
       )}
     </div>

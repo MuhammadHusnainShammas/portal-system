@@ -423,7 +423,7 @@ export const TeacherDetailPage: React.FC = () => {
                   state: { supervisorId: teacherUserId },
                 })
               }
-              className="mt-5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-main px-4 text-xs font-semibold text-white transition-colors hover:bg-main-hover disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+              className="mt-5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-main px-4 text-xs font-semibold text-white transition-colors hover:bg-main-hover cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
             >
               <Send className="h-3.5 w-3.5" />
               <span>Propose FYP to This Supervisor</span>

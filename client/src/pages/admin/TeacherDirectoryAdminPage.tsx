@@ -74,20 +74,20 @@ export const TeacherDirectoryAdminPage: React.FC = () => {
     switch (status) {
       case 'VERIFIED':
         return (
-          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 flex items-center gap-1">
-            <CheckCircle2 className="h-3 w-3 text-emerald-600" /> Verified
+          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25 flex items-center gap-1">
+            <CheckCircle2 className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> Verified
           </Badge>
         );
       case 'REJECTED':
         return (
-          <Badge className="bg-rose-100 text-rose-800 border-rose-200 flex items-center gap-1">
-            <AlertCircle className="h-3 w-3 text-rose-600" /> Rejected
+          <Badge className="bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/25 flex items-center gap-1">
+            <AlertCircle className="h-3 w-3 text-rose-600 dark:text-rose-400" /> Rejected
           </Badge>
         );
       default:
         return (
-          <Badge variant="outline" className="text-amber-700 border-amber-300 bg-amber-50 flex items-center gap-1">
-            <Clock className="h-3 w-3 text-amber-600" /> Pending Review
+          <Badge variant="outline" className="text-amber-700 border-amber-300 bg-amber-50 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/25 flex items-center gap-1">
+            <Clock className="h-3 w-3 text-amber-600 dark:text-amber-400" /> Pending Review
           </Badge>
         );
     }
@@ -272,8 +272,8 @@ export const TeacherDirectoryAdminPage: React.FC = () => {
             </div>
 
             {/* Verification Action Box */}
-            <div className="p-4 bg-purple-50/60 border border-purple-100 rounded-xl space-y-3">
-              <h4 className="text-xs font-bold text-purple-900 uppercase">
+            <div className="p-4 bg-purple-50/60 border border-purple-100 dark:bg-purple-500/10 dark:border-purple-500/20 rounded-xl space-y-3">
+              <h4 className="text-xs font-bold text-purple-900 dark:text-purple-300 uppercase">
                 Administrator Verification Decision
               </h4>
               <div>

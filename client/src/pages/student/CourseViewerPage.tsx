@@ -78,9 +78,9 @@ export const CourseViewerPage: React.FC = () => {
           <span>Back to My Courses</span>
         </Button>
 
-        <Card className="border-rose-200 bg-rose-50/50">
+        <Card className="border-rose-200 bg-rose-50/50 dark:border-rose-500/25 dark:bg-rose-500/10">
           <CardContent className="p-8 text-center">
-            <AlertCircle className="h-12 w-12 mx-auto text-rose-600 mb-3" />
+            <AlertCircle className="h-12 w-12 mx-auto text-rose-600 dark:text-rose-400 mb-3" />
             <h2 className="text-lg font-bold text-slate-900 mb-1">Access Restricted</h2>
             <p className="text-sm text-slate-600 max-w-md mx-auto mb-4">{errorMsg}</p>
             <Button
@@ -238,7 +238,7 @@ export const CourseViewerPage: React.FC = () => {
                       href={mat.fileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 font-semibold text-xs transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-blue-500/15 dark:text-blue-300 dark:hover:bg-blue-500/25 dark:border dark:border-blue-500/20 font-semibold text-xs transition-colors"
                     >
                       <span>Open / Download</span>
                       <ExternalLink className="h-3.5 w-3.5" />

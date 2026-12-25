@@ -76,9 +76,9 @@ export const LoginPage: React.FC = () => {
           </p>
         </div>
 
-        <Card className="shadow-xl border-amber-200/50 dark:border-amber-500/20 riphah-glass">
-          <CardHeader className="pb-4 border-b border-slate-100 dark:border-slate-800/80">
-            <CardTitle className="text-lg text-slate-900 dark:text-amber-300 font-serif">Campus Account Sign In</CardTitle>
+        <Card className="shadow-xl border-amber-200/50 dark:border-border riphah-glass">
+          <CardHeader className="pb-4 border-b border-slate-100 dark:border-border">
+            <CardTitle className="text-lg text-slate-900 dark:text-heading font-serif">Campus Account Sign In</CardTitle>
             <CardDescription className="text-xs">
               Portal authentication for Students, Faculty & University Administration
             </CardDescription>
@@ -133,7 +133,7 @@ export const LoginPage: React.FC = () => {
                     type="email"
                     {...register('email')}
                     placeholder="student@riphah.edu.pk"
-                    className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-sm placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]"
                   />
                 </div>
                 {errors.email && (
@@ -153,12 +153,12 @@ export const LoginPage: React.FC = () => {
                     type={showPassword ? 'text' : 'password'}
                     {...register('password')}
                     placeholder="••••••••••••"
-                    className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-10 text-sm placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-10 text-sm placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 dark:text-zinc-400 dark:hover:text-zinc-200"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -194,7 +194,7 @@ export const LoginPage: React.FC = () => {
               </Link>
             </p>
 
-            <div className="mt-4 rounded-lg bg-slate-50/80 border border-slate-200/80 p-3 text-left w-full space-y-1.5 dark:bg-slate-900/60 dark:border-slate-800">
+            <div className="mt-4 rounded-lg bg-slate-50/80 border border-slate-200/80 p-3 text-left w-full space-y-1.5 dark:bg-[#161616] dark:border-[#262626]">
               <p className="font-bold text-[11px] text-amber-800 dark:text-amber-400 uppercase tracking-wider font-serif">
                 Quick Demo Access:
               </p>
@@ -202,21 +202,21 @@ export const LoginPage: React.FC = () => {
                 <Badge
                   variant="outline"
                   onClick={() => handleFillDemo('student@nust.edu.pk', 'Student@2026!')}
-                  className="cursor-pointer bg-white hover:bg-amber-50 border-amber-300 text-slate-800 text-[10px] dark:bg-slate-800 dark:border-amber-500/40 dark:text-amber-300"
+                  className="cursor-pointer bg-white hover:bg-amber-50 border-amber-300 text-slate-800 text-[10px] dark:bg-[#1a1a1a] dark:border-amber-500/30 dark:text-amber-300 dark:hover:bg-amber-500/15"
                 >
                   Student Portal
                 </Badge>
                 <Badge
                   variant="outline"
                   onClick={() => handleFillDemo('teacher@nust.edu.pk', 'Teacher@2026!')}
-                  className="cursor-pointer bg-white hover:bg-emerald-50 border-emerald-300 text-emerald-800 text-[10px] dark:bg-slate-800 dark:border-emerald-600/50 dark:text-emerald-300"
+                  className="cursor-pointer bg-white hover:bg-emerald-50 border-emerald-300 text-emerald-800 text-[10px] dark:bg-[#1a1a1a] dark:border-emerald-500/30 dark:text-emerald-300 dark:hover:bg-emerald-500/15"
                 >
                   Faculty Portal
                 </Badge>
                 <Badge
                   variant="outline"
                   onClick={() => handleFillDemo('admin@nust.edu.pk', 'Admin@Secure2026!')}
-                  className="cursor-pointer bg-white hover:bg-sky-50 border-sky-300 text-sky-800 text-[10px] dark:bg-slate-800 dark:border-sky-600/50 dark:text-sky-300"
+                  className="cursor-pointer bg-white hover:bg-sky-50 border-sky-300 text-sky-800 text-[10px] dark:bg-[#1a1a1a] dark:border-blue-500/30 dark:text-blue-300 dark:hover:bg-blue-500/15"
                 >
                   Admin Console
                 </Badge>
