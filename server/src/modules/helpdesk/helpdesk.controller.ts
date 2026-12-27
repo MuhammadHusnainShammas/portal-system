@@ -6,8 +6,14 @@ export class HelpDeskController {
   public static async chat(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const universityId = req.user!.universityId;
-      const { message } = req.body;
-      const result = await HelpDeskService.processChatMessage(universityId, message);
+      const callerRole = req.user!.role;
+      const { message, history } = req.body;
+      const result = await HelpDeskService.processChatMessage(
+        universityId,
+        message,
+        history,
+        callerRole
+      );
       ApiResponse.success(res, 'AI Assistant processed message', result);
     } catch (error) {
       next(error);

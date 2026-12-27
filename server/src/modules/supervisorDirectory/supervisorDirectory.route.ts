@@ -6,6 +6,7 @@ import { UserRole } from '../../constants/roles.js';
 import {
   updateSupervisorAvailabilitySchema,
   adminVerifySupervisorSchema,
+  adminCreateSupervisorSchema,
 } from './supervisorDirectory.validator.js';
 
 const router = Router();
@@ -23,6 +24,21 @@ router.patch(
   requireRole([UserRole.TEACHER]),
   validateRequest(updateSupervisorAvailabilitySchema),
   SupervisorDirectoryController.updateMyAvailability
+);
+
+router.get(
+  '/eligible-faculty',
+  authenticateToken,
+  requireRole([UserRole.ADMIN]),
+  SupervisorDirectoryController.getEligibleFaculty
+);
+
+router.post(
+  '/',
+  authenticateToken,
+  requireRole([UserRole.ADMIN]),
+  validateRequest(adminCreateSupervisorSchema),
+  SupervisorDirectoryController.adminCreateSupervisor
 );
 
 router.patch(

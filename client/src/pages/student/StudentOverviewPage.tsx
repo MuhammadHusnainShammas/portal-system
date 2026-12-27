@@ -212,11 +212,11 @@ export const StudentOverviewPage: React.FC = () => {
           />
           <DashboardActionCard
             variant="quick"
-            title="Courses"
-            description="Access registered courses, lecture slides, and study materials."
+            title="Academic Programs"
+            description="Browse degree programs and semester-wise schemes of studies."
             icon={BookOpen}
             tone="blue"
-            to="/student/courses"
+            to="/student/academic-programs"
           />
           <DashboardActionCard
             variant="quick"

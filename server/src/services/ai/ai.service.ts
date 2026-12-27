@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { GoogleGenAI } from '@google/genai';
 import { logger } from '../../utils/logger.js';
 import { ENV } from '../../config/env.js';
+import { AppError } from '../../utils/AppError.js';
 
 export interface ProposalAnalysisInput {
   title: string;
@@ -255,5 +257,204 @@ export class AIService {
       const fallback = new DeterministicAIProvider();
       return fallback.analyzeProposal(input);
     }
+  }
+
+  private static readonly GEMINI_CHAT_MODELS = [
+    'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen',
+  ] as const;
+
+  private static normalizeAlternatingSteps(
+    history: Array<{ role: 'user' | 'assistant'; text: string }>,
+    latestMessage: string
+  ):
+    | string
+    | Array<
+        | { type: 'user_input'; content: Array<{ type: 'text'; text: string }> }
+        | { type: 'model_output'; content: Array<{ type: 'text'; text: string }> }
+      > {
+    const merged: Array<{ role: 'user' | 'assistant'; text: string }> = [];
+
+    for (const item of history.slice(-12)) {
+      const clean = (item.text || '').trim();
+      if (!clean) continue;
+
+      // History passed to Gemini cannot start with a model/assistant turn
+      if (merged.length === 0 && item.role === 'assistant') {
+        continue;
+      }
+
+      const prev = merged[merged.length - 1];
+      if (prev && prev.role === item.role) {
+        prev.text = `${prev.text}\n\n${clean}`;
+      } else {
+        merged.push({ role: item.role, text: clean });
+      }
+    }
+
+    const latestClean = latestMessage.trim();
+    const last = merged[merged.length - 1];
+    if (last && last.role === 'user') {
+      last.text = `${last.text}\n\n${latestClean}`;
+    } else {
+      merged.push({ role: 'user', text: latestClean });
+    }
+
+    if (merged.length <= 1) {
+      return merged[0]?.text || latestClean;
+    }
+
+    return merged.map((entry) => ({
+      type: entry.role === 'user' ? ('user_input' as const) : ('model_output' as const),
+      content: [{ type: 'text' as const, text: entry.text }],
+    }));
+  }
+
+  private static buildPortalSystemInstruction(
+    callerRole?: string,
+    faqSnippets: Array<{ question: string; answer: string }> = []
+  ): string {
+    const faqBlock =
+      faqSnippets.length > 0
+        ? `\n\nInstitutional FAQ Reference:\n${faqSnippets
+            .slice(0, 8)
+            .map((f, i) => `${i + 1}. Q: ${f.question}\n   A: ${f.answer}`)
+            .join('\n')}`
+        : '';
+
+    return [
+      'You are the SmartUni / Riphah International University Portal AI Assistant.',
+      callerRole ? `The currently signed-in user has role: ${callerRole}.` : '',
+      '',
+      'Your Capabilities & Guidelines:',
+      '1. General Academic & Educational Help: Answer general academic, study, programming, research, FYP writing, math, and educational questions clearly, accurately, and encouragingly.',
+      '2. Portal Module Guidance: Guide users accurately on how to use the portal features:',
+      '   - Proposals (Student: /student/proposals, Wizard: /student/proposals/new; Teacher: /teacher/proposals):',
+      '     * 5-step Proposal Wizard: (1) Select Supervisor -> (2) Choose Proposal Count (1, 2, or 3 proposals in a batch) -> (3) Fill Proposals (inline + Add New Proposal / Remove Proposal tabs) -> (4) Invite Team (search classmates, send invites, or Cancel Invite on pending/declined invites) -> (5) Review & Submit.',
+      '     * Drafts auto-save as you switch tabs or steps. You can duplicate a single proposal or Duplicate Batch to clone an entire 1-3 proposal batch into a new draft.',
+      '     * Team approval gate: when teammates are invited, they must accept in Team Invites / All tab before the creator can click Send to Supervisor.',
+      '     * Supervisors review grouped batches: accepting one proposal automatically rejects sibling proposals in the same batch and creates the shared Project Workspace; teachers can also Request Revision or Reject All on the batch.',
+      '   - Project Workspace (Student: /student/project; Teacher: /teacher/projects):',
+      '     * Global FYP Milestones are managed by Admin with strict status colors; students mark milestones done with completion date while teachers have read-only oversight.',
+      '     * Includes a Kanban task board and Calendar view switcher.',
+      '   - Teachers / Supervisors (/student/teachers): Browse teacher profiles, designations, research expertise/publications, and available FYP supervision slots.',
+      '   - CGPA Tracking & Courses (/student/cgpa-tracking, /student/courses): Track semester grades (including custom decimal grade points) & credit hours with live SGPA/CGPA charts; access enrolled LMS courses, materials, and announcements.',
+      '   - Forum (/student/forum, /teacher/forum, /admin/forum): Academic discussions, upvotes/downvotes, threaded replies, and the Student privacy setting to show only Roll Number instead of name.',
+      '   - Todo Calendar & Support (/student/todo-calendar, /student/support): Personal tasks synced with academic deadlines, plus raising Support Tickets (including Profile Change requests for locked identity fields like name, roll number, department, and program).',
+      '   - Settings (/student/settings, /teacher/settings, /admin/settings): Categorized tabs for Account, Security (change password), Privacy, Blocked Users (manage blocked accounts), and Preferences (Light/Dark Mode).',
+      '3. Data Honesty: You do NOT have direct access to live private user database records (like a user’s personal marks, ticket status, or private proposal records). Never invent personal records; guide the user to the exact portal page instead.',
+      '4. Language & Tone: Respond in the same language the user writes in (e.g., English or Roman Urdu). Keep responses clear, helpful, and concise.',
+      faqBlock,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  /**
+   * Generates a conversational reply using the Google Gemini Interactions API.
+   * Returns null when Gemini is not configured (allowing clean fallback to FAQ/mock).
+   * Throws descriptive AppError on 429 rate limits, invalid configuration, or network outages.
+   */
+  public static async generatePortalChatReply(params: {
+    message: string;
+    history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+    callerRole?: string;
+    faqSnippets?: Array<{ question: string; answer: string }>;
+  }): Promise<string | null> {
+    const apiKey = ENV.GEMINI_API_KEY?.trim();
+    if (ENV.AI_PROVIDER !== 'gemini' || !apiKey) {
+      return null;
+    }
+
+    const ai = new GoogleGenAI({ apiKey });
+    const systemInstruction = this.buildPortalSystemInstruction(
+      params.callerRole,
+      params.faqSnippets
+    );
+    const input = this.normalizeAlternatingSteps(params.history || [], params.message);
+
+    let lastStatus = 0;
+    let lastRawMessage = '';
+
+    for (const model of this.GEMINI_CHAT_MODELS) {
+      try {
+        const interaction = await ai.interactions.create(
+          {
+            model,
+            system_instruction: systemInstruction,
+            input,
+            generation_config: {
+              max_output_tokens: 1024,
+            },
+            store: false,
+          },
+          { timeout_ms: 15000 }
+        );
+
+        const directText = interaction.output_text?.trim();
+        if (directText) {
+          return directText;
+        }
+
+        const fallbackTextParts = (interaction.steps || [])
+          .filter((s: any) => s.type === 'model_output' && Array.isArray(s.content))
+          .flatMap((s: any) => s.content)
+          .filter((c: any) => c?.type === 'text' && typeof c.text === 'string')
+          .map((c: any) => c.text.trim())
+          .filter(Boolean);
+
+        if (fallbackTextParts.length > 0) {
+          return fallbackTextParts.join('\n');
+        }
+
+        logger.warn('[AIService] Gemini chat attempt returned empty output', { model });
+      } catch (error: any) {
+        const status = Number(error?.status ?? error?.statusCode ?? error?.cause?.status ?? 0);
+        const code = error?.code ?? error?.errorCode ?? undefined;
+        const causeCode = error?.cause?.code ?? undefined;
+        const rawMessage = error instanceof Error ? error.message : String(error);
+
+        lastStatus = status;
+        lastRawMessage = rawMessage;
+
+        logger.warn('[AIService] Gemini chat request failed', {
+          model,
+          status: status || 'unknown',
+          code,
+          causeCode,
+          message: rawMessage,
+        });
+
+        // Auth errors fail fast (returning 503 so frontend does not misinterpret 401 as expired user JWT)
+        if (
+          status === 401 ||
+          status === 403 ||
+          /api[_ ]?key|unauthenticated|permission_denied/i.test(rawMessage)
+        ) {
+          throw new AppError(
+            'AI service configuration error. Please check the server API key.',
+            503,
+            'AI_AUTH_ERROR'
+          );
+        }
+      }
+    }
+
+    if (
+      lastStatus === 429 ||
+      /rate limit|quota|resource_exhausted|429/i.test(lastRawMessage)
+    ) {
+      throw new AppError(
+        'AI assistant is temporarily busy (rate limit reached). Please wait a moment and try again.',
+        429,
+        'AI_RATE_LIMITED'
+      );
+    }
+
+    throw new AppError(
+      'Unable to reach the AI service right now. Please try again shortly.',
+      503,
+      'AI_UNAVAILABLE'
+    );
   }
 }

@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import { FAQ, IFAQ, FAQCategory } from '../../models/FAQ.js';
 import { SupportTicket, ISupportTicket, TicketStatus, TicketPriority } from '../../models/SupportTicket.js';
+import { AIService } from '../../services/ai/ai.service.js';
 import {
   CreateTicketInput,
   UpdateTicketInput,
@@ -14,6 +15,7 @@ export interface ChatResponse {
   question?: string;
   category?: string;
   confidence?: number;
+  provider?: 'gemini' | 'mock';
   suggestOpenTicket: boolean;
   relatedQuestions?: string[];
 }
@@ -43,21 +45,21 @@ const DEFAULT_KNOWLEDGE_BASE = [
   {
     question: 'How do I submit an FYP proposal and choose a supervisor?',
     answer:
-      'Go to "Submit FYP Proposal" in the sidebar. You can browse active faculty research domains, review capacity quotas, and select your preferred supervisor. Our AI engine computes a topic compatibility score to optimize your supervisor match.',
+      'Go to "Proposals" in the sidebar and click "Create New Proposal". In the 5-step wizard, choose a supervisor, select 1–3 proposals for your batch, fill in titles/summaries/technologies, invite optional teammates, and submit.',
     category: FAQCategory.ACADEMICS,
     keywords: ['fyp', 'proposal', 'supervisor', 'thesis', 'project', 'research', 'advisor', 'submission'],
   },
   {
-    question: 'How can I enroll in courses for the current semester?',
+    question: 'How can I access my enrolled courses and study materials?',
     answer:
-      'Under "My Courses & LMS", browse available course offerings for your degree program. Click "Enroll" to register. Note that courses must be offered within the active academic semester term.',
+      'Under "Courses", open any registered course to browse lecture slides, notes, reference videos, announcements, and assignments uploaded by your instructor.',
     category: FAQCategory.ACADEMICS,
     keywords: ['course', 'enroll', 'enrollment', 'registration', 'classes', 'credits', 'lms'],
   },
   {
-    question: 'Where can I view my official academic transcript and CGPA?',
+    question: 'Where can I track my CGPA and semester grades?',
     answer:
-      'Navigate to "My Transcript & CGPA" in the student menu. You will find your term-by-term SGPA, cumulative CGPA (out of 4.00), credit hours attempted versus earned, and an official printable transcript layout.',
+      'Navigate to "CGPA Tracking" in the student menu to record semester courses, credit hours, and grades (including custom decimal grade points) and view your cumulative GPA progression.',
     category: FAQCategory.ACADEMICS,
     keywords: ['transcript', 'cgpa', 'gpa', 'grades', 'marks', 'exam', 'results', 'academic standing'],
   },
@@ -130,31 +132,51 @@ export class HelpDeskService {
   }
 
   /**
-   * AI Chatbot NLP Matching Engine
+   * AI Chatbot Engine (Live Gemini API when configured, deterministic FAQ fallback otherwise)
    */
   public static async processChatMessage(
     universityId: string,
-    userMessage: string
+    userMessage: string,
+    history: Array<{ role: 'user' | 'assistant'; text: string }> = [],
+    callerRole?: string
   ): Promise<ChatResponse> {
     // Ensure university has baseline FAQs
     await this.ensureSeedFAQs(universityId);
+
+    // Query active FAQs for tenant (used as grounding context for Gemini AND fallback matcher)
+    const faqs = await FAQ.find({
+      universityId: new Types.ObjectId(universityId),
+      isActive: true,
+    }).lean();
+
+    const geminiAnswer = await AIService.generatePortalChatReply({
+      message: userMessage,
+      history,
+      callerRole,
+      faqSnippets: faqs.map((f) => ({ question: f.question, answer: f.answer })),
+    });
+
+    if (geminiAnswer) {
+      return {
+        answer: geminiAnswer,
+        matched: true,
+        category: 'GEMINI_AI',
+        provider: 'gemini',
+        suggestOpenTicket: false,
+      };
+    }
 
     const inputKeywords = this.extractKeywords(userMessage);
 
     if (inputKeywords.length === 0) {
       return {
         answer:
-          'Hello! I am your SmartUni AI Assistant. You can ask me about fee challans, course enrollments, FYP proposals, transcripts, exams, or open a support ticket with university staff.',
+          'Hello! I am your SmartUni AI Assistant. You can ask me about FYP proposals, project milestones, courses, CGPA tracking, the campus forum, or support tickets.',
         matched: true,
+        provider: 'mock',
         suggestOpenTicket: false,
       };
     }
-
-    // Query active FAQs for tenant
-    const faqs = await FAQ.find({
-      universityId: new Types.ObjectId(universityId),
-      isActive: true,
-    }).lean();
 
     let bestFaq: IFAQ | null = null;
     let highestScore = 0;
@@ -210,6 +232,7 @@ export class HelpDeskService {
         question: bestFaq.question,
         category: bestFaq.category,
         confidence: Math.min(Math.round((highestScore / (inputKeywords.length * 2)) * 100), 98),
+        provider: 'mock',
         suggestOpenTicket: false,
         relatedQuestions: related.length > 0 ? related : undefined,
       };
@@ -218,13 +241,14 @@ export class HelpDeskService {
     // Fallback response advising ticket creation
     return {
       answer:
-        "I could not find a definitive answer for your question in our academic knowledge base. If this requires staff review, please open a Support Ticket using the form on the right and our university administrative team will respond.",
+        "I could not find a definitive answer for your question in our academic knowledge base. If this requires staff review, please open a Support Ticket from the Support section and our university team will respond.",
       matched: false,
+      provider: 'mock',
       suggestOpenTicket: true,
       relatedQuestions: [
-        'How do I generate and pay my semester fee challan?',
         'How do I submit an FYP proposal and choose a supervisor?',
-        'How can I enroll in courses for the current semester?',
+        'Where can I track my CGPA and semester grades?',
+        'How can I access my enrolled courses and study materials?',
       ],
     };
   }

@@ -76,6 +76,12 @@ const getActiveRouteTitle = (pathname: string, role?: 'ADMIN' | 'TEACHER' | 'STU
   if (pathname.startsWith('/student/teachers/')) {
     return 'Teacher Profile';
   }
+  if (/^\/(student|teacher|admin)\/academic-programs\/[^/]+$/.test(pathname)) {
+    return 'Scheme of Studies';
+  }
+  if (/^\/(student|teacher|admin)\/academic-programs\/?$/.test(pathname)) {
+    return 'Academic Programs';
+  }
   if (pathname.startsWith('/student/courses/')) {
     return 'Course Viewer';
   }

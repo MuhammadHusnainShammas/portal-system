@@ -166,12 +166,12 @@ export const AdminOverviewPage: React.FC = () => {
             to="/admin/semesters"
           />
           <DashboardActionCard
-            title="Courses"
-            description="Course catalog, credit hours, and faculty assignments."
+            title="Academic Programs"
+            description="Manage degree programs, faculties, and semester schemes of studies."
             icon={BookOpen}
             tone="amber"
-            stat={`${kpi?.academics.totalActiveCourses ?? 0} active`}
-            to="/admin/courses"
+            stat="Schemes of Studies"
+            to="/admin/academic-programs"
           />
           <DashboardActionCard
             title="User Approvals"

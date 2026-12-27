@@ -90,6 +90,28 @@ export interface ResearchPublication {
   updatedAt?: string;
 }
 
+export interface EligibleFacultyOption {
+  teacherProfileId: string;
+  userId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  designation: string;
+  employeeId?: string;
+  departmentId: string;
+  departmentName: string;
+  departmentCode: string;
+  currentSupervisorStatus: VerificationStatus | null;
+}
+
+export interface CreateSupervisorInput {
+  teacherId: string;
+  maximumSupervisionCapacity: number;
+  eligibleDegreeLevels: DegreeLevel[];
+  isAvailableForSupervision: boolean;
+  isActive: boolean;
+}
+
 export interface ResearchProject {
   id: string;
   _id?: string;
@@ -111,6 +133,28 @@ export interface ResearchProject {
   verifiedAt?: string;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface EligibleFacultyOption {
+  teacherProfileId: string;
+  userId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  designation: string;
+  employeeId?: string;
+  departmentId: string;
+  departmentName: string;
+  departmentCode: string;
+  currentSupervisorStatus: VerificationStatus | null;
+}
+
+export interface CreateSupervisorInput {
+  teacherId: string;
+  maximumSupervisionCapacity: number;
+  eligibleDegreeLevels: DegreeLevel[];
+  isAvailableForSupervision: boolean;
+  isActive: boolean;
 }
 
 export interface SupervisorProfile {
@@ -140,4 +184,26 @@ export interface SupervisorProfile {
   verifiedAt?: string;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface EligibleFacultyOption {
+  teacherProfileId: string;
+  userId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  designation: string;
+  employeeId?: string;
+  departmentId: string;
+  departmentName: string;
+  departmentCode: string;
+  currentSupervisorStatus: VerificationStatus | null;
+}
+
+export interface CreateSupervisorInput {
+  teacherId: string;
+  maximumSupervisionCapacity: number;
+  eligibleDegreeLevels: DegreeLevel[];
+  isAvailableForSupervision: boolean;
+  isActive: boolean;
 }

@@ -5,6 +5,7 @@ import { userRoutes } from '../modules/users/user.route.js';
 import { universityRoutes } from '../modules/university/university.route.js';
 import { departmentRoutes } from '../modules/departments/department.route.js';
 import { programRoutes } from '../modules/programs/program.route.js';
+import { academicProgramRoutes } from '../modules/academicPrograms/academicProgram.route.js';
 import { academicSemesterRoutes } from '../modules/academicSemesters/academicSemester.route.js';
 import { teacherProfileRoutes } from '../modules/teacherProfiles/teacherProfile.route.js';
 import { researchExpertiseRoutes } from '../modules/researchExpertise/researchExpertise.route.js';
@@ -45,6 +46,7 @@ router.use('/users', userRoutes);
 router.use('/university', universityRoutes);
 router.use('/departments', departmentRoutes);
 router.use('/programs', programRoutes);
+router.use('/academic-programs', academicProgramRoutes);
 router.use('/academic-semesters', academicSemesterRoutes);
 
 // Teacher Expertise, Research Profiles & Supervisor Directory (Step 4)
@@ -53,6 +55,7 @@ router.use('/research-expertise', researchExpertiseRoutes);
 router.use('/research-publications', researchPublicationRoutes);
 router.use('/research-projects', researchProjectRoutes);
 router.use('/supervisors', supervisorDirectoryRoutes);
+router.use('/admin/supervisors', supervisorDirectoryRoutes);
 
 // AI Supervisor Selection Engine & FYP Proposal Lifecycle (Step 5)
 router.use('/proposals', proposalRoutes);

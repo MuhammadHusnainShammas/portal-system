@@ -11,9 +11,8 @@ import { Department } from '../../models/Department.js';
 import { BlockedUser } from '../../models/BlockedUser.js';
 import { AIService } from '../../services/ai/ai.service.js';
 import { AppError } from '../../utils/AppError.js';
-import { AccountStatus, UserRole } from '../../constants/roles.js';
+import { UserRole } from '../../constants/roles.js';
 import { VerificationStatus } from '../../constants/teacher.js';
-import { TeacherProfileService } from '../teacherProfiles/teacherProfile.service.js';
 import {
   SubmitProposalInput,
   UpdateProposalInput,
@@ -281,22 +280,14 @@ export class ProposalService {
       );
     }
 
-    let supervisorProfile = await SupervisorProfile.findOne({
+    const supervisorProfile = await SupervisorProfile.findOne({
       userId: teacherObjId,
       universityId: universityObjId,
     });
 
-    if (!supervisorProfile && teacherUser.isApproved && teacherUser.status === AccountStatus.ACTIVE) {
-      await TeacherProfileService.ensureProfilesForApprovedTeacher(teacherUser);
-      supervisorProfile = await SupervisorProfile.findOne({
-        userId: teacherObjId,
-        universityId: universityObjId,
-      });
-    }
-
     if (!supervisorProfile) {
       throw new AppError(
-        'Target teacher has not registered as an FYP supervisor',
+        'Selected faculty member has not been designated as an FYP supervisor by administration',
         400,
         'NOT_A_SUPERVISOR'
       );

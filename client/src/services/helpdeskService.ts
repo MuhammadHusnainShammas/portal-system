@@ -3,6 +3,7 @@ import { ApiResponse } from '../types/index.js';
 import {
   ISupportTicket,
   IFAQ,
+  ChatHistoryItem,
   ChatResponse,
   CreateTicketPayload,
   UpdateTicketPayload,
@@ -13,10 +14,18 @@ export const helpdeskService = {
   /**
    * Send question to AI Chatbot
    */
-  async sendChatMessage(message: string): Promise<ChatResponse> {
-    const response = await apiClient.post<ApiResponse<ChatResponse>>('/helpdesk/chat', {
-      message,
-    });
+  async sendChatMessage(
+    message: string,
+    history: ChatHistoryItem[] = []
+  ): Promise<ChatResponse> {
+    const response = await apiClient.post<ApiResponse<ChatResponse>>(
+      '/helpdesk/chat',
+      {
+        message,
+        history,
+      },
+      { timeout: 35000 }
+    );
     return response.data.data!;
   },
 

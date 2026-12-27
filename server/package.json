@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
+    "seed:programs": "tsx src/scripts/seedAcademicPrograms.ts",
     "test": "vitest run",
     "test:auth": "tsx src/tests/auth.test.ts",
     "test:org": "tsx src/tests/organization.test.ts",
@@ -25,6 +26,7 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",

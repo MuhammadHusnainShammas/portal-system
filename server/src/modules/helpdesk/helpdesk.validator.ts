@@ -2,12 +2,18 @@ import { z } from 'zod';
 import { FAQCategory } from '../../models/FAQ.js';
 import { TicketStatus, TicketPriority } from '../../models/SupportTicket.js';
 
+export const chatHistoryItemSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  text: z.string().trim().min(1).max(4000),
+});
+
 export const chatMessageSchema = z.object({
   message: z
     .string({ required_error: 'Message is required' })
     .trim()
     .min(1, 'Message cannot be empty')
-    .max(1000, 'Message cannot exceed 1000 characters'),
+    .max(2000, 'Message cannot exceed 2000 characters'),
+  history: z.array(chatHistoryItemSchema).max(20).optional().default([]),
 });
 
 export const createTicketSchema = z.object({

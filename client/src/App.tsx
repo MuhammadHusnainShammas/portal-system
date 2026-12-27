@@ -35,6 +35,8 @@ import { SupervisorProjectDetailPage } from './pages/teacher/SupervisorProjectDe
 import { AdminCoursesPage } from './pages/admin/AdminCoursesPage.js';
 import { StudentCoursesPage } from './pages/student/StudentCoursesPage.js';
 import { CourseViewerPage } from './pages/student/CourseViewerPage.js';
+import { AcademicProgramsPage } from './pages/academics/AcademicProgramsPage.js';
+import { SchemeOfStudiesPage } from './pages/academics/SchemeOfStudiesPage.js';
 import { CgpaTrackerPage } from './pages/student/CgpaTrackerPage.js';
 import { StudentForumPage } from './pages/student/StudentForumPage.js';
 import { ForumFeedPage } from './pages/forum/ForumFeedPage.js';
@@ -212,6 +214,22 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute allowedRoles={['STUDENT']}>
                   <CourseViewerPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/academic-programs"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <AcademicProgramsPage isAdmin={false} rolePrefix="student" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/academic-programs/:id"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <SchemeOfStudiesPage isAdmin={false} rolePrefix="student" />
                 </ProtectedRoute>
               }
             />
@@ -450,6 +468,22 @@ export const App: React.FC = () => {
               }
             />
             <Route
+              path="teacher/academic-programs"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <AcademicProgramsPage isAdmin={false} rolePrefix="teacher" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/academic-programs/:id"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <SchemeOfStudiesPage isAdmin={false} rolePrefix="teacher" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="teacher/schedule"
               element={
                 <ProtectedRoute allowedRoles={['TEACHER']}>
@@ -552,6 +586,22 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
                   <AdminCoursesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/academic-programs"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <AcademicProgramsPage isAdmin={true} rolePrefix="admin" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/academic-programs/:id"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <SchemeOfStudiesPage isAdmin={true} rolePrefix="admin" />
                 </ProtectedRoute>
               }
             />

@@ -108,7 +108,7 @@ export class TeacherProfileService {
           userId: userObjId,
           universityId: uniObjId,
           departmentId: department._id,
-          designation: 'Faculty Supervisor',
+          designation: 'Faculty Member',
           employeeId,
           contactEmail: user.email.toLowerCase(),
           verificationStatus: VerificationStatus.VERIFIED,
@@ -128,7 +128,7 @@ export class TeacherProfileService {
               userId: userObjId,
               universityId: uniObjId,
               departmentId: department._id,
-              designation: 'Faculty Supervisor',
+              designation: 'Faculty Member',
               employeeId,
               contactEmail: user.email.toLowerCase(),
               verificationStatus: VerificationStatus.VERIFIED,
@@ -150,55 +150,19 @@ export class TeacherProfileService {
       await teacherProfile.save();
     }
 
-    const existingSupervisor = await SupervisorProfile.findOne({
-      userId: userObjId,
-      universityId: uniObjId,
-    });
-
-    if (!existingSupervisor) {
-      try {
-        await SupervisorProfile.create({
-          universityId: uniObjId,
-          teacherProfileId: teacherProfile._id,
-          userId: userObjId,
-          departmentId: teacherProfile.departmentId,
-          isAvailableForSupervision: true,
-          supervisionAreas: [],
-          maximumSupervisionCapacity: 5,
-          currentSupervisionLoad: 0,
-          preferredResearchTopics: [],
-          supervisorStatus: VerificationStatus.VERIFIED,
-          isActive: true,
-          ...(approvedByAdminId && Types.ObjectId.isValid(approvedByAdminId)
-            ? { verifiedBy: new Types.ObjectId(approvedByAdminId), verifiedAt: new Date() }
-            : { verifiedAt: new Date() }),
-        });
-      } catch (err: any) {
-        if (err?.code !== 11000) throw err;
-      }
-    } else if (
-      approvedByAdminId &&
-      existingSupervisor.supervisorStatus === VerificationStatus.PENDING
-    ) {
-      existingSupervisor.supervisorStatus = VerificationStatus.VERIFIED;
-      existingSupervisor.isActive = true;
-      if (Types.ObjectId.isValid(approvedByAdminId)) {
-        existingSupervisor.verifiedBy = new Types.ObjectId(approvedByAdminId);
-      }
-      existingSupervisor.verifiedAt = new Date();
-      await existingSupervisor.save();
-    }
+    // NOTE: Do NOT automatically create a SupervisorProfile here.
+    // Faculty remain regular teachers until explicitly added/designated as FYP Supervisors by an Admin.
   }
 
   /**
-   * Backfills missing TeacherProfile / SupervisorProfile records for any approved,
-   * active TEACHER accounts in the university without overriding explicit admin rejections.
+   * Backfills missing TeacherProfile records for approved, active TEACHER accounts
+   * so they appear in the Faculty directory without automatically promoting them to FYP Supervisors.
    */
   public static async ensureApprovedUniversityTeachersSynced(universityId: string): Promise<void> {
     if (!Types.ObjectId.isValid(universityId)) return;
     const uniObjId = new Types.ObjectId(universityId);
 
-    const [approvedTeachers, existingTeacherProfiles, existingSupervisorProfiles] = await Promise.all([
+    const [approvedTeachers, existingTeacherProfiles] = await Promise.all([
       User.find({
         universityId: uniObjId,
         role: UserRole.TEACHER,
@@ -208,14 +172,12 @@ export class TeacherProfileService {
         .select('_id universityId email identifier role isApproved status')
         .lean(),
       TeacherProfile.find({ universityId: uniObjId }).select('userId').lean(),
-      SupervisorProfile.find({ universityId: uniObjId }).select('userId').lean(),
     ]);
 
     const tpUserSet = new Set(existingTeacherProfiles.map((tp) => tp.userId.toString()));
-    const spUserSet = new Set(existingSupervisorProfiles.map((sp) => sp.userId.toString()));
 
     const missingTeachers = approvedTeachers.filter(
-      (t) => !tpUserSet.has(t._id.toString()) || !spUserSet.has(t._id.toString())
+      (t) => !tpUserSet.has(t._id.toString())
     );
 
     if (missingTeachers.length === 0) return;
@@ -524,16 +486,18 @@ export class TeacherProfileService {
 
     await profile.save();
 
-    // Also update supervisor status accordingly
-    await SupervisorProfile.updateOne(
-      { teacherProfileId: profile._id },
-      {
-        supervisorStatus: verificationStatus,
-        verificationNotes: verificationNotes || '',
-        verifiedBy: new Types.ObjectId(adminUserId),
-        verifiedAt: new Date(),
-      }
-    );
+    // If a teacher's faculty verification is revoked, revoke any existing supervisor record too
+    if (verificationStatus === VerificationStatus.REJECTED) {
+      await SupervisorProfile.updateOne(
+        { teacherProfileId: profile._id },
+        {
+          supervisorStatus: VerificationStatus.REJECTED,
+          verificationNotes: verificationNotes || '',
+          verifiedBy: new Types.ObjectId(adminUserId),
+          verifiedAt: new Date(),
+        }
+      );
+    }
 
     return profile;
   }

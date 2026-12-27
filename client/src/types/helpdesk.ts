@@ -41,12 +41,18 @@ export interface IFAQ {
   updatedAt: string;
 }
 
+export interface ChatHistoryItem {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
 export interface ChatResponse {
   answer: string;
   matched: boolean;
   question?: string;
   category?: string;
   confidence?: number;
+  provider?: 'gemini' | 'mock';
   suggestOpenTicket: boolean;
   relatedQuestions?: string[];
 }

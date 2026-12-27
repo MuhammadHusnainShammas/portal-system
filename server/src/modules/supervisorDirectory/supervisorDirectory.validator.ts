@@ -15,3 +15,21 @@ export const adminVerifySupervisorSchema = z.object({
   isActive: z.boolean().optional(),
   verificationNotes: z.string().optional(),
 });
+
+export const adminCreateSupervisorSchema = z.object({
+  teacherId: z
+    .string({ required_error: 'Faculty member selection is required' })
+    .regex(/^[0-9a-fA-F]{24}$/, 'Valid faculty ID is required'),
+  maximumSupervisionCapacity: z.coerce
+    .number()
+    .int()
+    .min(1, 'Slot cap must be at least 1')
+    .max(20, 'Slot cap cannot exceed 20')
+    .default(5),
+  eligibleDegreeLevels: z
+    .array(z.nativeEnum(DegreeLevel))
+    .min(1, 'Select at least one eligible degree level')
+    .default([DegreeLevel.BS, DegreeLevel.MS]),
+  isAvailableForSupervision: z.boolean().default(true),
+  isActive: z.boolean().default(true),
+});

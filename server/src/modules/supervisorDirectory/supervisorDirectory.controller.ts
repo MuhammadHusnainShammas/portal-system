@@ -105,4 +105,28 @@ export class SupervisorDirectoryController {
       next(error);
     }
   }
+
+  public static async getEligibleFaculty(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const faculty = await SupervisorDirectoryService.listEligibleFacultyForSupervision(
+        req.user!.universityId
+      );
+      ApiResponse.success(res, 'Eligible faculty retrieved successfully', { faculty });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async adminCreateSupervisor(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const supervisor = await SupervisorDirectoryService.adminCreateOrActivateSupervisor(
+        req.user!.userId,
+        req.user!.universityId,
+        req.body
+      );
+      ApiResponse.created(res, 'Faculty member designated as FYP supervisor', { supervisor });
+    } catch (error) {
+      next(error);
+    }
+  }
 }

@@ -19,27 +19,17 @@ export class SupervisorDirectoryService {
     userId: string,
     universityId: string
   ): Promise<ISupervisorProfile> {
-    let profile = await SupervisorProfile.findOne({
+    const profile = await SupervisorProfile.findOne({
       userId: new Types.ObjectId(userId),
       universityId: new Types.ObjectId(universityId),
     }).populate('departmentId', 'name code');
 
     if (!profile) {
-      const userRecord = await User.findById(userId)
-        .select('_id universityId email identifier role isApproved status')
-        .lean();
-
-      if (userRecord) {
-        await TeacherProfileService.ensureProfilesForApprovedTeacher(userRecord);
-        profile = await SupervisorProfile.findOne({
-          userId: new Types.ObjectId(userId),
-          universityId: new Types.ObjectId(universityId),
-        }).populate('departmentId', 'name code');
-      }
-
-      if (!profile) {
-        throw new AppError('Teacher profile required before configuring supervision settings', 400, 'PROFILE_REQUIRED');
-      }
+      throw new AppError(
+        'You have not been designated as an FYP supervisor by your university administrator yet.',
+        403,
+        'NOT_A_SUPERVISOR'
+      );
     }
 
     return profile;
@@ -50,27 +40,17 @@ export class SupervisorDirectoryService {
     universityId: string,
     payload: any
   ): Promise<ISupervisorProfile> {
-    let profile = await SupervisorProfile.findOne({
+    const profile = await SupervisorProfile.findOne({
       userId: new Types.ObjectId(userId),
       universityId: new Types.ObjectId(universityId),
     });
 
     if (!profile) {
-      const userRecord = await User.findById(userId)
-        .select('_id universityId email identifier role isApproved status')
-        .lean();
-
-      if (userRecord) {
-        await TeacherProfileService.ensureProfilesForApprovedTeacher(userRecord);
-        profile = await SupervisorProfile.findOne({
-          userId: new Types.ObjectId(userId),
-          universityId: new Types.ObjectId(universityId),
-        });
-      }
-
-      if (!profile) {
-        throw new AppError('Teacher profile required before configuring supervisor availability', 400, 'PROFILE_REQUIRED');
-      }
+      throw new AppError(
+        'You have not been designated as an FYP supervisor by your university administrator yet.',
+        403,
+        'NOT_A_SUPERVISOR'
+      );
     }
 
     // Protect administrative status from teacher self-modification
@@ -109,6 +89,13 @@ export class SupervisorDirectoryService {
 
     if (!supervisor) {
       throw new AppError('Supervisor profile not found in your university', 404, 'NOT_FOUND');
+    }
+
+    if (
+      callerRole !== UserRole.ADMIN &&
+      (!supervisor.isActive || supervisor.supervisorStatus !== VerificationStatus.VERIFIED)
+    ) {
+      throw new AppError('This faculty member is not currently an active FYP supervisor', 403, 'NOT_A_SUPERVISOR');
     }
 
     const teacher = supervisor.teacherProfileId as any;
@@ -187,8 +174,6 @@ export class SupervisorDirectoryService {
     },
     callerUserId?: string
   ): Promise<{ supervisors: any[]; meta: any }> {
-    await TeacherProfileService.ensureApprovedUniversityTeachersSynced(universityId);
-
     const page = Math.max(1, Number(filters.page) || 1);
     const limit = Math.min(50, Math.max(1, Number(filters.limit) || 10));
     const skip = (page - 1) * limit;
@@ -432,5 +417,163 @@ export class SupervisorDirectoryService {
 
     await supervisor.save();
     return supervisor;
+  }
+
+  /**
+   * Lists approved active faculty members who are NOT yet active VERIFIED FYP supervisors,
+   * so Admin can explicitly designate them from /admin/supervisors.
+   */
+  public static async listEligibleFacultyForSupervision(universityId: string): Promise<any[]> {
+    await TeacherProfileService.ensureApprovedUniversityTeachersSynced(universityId);
+
+    const uniObjId = new Types.ObjectId(universityId);
+    const [teacherProfiles, existingSupervisors] = await Promise.all([
+      TeacherProfile.find({ universityId: uniObjId })
+        .populate('userId', 'firstName lastName email identifier role isApproved status')
+        .populate('departmentId', 'name code')
+        .sort({ createdAt: -1 }),
+      SupervisorProfile.find({ universityId: uniObjId })
+        .select('userId teacherProfileId supervisorStatus')
+        .lean(),
+    ]);
+
+    const supervisorByUserId = new Map<string, string>();
+    existingSupervisors.forEach((sp: any) => {
+      supervisorByUserId.set(sp.userId.toString(), sp.supervisorStatus);
+    });
+
+    return teacherProfiles
+      .filter((tp: any) => {
+        const u = tp.userId;
+        if (!u || u.role !== UserRole.TEACHER || !u.isApproved || u.status !== 'ACTIVE') {
+          return false;
+        }
+        const existingStatus = supervisorByUserId.get(u._id.toString());
+        // Eligible if never added OR previously revoked/pending
+        return existingStatus !== VerificationStatus.VERIFIED;
+      })
+      .map((tp: any) => {
+        const u = tp.userId;
+        const d = tp.departmentId;
+        return {
+          teacherProfileId: tp._id.toString(),
+          userId: u._id.toString(),
+          firstName: u.firstName,
+          lastName: u.lastName,
+          email: u.email,
+          designation: tp.designation || 'Faculty Member',
+          employeeId: tp.employeeId,
+          departmentId: d?._id?.toString() || '',
+          departmentName: d?.name || 'Academic Department',
+          departmentCode: d?.code || '',
+          currentSupervisorStatus: supervisorByUserId.get(u._id.toString()) || null,
+        };
+      });
+  }
+
+  /**
+   * Admin explicitly creates or reactivates a SupervisorProfile for an approved faculty member.
+   * Enforces uniqueness per userId / teacherProfileId (no duplicate supervisor rows).
+   */
+  public static async adminCreateOrActivateSupervisor(
+    adminUserId: string,
+    adminUniversityId: string,
+    payload: {
+      teacherId: string;
+      maximumSupervisionCapacity: number;
+      eligibleDegreeLevels: any[];
+      isAvailableForSupervision: boolean;
+      isActive: boolean;
+    }
+  ): Promise<ISupervisorProfile> {
+    const uniObjId = new Types.ObjectId(adminUniversityId);
+    const targetObjId = new Types.ObjectId(payload.teacherId);
+
+    // Match either TeacherProfile._id or User._id cleanly
+    let teacherProfile = await TeacherProfile.findOne({
+      universityId: uniObjId,
+      $or: [{ _id: targetObjId }, { userId: targetObjId }],
+    });
+
+    const userRecord = await User.findOne({
+      _id: teacherProfile ? teacherProfile.userId : targetObjId,
+      universityId: uniObjId,
+      role: UserRole.TEACHER,
+    });
+
+    if (!userRecord) {
+      throw new AppError('Selected faculty account was not found in your university', 404, 'FACULTY_NOT_FOUND');
+    }
+
+    if (!userRecord.isApproved || userRecord.status !== 'ACTIVE') {
+      throw new AppError(
+        'Faculty account must be approved and active before being designated as a supervisor',
+        400,
+        'FACULTY_NOT_APPROVED'
+      );
+    }
+
+    if (!teacherProfile) {
+      await TeacherProfileService.ensureProfilesForApprovedTeacher(userRecord, adminUserId);
+      teacherProfile = await TeacherProfile.findOne({
+        universityId: uniObjId,
+        userId: userRecord._id,
+      });
+    }
+
+    if (!teacherProfile) {
+      throw new AppError('Unable to resolve faculty profile for this teacher', 400, 'PROFILE_REQUIRED');
+    }
+
+    const existing = await SupervisorProfile.findOne({
+      universityId: uniObjId,
+      $or: [{ userId: userRecord._id }, { teacherProfileId: teacherProfile._id }],
+    });
+
+    if (existing) {
+      if (existing.supervisorStatus === VerificationStatus.VERIFIED) {
+        throw new AppError(
+          `${userRecord.firstName} ${userRecord.lastName} is already an active supervisor.`,
+          409,
+          'SUPERVISOR_ALREADY_EXISTS'
+        );
+      }
+
+      // Reactivate existing pending/revoked record in place to prevent duplicate rows
+      existing.departmentId = teacherProfile.departmentId;
+      existing.maximumSupervisionCapacity = payload.maximumSupervisionCapacity;
+      existing.eligibleDegreeLevels = payload.eligibleDegreeLevels;
+      existing.isAvailableForSupervision = payload.isAvailableForSupervision;
+      existing.isActive = payload.isActive;
+      existing.supervisorStatus = VerificationStatus.VERIFIED;
+      existing.verifiedBy = new Types.ObjectId(adminUserId);
+      existing.verifiedAt = new Date();
+      await existing.save();
+
+      return (await SupervisorProfile.findById(existing._id)
+        .populate('userId', 'firstName lastName email identifier')
+        .populate('departmentId', 'name code')
+        .populate('teacherProfileId', 'designation employeeId profileVisibility')) as ISupervisorProfile;
+    }
+
+    const created = await SupervisorProfile.create({
+      universityId: uniObjId,
+      teacherProfileId: teacherProfile._id,
+      userId: userRecord._id,
+      departmentId: teacherProfile.departmentId,
+      maximumSupervisionCapacity: payload.maximumSupervisionCapacity,
+      currentSupervisionLoad: 0,
+      eligibleDegreeLevels: payload.eligibleDegreeLevels,
+      isAvailableForSupervision: payload.isAvailableForSupervision,
+      isActive: payload.isActive,
+      supervisorStatus: VerificationStatus.VERIFIED,
+      verifiedBy: new Types.ObjectId(adminUserId),
+      verifiedAt: new Date(),
+    });
+
+    return (await SupervisorProfile.findById(created._id)
+      .populate('userId', 'firstName lastName email identifier')
+      .populate('departmentId', 'name code')
+      .populate('teacherProfileId', 'designation employeeId profileVisibility')) as ISupervisorProfile;
   }
 }

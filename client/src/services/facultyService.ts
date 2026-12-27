@@ -7,6 +7,8 @@ import {
   SupervisorProfile,
   VerificationStatus,
   ProjectStatus,
+  EligibleFacultyOption,
+  CreateSupervisorInput,
 } from '../types/faculty.js';
 
 interface ApiResponse<T> {
@@ -359,6 +361,22 @@ export const facultyService = {
       data
     );
     if (!res.data.data) throw new Error(res.data.message || 'Failed to verify supervisor');
+    return res.data.data.supervisor;
+  },
+
+  getEligibleFacultyForSupervision: async (): Promise<EligibleFacultyOption[]> => {
+    const res = await apiClient.get<ApiResponse<{ faculty: EligibleFacultyOption[] }>>(
+      '/admin/supervisors/eligible-faculty'
+    );
+    return res.data.data?.faculty || [];
+  },
+
+  adminCreateSupervisor: async (payload: CreateSupervisorInput): Promise<SupervisorProfile> => {
+    const res = await apiClient.post<ApiResponse<{ supervisor: SupervisorProfile }>>(
+      '/admin/supervisors',
+      payload
+    );
+    if (!res.data.data) throw new Error(res.data.message || 'Failed to create supervisor');
     return res.data.data.supervisor;
   },
 };
