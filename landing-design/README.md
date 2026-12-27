@@ -23,3 +23,10 @@ exported as one self-contained file: `index.html` (all pictures inlined inside).
 - No favourite/bookmark icon on teacher cards.
 - Give an implementation plan first and wait for Muhammad's approval
   before implementing. Stop after testing and wait for approval.
+
+## IMPORTANT — Replace the old landing page
+
+The old/existing landing page design must be REMOVED completely.
+This new design in `landing-design/index.html` replaces it in its place
+as the public front/landing page. Do not keep the old landing design.
+Authentication and dashboards inside remain unchanged.
