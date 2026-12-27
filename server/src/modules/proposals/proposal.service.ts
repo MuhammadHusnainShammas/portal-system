@@ -10,6 +10,7 @@ import { User } from '../../models/User.js';
 import { Department } from '../../models/Department.js';
 import { BlockedUser } from '../../models/BlockedUser.js';
 import { AIService } from '../../services/ai/ai.service.js';
+import { FypChatService } from '../fypChat/fypChat.service.js';
 import { AppError } from '../../utils/AppError.js';
 import { UserRole } from '../../constants/roles.js';
 import { VerificationStatus } from '../../constants/teacher.js';
@@ -524,6 +525,20 @@ export class ProposalService {
         aiAnalysis,
       });
 
+      if (resolvedStatus === ProposalStatus.PENDING) {
+        await FypChatService.ensureProposalConversation({
+          universityId: universityObjId,
+          proposalIds: [proposal._id],
+          title: proposal.title,
+          supervisorId: teacherObjId,
+          teamLeaderId: studentObjId,
+          studentIds: (proposal.invitedStudents || [])
+            .filter((i) => i.status === 'ACCEPTED')
+            .map((i) => i.studentId),
+          status: 'PROPOSAL_SENT',
+        });
+      }
+
       return this.populateProposalQuery(FYPProposal.findById(proposal._id));
     } catch (error: any) {
       if (error.code === 11000) {
@@ -720,6 +735,22 @@ export class ProposalService {
     }
 
     await proposal.save();
+
+    if (proposal.status === ProposalStatus.PENDING && proposal.targetTeacherId) {
+      await FypChatService.ensureProposalConversation({
+        universityId: proposal.universityId,
+        submissionGroupId: proposal.submissionGroupId,
+        proposalIds: [proposal._id],
+        title: proposal.title,
+        supervisorId: proposal.targetTeacherId,
+        teamLeaderId: proposal.studentId,
+        studentIds: (proposal.invitedStudents || [])
+          .filter((i) => i.status === 'ACCEPTED')
+          .map((i) => i.studentId),
+        status: 'PROPOSAL_SENT',
+      });
+    }
+
     return this.populateProposalQuery(FYPProposal.findById(proposal._id));
   }
 
@@ -858,6 +889,26 @@ export class ProposalService {
       target.status = ProposalStatus.PENDING;
       target.sentAt = sentAt;
       await target.save();
+    }
+
+    if (targets.length > 0 && (targets[0].targetTeacherId || proposal.targetTeacherId)) {
+      const leadTarget = targets[0];
+      await FypChatService.ensureProposalConversation({
+        universityId: proposal.universityId,
+        submissionGroupId: proposal.submissionGroupId,
+        proposalIds: targets.map((t) => t._id),
+        title: leadTarget.title || proposal.title,
+        supervisorId: (leadTarget.targetTeacherId || proposal.targetTeacherId)!,
+        teamLeaderId: proposal.studentId,
+        studentIds: (proposal.invitedStudents || [])
+          .filter((i) => i.status === 'ACCEPTED')
+          .map((i) => i.studentId),
+        status: 'PROPOSAL_SENT',
+        systemMessage:
+          targets.length > 1
+            ? `Proposal batch (${targets.length} proposals) submitted to supervisor.`
+            : 'Proposal submitted to supervisor.',
+      });
     }
 
     return this.populateProposalQuery(FYPProposal.findById(proposal._id));
@@ -1170,6 +1221,30 @@ export class ProposalService {
       }).sort({ batchOrder: 1, createdAt: 1 })
     );
 
+    if (
+      input.action === 'SEND' &&
+      !hasPendingOrRejectedTeammates &&
+      teacherObjId &&
+      savedIds.length > 0
+    ) {
+      await FypChatService.ensureProposalConversation({
+        universityId: universityObjId,
+        submissionGroupId: groupId,
+        proposalIds: savedIds,
+        title: preparedItems[0]?.title || 'FYP Proposal Batch',
+        supervisorId: teacherObjId,
+        teamLeaderId: studentObjId,
+        studentIds: invitedSubdocs
+          .filter((i) => i.status === 'ACCEPTED')
+          .map((i) => i.studentId),
+        status: 'PROPOSAL_SENT',
+        systemMessage:
+          savedIds.length > 1
+            ? `Proposal batch (${savedIds.length} proposals) submitted to supervisor.`
+            : 'Proposal submitted to supervisor.',
+      });
+    }
+
     return {
       submissionGroupId: groupId,
       proposals: populatedList,
@@ -1291,6 +1366,12 @@ export class ProposalService {
       },
       { $set: { status: ProposalStatus.WITHDRAWN } }
     );
+
+    await FypChatService.deleteProposalConversation({
+      universityId,
+      submissionGroupId,
+      proposalIds: docs.map((d) => d._id),
+    });
 
     return this.populateProposalQuery(
       FYPProposal.find({
@@ -1951,7 +2032,8 @@ export class ProposalService {
     }
 
     const existingWorkspace = await ProjectWorkspace.findOne({ proposalId: proposal._id });
-    if (!existingWorkspace) {
+    let workspaceDoc = existingWorkspace;
+    if (!workspaceDoc) {
       const acceptedMemberIds = (proposal.invitedStudents || [])
         .filter((i) => i.status === 'ACCEPTED')
         .map((i) => i.studentId);
@@ -1960,7 +2042,7 @@ export class ProposalService {
         technologies: proposal.technologies || [],
       });
 
-      await ProjectWorkspace.create({
+      workspaceDoc = await ProjectWorkspace.create({
         proposalId: proposal._id,
         studentId: proposal.studentId,
         members: acceptedMemberIds,
@@ -1974,6 +2056,19 @@ export class ProposalService {
         status: WorkspaceStatus.IN_PROGRESS,
       });
     }
+
+    await FypChatService.convertProposalToProjectConversation({
+      universityId,
+      submissionGroupId: proposal.submissionGroupId,
+      proposalId: proposal._id,
+      projectId: workspaceDoc._id,
+      title: proposal.title,
+      supervisorId: reviewerObjId,
+      teamLeaderId: proposal.studentId,
+      studentIds: (proposal.invitedStudents || [])
+        .filter((i) => i.status === 'ACCEPTED')
+        .map((i) => i.studentId),
+    });
 
     const populated = await this.populateProposalQuery(FYPProposal.findById(proposal._id));
     return { proposal: populated, rejectedSiblingIds };
@@ -2032,6 +2127,21 @@ export class ProposalService {
     proposal.reviewedAt = new Date();
     proposal.reviewedBy = new Types.ObjectId(teacherUserId);
     await proposal.save();
+
+    if (proposal.targetTeacherId) {
+      await FypChatService.markRevisionRequested({
+        universityId,
+        submissionGroupId: proposal.submissionGroupId,
+        proposalIds: [proposal._id],
+        title: proposal.title,
+        supervisorId: proposal.targetTeacherId,
+        teamLeaderId: proposal.studentId,
+        studentIds: (proposal.invitedStudents || [])
+          .filter((i) => i.status === 'ACCEPTED')
+          .map((i) => i.studentId),
+        systemMessage: `Supervisor requested revisions on "${proposal.title}".`,
+      });
+    }
 
     return this.populateProposalQuery(FYPProposal.findById(proposal._id));
   }
@@ -2100,6 +2210,12 @@ export class ProposalService {
         },
       }
     );
+
+    await FypChatService.deleteProposalConversation({
+      universityId,
+      submissionGroupId,
+      proposalIds: docs.map((d) => d._id),
+    });
 
     return this.populateProposalQuery(
       FYPProposal.find({
@@ -2174,6 +2290,49 @@ export class ProposalService {
       proposal.reviewedBy = new Types.ObjectId(teacherUserId);
 
       await proposal.save();
+
+      if (proposal.submissionGroupId) {
+        const remainingActive = await FYPProposal.find({
+          universityId: proposal.universityId,
+          submissionGroupId: proposal.submissionGroupId,
+          status: {
+            $in: [
+              ProposalStatus.AWAITING_TEAM_APPROVAL,
+              ProposalStatus.PENDING,
+              ProposalStatus.REVISION_REQUESTED,
+              ProposalStatus.ACCEPTED,
+              ProposalStatus.COMPLETED,
+            ],
+          },
+        }).sort({ batchOrder: 1, createdAt: 1 });
+
+        if (remainingActive.length === 0) {
+          await FypChatService.deleteProposalConversation({
+            universityId,
+            submissionGroupId: proposal.submissionGroupId,
+            proposalIds: [proposal._id],
+          });
+        } else {
+          await FypChatService.syncProposalConversationMetadata({
+            universityId,
+            submissionGroupId: proposal.submissionGroupId,
+            proposalId: remainingActive[0]._id,
+            title: remainingActive[0].title,
+            activeProposalIds: remainingActive.map((r) => r._id),
+            status: remainingActive.some((r) => r.status === ProposalStatus.PENDING)
+              ? 'PROPOSAL_SENT'
+              : remainingActive.some((r) => r.status === ProposalStatus.REVISION_REQUESTED)
+                ? 'REVISION_REQUESTED'
+                : undefined,
+          });
+        }
+      } else {
+        await FypChatService.deleteProposalConversation({
+          universityId,
+          proposalIds: [proposal._id],
+        });
+      }
+
       return this.populateProposalQuery(FYPProposal.findById(proposal._id));
     }
 
@@ -2226,6 +2385,43 @@ export class ProposalService {
 
     proposal.status = ProposalStatus.WITHDRAWN;
     await proposal.save();
+
+    if (proposal.submissionGroupId) {
+      const remainingActive = await FYPProposal.find({
+        universityId: proposal.universityId,
+        submissionGroupId: proposal.submissionGroupId,
+        status: {
+          $in: [
+            ProposalStatus.AWAITING_TEAM_APPROVAL,
+            ProposalStatus.PENDING,
+            ProposalStatus.REVISION_REQUESTED,
+            ProposalStatus.ACCEPTED,
+            ProposalStatus.COMPLETED,
+          ],
+        },
+      }).sort({ batchOrder: 1, createdAt: 1 });
+
+      if (remainingActive.length === 0) {
+        await FypChatService.deleteProposalConversation({
+          universityId,
+          submissionGroupId: proposal.submissionGroupId,
+          proposalIds: [proposal._id],
+        });
+      } else {
+        await FypChatService.syncProposalConversationMetadata({
+          universityId,
+          submissionGroupId: proposal.submissionGroupId,
+          proposalId: remainingActive[0]._id,
+          title: remainingActive[0].title,
+          activeProposalIds: remainingActive.map((r) => r._id),
+        });
+      }
+    } else {
+      await FypChatService.deleteProposalConversation({
+        universityId,
+        proposalIds: [proposal._id],
+      });
+    }
 
     return this.populateProposalQuery(FYPProposal.findById(proposal._id));
   }
@@ -2286,6 +2482,12 @@ export class ProposalService {
 
     proposal.status = ProposalStatus.COMPLETED;
     await proposal.save();
+
+    await FypChatService.syncWorkspaceCompletionStatus({
+      universityId,
+      proposalId: proposal._id,
+      isCompleted: true,
+    });
 
     return this.populateProposalQuery(FYPProposal.findById(proposal._id));
   }

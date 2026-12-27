@@ -19,6 +19,8 @@ export type ForumCategory = (typeof FORUM_CATEGORIES)[number];
 export type ForumFlair = (typeof FORUM_FLAIRS)[number];
 export type ForumSortOption = 'newest' | 'mostLiked' | 'mostDiscussed';
 export type ForumVoteDirection = 'up' | 'down';
+export type ForumPostStatus = 'PENDING' | 'APPROVED' | 'REMOVED';
+export type ForumModerationSource = 'AI' | 'ADMIN' | null;
 
 export interface ForumAuthor {
   profileId: string | null;
@@ -49,6 +51,10 @@ export interface ForumPost {
   score: number;
   userVote: 1 | -1 | 0;
   replyCount: number;
+  status?: ForumPostStatus;
+  moderationSource?: ForumModerationSource;
+  moderationReason?: string;
+  moderatedAt?: string | null;
   editedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -71,6 +77,11 @@ export interface ForumReply {
 
 export interface ForumFeedResponse {
   posts: ForumPost[];
+  counts?: {
+    approved: number;
+    pending: number;
+    removed: number;
+  };
   pagination: {
     total: number;
     page: number;

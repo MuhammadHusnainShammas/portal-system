@@ -17,6 +17,10 @@ export const FORUM_FLAIRS = [
   'Announcement',
 ] as const;
 
+export const FORUM_POST_STATUSES = ['PENDING', 'APPROVED', 'REMOVED'] as const;
+export type ForumPostStatus = (typeof FORUM_POST_STATUSES)[number];
+export type ForumModerationSource = 'AI' | 'ADMIN' | null;
+
 export type ForumCategory = (typeof FORUM_CATEGORIES)[number];
 export type ForumFlair = (typeof FORUM_FLAIRS)[number];
 
@@ -31,6 +35,11 @@ export interface IForumPost extends Document {
   upvotes: Types.ObjectId[];
   downvotes: Types.ObjectId[];
   replyCount: number;
+  status: ForumPostStatus;
+  moderationSource: ForumModerationSource;
+  moderationReason?: string;
+  moderatedAt?: Date;
+  aiFlagReason?: string;
   editedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -93,6 +102,30 @@ const ForumPostSchema = new Schema<IForumPost>(
       default: 0,
       min: 0,
     },
+    status: {
+      type: String,
+      enum: FORUM_POST_STATUSES,
+      default: 'APPROVED',
+      index: true,
+    },
+    moderationSource: {
+      type: String,
+      enum: ['AI', 'ADMIN', null],
+      default: null,
+    },
+    moderationReason: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+    },
+    moderatedAt: {
+      type: Date,
+    },
+    aiFlagReason: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+    },
     editedAt: {
       type: Date,
     },
@@ -101,6 +134,8 @@ const ForumPostSchema = new Schema<IForumPost>(
     timestamps: true,
   }
 );
+
+ForumPostSchema.index({ universityId: 1, status: 1, createdAt: -1 });
 
 ForumPostSchema.index({ universityId: 1, category: 1, flair: 1, createdAt: -1 });
 ForumPostSchema.index({ universityId: 1, replyCount: -1, createdAt: -1 });

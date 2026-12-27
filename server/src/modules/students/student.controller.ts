@@ -119,10 +119,27 @@ export class StudentController {
 
       const academic = await StudentController.resolveStudentAcademics(target);
 
-      const authoredPostsRaw = await ForumPost.find({
+      const profilePostFilter: Record<string, any> = {
         author: target._id,
         universityId: target.universityId,
-      })
+      };
+      if (callerRole !== UserRole.ADMIN) {
+        if (isOwner) {
+          profilePostFilter.$or = [
+            { status: { $in: ['APPROVED', 'PENDING'] } },
+            { status: { $exists: false } },
+            { status: null },
+          ];
+        } else {
+          profilePostFilter.$or = [
+            { status: 'APPROVED' },
+            { status: { $exists: false } },
+            { status: null },
+          ];
+        }
+      }
+
+      const authoredPostsRaw = await ForumPost.find(profilePostFilter)
         .sort({ createdAt: -1 })
         .limit(10)
         .lean();

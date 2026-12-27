@@ -4,7 +4,6 @@ import {
   Check,
   Copy,
   Lightbulb,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { helpdeskService } from '../../services/helpdeskService.js';
@@ -398,9 +397,7 @@ export const HelpDeskPage: React.FC = () => {
       {/* Minimal Top Header */}
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border pb-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-main/10 text-main">
-            <Sparkles className="h-4 w-4" />
-          </div>
+          <RiphahLogo variant="icon" size="sm" />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="truncate text-sm font-bold text-heading sm:text-base">
@@ -485,8 +482,11 @@ export const HelpDeskPage: React.FC = () => {
                 </div>
               ) : (
                 <div key={msg.id} className="group flex items-start gap-3">
-                  <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-main/20 bg-main/10 text-main">
-                    <Sparkles className="h-3.5 w-3.5" />
+                  <div
+                    aria-hidden="true"
+                    className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-main/25 bg-main/10 text-[10px] font-bold tracking-tight text-main"
+                  >
+                    SU
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-2 rounded-2xl bg-card/60 px-3.5 py-2.5 sm:px-4">
@@ -543,8 +543,11 @@ export const HelpDeskPage: React.FC = () => {
 
             {isTyping && (
               <div className="flex items-start gap-3">
-                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-main/20 bg-main/10 text-main">
-                  <Sparkles className="h-3.5 w-3.5" />
+                <div
+                  aria-hidden="true"
+                  className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-main/25 bg-main/10 text-[10px] font-bold tracking-tight text-main"
+                >
+                  SU
                 </div>
                 <div className="inline-flex items-center gap-1.5 rounded-2xl bg-card/70 px-4 py-3">
                   <span className="h-2 w-2 animate-bounce rounded-full bg-main" />

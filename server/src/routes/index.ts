@@ -32,6 +32,7 @@ import { ticketRoutes } from '../modules/tickets/ticket.route.js';
 import { adminStudentRoutes } from '../modules/adminStudents/adminStudent.route.js';
 import { adminLogRoutes } from '../modules/adminLogs/adminLog.route.js';
 import analyticsRoutes from '../modules/analytics/analytics.route.js';
+import fypChatRoutes from '../modules/fypChat/fypChat.route.js';
 
 const router = Router();
 
@@ -41,6 +42,7 @@ router.use('/', healthRoutes);
 // Authentication & RBAC Module (Step 2)
 router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
+router.use('/admin/users', userRoutes);
 
 // University Organization & Academic Hierarchy (Step 3)
 router.use('/university', universityRoutes);
@@ -73,6 +75,7 @@ router.use('/exams', examRoutes);
 router.use('/results', resultRoutes);
 router.use('/grades', gradeRoutes);
 router.use('/grading', gradeRoutes);
+router.use('/cgpa', gradeRoutes);
 
 // Fee Management, Challan Generation & Accounts (Step 9)
 router.use('/fees', feeRoutes);
@@ -101,5 +104,8 @@ router.use('/forum', forumRoutes);
 
 // Student Profile & Privacy Controls
 router.use('/students', studentRoutes);
+
+// FYP Group Chat (Students & Supervisors only)
+router.use('/fyp-chat', fypChatRoutes);
 
 export const apiRouter = router;

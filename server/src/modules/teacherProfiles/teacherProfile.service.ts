@@ -77,6 +77,7 @@ export class TeacherProfileService {
       universityId: Types.ObjectId | string;
       email: string;
       identifier?: string;
+      departmentName?: string;
       role: string;
       isApproved?: boolean;
       status?: string;
@@ -100,7 +101,16 @@ export class TeacherProfileService {
     });
 
     if (!teacherProfile) {
-      const department = await this.resolveDefaultDepartment(uniObjId);
+      const matchedDepartment = user.departmentName
+        ? await Department.findOne({
+            universityId: uniObjId,
+            name: new RegExp(
+              `^${user.departmentName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
+              'i'
+            ),
+          })
+        : null;
+      const department = matchedDepartment || (await this.resolveDefaultDepartment(uniObjId));
       let employeeId = await this.resolveUniqueEmployeeId(uniObjId, userObjId, user.identifier);
 
       try {

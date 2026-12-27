@@ -85,8 +85,7 @@ export const AdminOverviewPage: React.FC = () => {
           icon={Layers}
           tone="purple"
           meta={`${stats?.activeDepartments ?? 0} Active`}
-          to="/admin/academics"
-          linkState={{ tab: 'departments' }}
+          to="/admin/academic-programs"
           linkLabel="Manage"
           isLoading={isLoadingOrg}
         />
@@ -97,8 +96,7 @@ export const AdminOverviewPage: React.FC = () => {
           icon={GraduationCap}
           tone="blue"
           meta={`${stats?.activePrograms ?? 0} Active`}
-          to="/admin/academics"
-          linkState={{ tab: 'programs' }}
+          to="/admin/academic-programs"
           linkLabel="Manage"
           isLoading={isLoadingOrg}
         />
@@ -145,8 +143,7 @@ export const AdminOverviewPage: React.FC = () => {
             icon={Layers}
             tone="blue"
             stat={`${stats?.totalDepartments ?? 0} total`}
-            to="/admin/academics"
-            linkState={{ tab: 'departments' }}
+            to="/admin/academic-programs"
           />
           <DashboardActionCard
             title="Programs"
@@ -154,8 +151,7 @@ export const AdminOverviewPage: React.FC = () => {
             icon={GraduationCap}
             tone="blue"
             stat={`${stats?.totalPrograms ?? 0} total`}
-            to="/admin/academics"
-            linkState={{ tab: 'programs' }}
+            to="/admin/academic-programs"
           />
           <DashboardActionCard
             title="Semesters"

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { facultyService } from '../../services/facultyService.js';
+import { authService } from '../../services/authService.js';
 import { organizationService } from '../../services/organizationService.js';
 import { AcademicQualification, EmploymentType, ProfileVisibility } from '../../types/faculty.js';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/ui/card.js';
@@ -25,7 +26,7 @@ import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
 import { VerificationStatusBadge } from '../../components/teacher/VerificationStatusBadge.js';
 
 export const TeacherProfilePage: React.FC = () => {
-  const { user } = useAuthStore();
+  const { user, updateUser } = useAuthStore();
   const queryClient = useQueryClient();
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -119,6 +120,14 @@ export const TeacherProfilePage: React.FC = () => {
       setSuccessMessage('Faculty profile saved successfully!');
       setErrorMessage(null);
       queryClient.invalidateQueries({ queryKey: ['myTeacherProfile'] });
+      authService
+        .getMe()
+        .then(({ user: freshUser }) => {
+          updateUser(freshUser);
+        })
+        .catch(() => {
+          // Non-blocking profile state sync
+        });
       setTimeout(() => setSuccessMessage(null), 4000);
     },
     onError: (err: any) => {

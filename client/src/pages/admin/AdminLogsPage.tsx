@@ -41,16 +41,45 @@ const STATUS_META: Record<
   },
 };
 
-const formatActionLabel = (action: string): string =>
-  action
-    .split('_')
-    .map((part) => part.charAt(0) + part.slice(1).toLowerCase())
-    .join(' ');
+const ACTION_BADGE_OVERRIDES: Record<string, string> = {
+  FORUM_AUTO_REMOVED:
+    'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/25',
+  FORUM_ADMIN_REMOVED:
+    'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/25',
+  FORUM_AUTO_APPROVED:
+    'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/25',
+  FORUM_ADMIN_APPROVED:
+    'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/25',
+  FORUM_PENDING_REVIEW:
+    'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/25',
+};
+
+const formatActionLabel = (action: string): string => {
+  switch (action) {
+    case 'FORUM_AUTO_REMOVED':
+      return 'AI Auto-Removed';
+    case 'FORUM_AUTO_APPROVED':
+      return 'AI Auto-Approved';
+    case 'FORUM_PENDING_REVIEW':
+      return 'Pending Review';
+    case 'FORUM_ADMIN_APPROVED':
+      return 'Admin Approved';
+    case 'FORUM_ADMIN_REMOVED':
+      return 'Admin Removed';
+    default:
+      return action
+        .split('_')
+        .map((part) => part.charAt(0) + part.slice(1).toLowerCase())
+        .join(' ');
+  }
+};
 
 export const AdminLogsPage: React.FC = () => {
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [actionFilter, setActionFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
 
@@ -63,11 +92,21 @@ export const AdminLogsPage: React.FC = () => {
   }, [searchInput]);
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ['adminSystemLogs', debouncedSearch, categoryFilter, statusFilter, page],
+    queryKey: [
+      'adminSystemLogs',
+      debouncedSearch,
+      categoryFilter,
+      actionFilter,
+      sourceFilter,
+      statusFilter,
+      page,
+    ],
     queryFn: () =>
       systemLogService.listLogs({
         search: debouncedSearch || undefined,
         category: categoryFilter || undefined,
+        action: actionFilter || undefined,
+        source: sourceFilter || undefined,
         status: statusFilter || undefined,
         page,
         limit: 15,
@@ -102,12 +141,51 @@ export const AdminLogsPage: React.FC = () => {
           <SearchInput
             value={searchInput}
             onChange={setSearchInput}
-            placeholder="Search by email, roll no, user name, or message..."
+            placeholder="Search by user name, email, roll no, or moderation reason..."
             className="flex-1"
             inputClassName="bg-bg/40 text-xs"
           />
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              aria-label="Filter by action type"
+              value={actionFilter}
+              onChange={(e) => {
+                setActionFilter(e.target.value);
+                setPage(1);
+              }}
+              className="h-10 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-heading"
+            >
+              <option value="">All Actions</option>
+              <option value="FORUM_AUTO_REMOVED">AI Auto-Removed</option>
+              <option value="FORUM_AUTO_APPROVED">AI Auto-Approved</option>
+              <option value="FORUM_PENDING_REVIEW">Pending Review</option>
+              <option value="FORUM_ADMIN_APPROVED">Admin Approved</option>
+              <option value="FORUM_ADMIN_REMOVED">Admin Removed</option>
+              <option value="PASSWORD_RESET_REQUESTED">Password Reset Requested</option>
+              <option value="PASSWORD_RESET_COMPLETED">Password Reset Completed</option>
+              <option value="PASSWORD_CHANGED">Password Changed</option>
+              <option value="PROFILE_UPDATED">Profile Updated</option>
+              <option value="SUPPORT_TICKET_CREATED">Support Ticket Created</option>
+              <option value="SUPPORT_TICKET_RESOLVED">Support Ticket Resolved</option>
+              <option value="USER_BLOCKED">User Blocked</option>
+              <option value="USER_UNBLOCKED">User Unblocked</option>
+            </select>
+
+            <select
+              aria-label="Filter by source"
+              value={sourceFilter}
+              onChange={(e) => {
+                setSourceFilter(e.target.value);
+                setPage(1);
+              }}
+              className="h-10 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-heading"
+            >
+              <option value="">All Sources</option>
+              <option value="AI">AI Moderator</option>
+              <option value="ADMIN">Admin</option>
+            </select>
+
             <select
               aria-label="Filter by category"
               value={categoryFilter}
@@ -118,6 +196,7 @@ export const AdminLogsPage: React.FC = () => {
               className="h-10 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-heading"
             >
               <option value="">All Categories</option>
+              <option value="FORUM_MODERATION">Forum Moderation</option>
               <option value="SECURITY">Security</option>
               <option value="AUTH">Auth</option>
               <option value="SUPPORT">Support</option>
@@ -179,9 +258,9 @@ export const AdminLogsPage: React.FC = () => {
             <ScrollText className="mx-auto h-9 w-9 text-text/50" />
             <p className="text-sm font-bold text-heading">No System Logs Found</p>
             <p className="text-xs text-text">
-              {debouncedSearch || categoryFilter || statusFilter
+              {debouncedSearch || categoryFilter || actionFilter || sourceFilter || statusFilter
                 ? 'Try clearing or adjusting your search and filter selections.'
-                : 'Password resets, profile edits, and support ticket activity will appear here.'}
+                : 'Forum moderation events, password resets, profile edits, and support ticket activity will appear here.'}
             </p>
           </div>
         ) : (
@@ -225,12 +304,32 @@ export const AdminLogsPage: React.FC = () => {
                         </td>
 
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <p className="font-bold text-heading">
+                          <span
+                            className={cn(
+                              'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold',
+                              ACTION_BADGE_OVERRIDES[log.action] ||
+                                'border-border bg-bg text-heading'
+                            )}
+                          >
                             {formatActionLabel(log.action)}
-                          </p>
-                          <span className="mt-1 inline-block rounded-full bg-bg px-2 py-0.5 text-[10px] font-bold text-text">
-                            {log.category}
                           </span>
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            <span className="inline-block rounded-full bg-bg px-2 py-0.5 text-[10px] font-bold text-text">
+                              {log.category}
+                            </span>
+                            {log.source && (
+                              <span
+                                className={cn(
+                                  'inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold',
+                                  log.source === 'AI'
+                                    ? 'border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-500/25 dark:bg-purple-500/15 dark:text-purple-400'
+                                    : 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/25 dark:bg-blue-500/15 dark:text-blue-400'
+                                )}
+                              >
+                                {log.source === 'AI' ? 'AI Moderator' : 'Admin'}
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         <td className="px-4 py-3 min-w-[180px]">
@@ -256,6 +355,12 @@ export const AdminLogsPage: React.FC = () => {
 
                         <td className="px-4 py-3 max-w-[340px]">
                           <p className="leading-relaxed text-heading">{log.message}</p>
+                          {log.reason && (
+                            <p className="mt-1 text-[11px] text-text">
+                              <strong className="font-semibold text-heading">Reason:</strong>{' '}
+                              {log.reason}
+                            </p>
+                          )}
                         </td>
 
                         <td className="px-4 py-3 whitespace-nowrap">

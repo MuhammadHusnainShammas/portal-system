@@ -1,5 +1,12 @@
-export type SystemLogCategory = 'SECURITY' | 'AUTH' | 'SUPPORT' | 'PROFILE' | 'SYSTEM';
+export type SystemLogCategory =
+  | 'SECURITY'
+  | 'AUTH'
+  | 'SUPPORT'
+  | 'PROFILE'
+  | 'SYSTEM'
+  | 'FORUM_MODERATION';
 export type SystemLogStatus = 'SUCCESS' | 'FAILED' | 'WARNING' | 'INFO';
+export type SystemLogSource = 'AI' | 'ADMIN' | null;
 
 export interface SystemLogUserRef {
   id: string;
@@ -15,6 +22,9 @@ export interface SystemLogItem {
   category: SystemLogCategory;
   actor: SystemLogUserRef | null;
   targetUser: SystemLogUserRef | null;
+  postId?: string | null;
+  source?: SystemLogSource;
+  reason?: string;
   email: string;
   rollNo: string;
   status: SystemLogStatus;

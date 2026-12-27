@@ -68,6 +68,10 @@ export const userService = {
     return res.data.data.user;
   },
 
+  deleteUser: async (id: string): Promise<void> => {
+    await apiClient.delete(`/admin/users/${id}`);
+  },
+
   searchStudentsForInvite: async (search?: string): Promise<InviteStudentOption[]> => {
     const res = await apiClient.get<ApiResponse<{ students: InviteStudentOption[] }>>(
       '/users/students/search',

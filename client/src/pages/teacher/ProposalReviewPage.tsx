@@ -54,6 +54,7 @@ export const ProposalReviewPage: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['teacherGroupedProposals'] });
       queryClient.invalidateQueries({ queryKey: ['receivedProposals'] });
+      queryClient.invalidateQueries({ queryKey: ['fypChatConversations'] });
       setRejectBatchTarget(null);
       setRejectReason('');
       setModalError(null);
@@ -325,6 +326,10 @@ export const ProposalReviewPage: React.FC = () => {
             <p className="text-xs leading-relaxed text-text">
               This will mark all <strong className="text-heading">{rejectBatchTarget.proposalCount} proposals</strong> in this group batch as <strong className="text-danger">Rejected</strong>.
             </p>
+
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+              Warning: Rejecting the entire proposal batch will permanently delete the group&apos;s FYP Group Chat conversation, message history, and shared attachments.
+            </div>
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-heading">

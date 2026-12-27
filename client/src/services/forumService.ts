@@ -5,6 +5,7 @@ import {
   ForumFeedResponse,
   ForumFlair,
   ForumPost,
+  ForumPostStatus,
   ForumReply,
   ForumSortOption,
   ForumVoteDirection,
@@ -17,6 +18,7 @@ export const forumService = {
     flair?: string;
     search?: string;
     sort?: ForumSortOption;
+    status?: ForumPostStatus;
     page?: number;
     limit?: number;
   }): Promise<ForumFeedResponse> => {
@@ -71,6 +73,21 @@ export const forumService = {
 
   deletePost: async (postId: string): Promise<void> => {
     await apiClient.delete(`/forum/posts/${postId}`);
+  },
+
+  approvePost: async (postId: string): Promise<ForumPost> => {
+    const res = await apiClient.patch<ApiResponse<{ post: ForumPost }>>(
+      `/forum/posts/${postId}/approve`
+    );
+    return res.data.data!.post;
+  },
+
+  removePost: async (postId: string, reason?: string): Promise<ForumPost> => {
+    const res = await apiClient.patch<ApiResponse<{ post: ForumPost }>>(
+      `/forum/posts/${postId}/remove`,
+      reason ? { reason } : {}
+    );
+    return res.data.data!.post;
   },
 
   votePost: async (

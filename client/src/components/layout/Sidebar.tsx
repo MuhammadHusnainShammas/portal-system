@@ -8,7 +8,6 @@ import {
   ShieldCheck,
   Calendar,
   UserCheck,
-  Layers,
   GraduationCap,
   FileText,
   FolderGit2,
@@ -84,7 +83,6 @@ export const Sidebar: React.FC = () => {
       items: [
         { name: 'Dashboard', href: '/admin/dashboard', icon: ShieldCheck },
         { name: 'User Approvals', href: '/admin/user-approvals', icon: UserCheck },
-        { name: 'Academics', href: '/admin/academics', icon: Layers },
         { name: 'Semesters', href: '/admin/semesters', icon: Calendar },
         { name: 'Faculties', href: '/admin/faculties', icon: Users },
         { name: 'Verify Publications', href: '/admin/verify-publications', icon: BookOpen },

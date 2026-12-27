@@ -10,6 +10,14 @@ import { Department } from '../../models/Department.js';
 import { Program } from '../../models/Program.js';
 import { AcademicSemester } from '../../models/AcademicSemester.js';
 import { StudentSemesterRecord } from '../../models/StudentSemesterRecord.js';
+import { TeacherProfile } from '../../models/TeacherProfile.js';
+import { SupervisorProfile } from '../../models/SupervisorProfile.js';
+import { ResearchExpertise } from '../../models/ResearchExpertise.js';
+import { ResearchPublication } from '../../models/ResearchPublication.js';
+import { ResearchProject } from '../../models/ResearchProject.js';
+import { RefreshToken } from '../../models/RefreshToken.js';
+import { FypConversation } from '../../models/FypConversation.js';
+import { FypChatReadState } from '../../models/FypChatReadState.js';
 import { UserRole } from '../../constants/roles.js';
 import { TeacherProfileService } from '../teacherProfiles/teacherProfile.service.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
@@ -703,6 +711,76 @@ export class UserController {
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to update profile';
+      ApiResponse.error(res, message, 500);
+    }
+  }
+
+  /**
+   * DELETE /api/v1/admin/users/:id (and /api/v1/users/:id)
+   * Safely removes a user account and cleans up related profile/supervisor/token records. Admin only.
+   */
+  public static async deleteUser(req: Request, res: Response): Promise<void> {
+    try {
+      if (!req.user) {
+        ApiResponse.unauthorized(res, 'Authentication required', 'AUTH_REQUIRED');
+        return;
+      }
+
+      const { id } = req.params;
+      if (!Types.ObjectId.isValid(id)) {
+        ApiResponse.badRequest(res, 'Invalid user ID format');
+        return;
+      }
+
+      if (req.user.userId === id) {
+        ApiResponse.badRequest(res, 'You cannot remove your own administrator account.');
+        return;
+      }
+
+      const query: Record<string, unknown> = { _id: id };
+      if (req.user.universityId) {
+        query.universityId = req.user.universityId;
+      }
+
+      const targetUser = await User.findOne(query);
+      if (!targetUser) {
+        ApiResponse.notFound(res, 'User not found in this university');
+        return;
+      }
+
+      await Promise.all([
+        SupervisorProfile.deleteMany({ userId: targetUser._id }),
+        TeacherProfile.deleteMany({ userId: targetUser._id }),
+        ResearchExpertise.deleteMany({ userId: targetUser._id }),
+        ResearchPublication.deleteMany({ userId: targetUser._id }),
+        ResearchProject.deleteMany({ userId: targetUser._id }),
+        RefreshToken.deleteMany({ userId: targetUser._id }),
+        BlockedUser.deleteMany({
+          $or: [{ blockerId: targetUser._id }, { blockedId: targetUser._id }],
+        }),
+        FypChatReadState.deleteMany({ userId: targetUser._id }),
+        FypConversation.updateMany(
+          { participantIds: targetUser._id },
+          {
+            $pull: {
+              participantIds: targetUser._id,
+              studentIds: targetUser._id,
+            },
+          }
+        ),
+      ]);
+
+      await User.deleteOne({ _id: targetUser._id });
+
+      logger.info(
+        `User ${targetUser.email} (${targetUser._id}) removed by admin ${req.user.userId}`
+      );
+
+      ApiResponse.success(res, 'User account removed successfully', {
+        deletedUserId: id,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to remove user';
       ApiResponse.error(res, message, 500);
     }
   }

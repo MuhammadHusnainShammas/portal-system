@@ -17,6 +17,7 @@ export interface IUser extends Document {
   departmentName?: string;
   programName?: string;
   semesterLabel?: string;
+  startingYear?: number;
   skills?: string[];
   isProfilePublic: boolean;
   socialLinks?: {
@@ -103,6 +104,11 @@ const UserSchema = new Schema<IUser>(
       type: String,
       trim: true,
       maxlength: 60,
+    },
+    startingYear: {
+      type: Number,
+      min: 1980,
+      max: 2040,
     },
     skills: {
       type: [String],

@@ -30,6 +30,7 @@ router.post(
   AuthController.resetPassword
 );
 router.get('/universities', AuthController.getPublicUniversities);
+router.get('/departments', AuthController.getPublicDepartments);
 
 // Authenticated Endpoints
 router.get('/me', authenticateToken, AuthController.getMe);

@@ -1,7 +1,9 @@
+import http from 'http';
 import { createApp } from './app.js';
 import { database } from './config/database.js';
 import { ENV } from './config/env.js';
 import { logger } from './utils/logger.js';
+import { initFypChatSocket, closeFypChatSocket } from './services/socket/fypChatSocket.js';
 
 const startServer = async () => {
   const app = createApp();
@@ -14,7 +16,10 @@ const startServer = async () => {
     logger.warn('⚠️ Server will operate in DEGRADED MODE (Database connection pending valid credentials or local MongoDB service).');
   }
 
-  const server = app.listen(ENV.PORT, () => {
+  const server = http.createServer(app);
+  initFypChatSocket(server);
+
+  server.listen(ENV.PORT, () => {
     logger.info(`🚀 SmartUni Server successfully started on port ${ENV.PORT}`);
     logger.info(`📡 Health Check URL: http://localhost:${ENV.PORT}${ENV.API_PREFIX}/health`);
     logger.info(`🌍 Environment: ${ENV.NODE_ENV}`);
@@ -23,6 +28,7 @@ const startServer = async () => {
   // Graceful Shutdown Handlers
   const handleGracefulShutdown = async (signal: string) => {
     logger.info(`Received ${signal}. Shutting down server gracefully...`);
+    await closeFypChatSocket();
     server.close(async () => {
       logger.info('HTTP server closed.');
       await database.disconnect();

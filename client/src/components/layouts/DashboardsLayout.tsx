@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
+import { AlertCircle } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore.js';
 import { Header } from '../shared/Header.js';
 import { Sidebar } from '../shared/Sidebar.js';
@@ -47,6 +48,31 @@ export const DashboardsLayout: React.FC<DashboardsLayoutProps> = ({ children }) 
           {children ?? <Outlet />}
         </main>
       </div>
+
+      {/* Persistent Red Floating Profile Reminder (Strictly for Teacher role until profileCompleted === true) */}
+      {user.role === 'TEACHER' && user.profileCompleted === false && (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-4 right-4 z-40 sm:left-auto sm:bottom-5 sm:right-5 sm:max-w-sm rounded-xl border border-rose-300 bg-rose-50/95 p-4 shadow-xl backdrop-blur-md dark:border-rose-500/35 dark:bg-rose-950/95 print:hidden"
+        >
+          <div className="flex items-start gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">
+              <AlertCircle className="h-4 w-4" />
+            </div>
+            <div className="min-w-0 flex-1 space-y-2.5">
+              <p className="text-xs font-medium leading-relaxed text-rose-900 dark:text-rose-200">
+                Please complete your profile setup to unlock all faculty features.
+              </p>
+              <Link
+                to="/teacher/profile"
+                className="inline-flex h-8 items-center justify-center rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
+              >
+                Set Up Profile
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

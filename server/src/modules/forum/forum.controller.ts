@@ -14,6 +14,7 @@ export class ForumController {
           flair: req.query.flair as string | undefined,
           search: req.query.search as string | undefined,
           sort: req.query.sort as string | undefined,
+          status: req.query.status as string | undefined,
           page: req.query.page ? Number(req.query.page) : 1,
           limit: req.query.limit ? Number(req.query.limit) : 10,
         }
@@ -40,11 +41,13 @@ export class ForumController {
 
   public static async createPost(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      const ipAddress = req.ip || req.socket.remoteAddress;
       const post = await ForumService.createPost(
         req.user!.universityId,
         req.user!.userId,
         req.user!.role,
-        req.body
+        req.body,
+        ipAddress
       );
       ApiResponse.created(res, 'Forum post published', { post });
     } catch (error) {
@@ -69,8 +72,45 @@ export class ForumController {
 
   public static async deletePost(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      await ForumService.deletePost(req.params.id, req.user!.universityId, req.user!.userId);
+      await ForumService.deletePost(
+        req.params.id,
+        req.user!.universityId,
+        req.user!.userId,
+        req.user!.role
+      );
       ApiResponse.success(res, 'Forum post deleted');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async approvePost(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const ipAddress = req.ip || req.socket.remoteAddress;
+      const post = await ForumService.approvePost(
+        req.params.postId,
+        req.user!.universityId,
+        req.user!.userId,
+        ipAddress
+      );
+      ApiResponse.success(res, 'Forum post approved and published', { post });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async removePost(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const ipAddress = req.ip || req.socket.remoteAddress;
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined;
+      const post = await ForumService.removePost(
+        req.params.postId,
+        req.user!.universityId,
+        req.user!.userId,
+        reason,
+        ipAddress
+      );
+      ApiResponse.success(res, 'Forum post removed', { post });
     } catch (error) {
       next(error);
     }
@@ -125,7 +165,8 @@ export class ForumController {
       const result = await ForumService.deleteReply(
         req.params.replyId,
         req.user!.universityId,
-        req.user!.userId
+        req.user!.userId,
+        req.user!.role
       );
       ApiResponse.success(res, 'Reply deleted', result);
     } catch (error) {

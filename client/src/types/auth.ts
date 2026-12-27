@@ -15,6 +15,7 @@ export interface User {
   departmentName?: string;
   programName?: string;
   semesterLabel?: string;
+  startingYear?: number;
   skills?: string[];
   isProfilePublic?: boolean;
   socialLinks?: {
@@ -25,6 +26,7 @@ export interface User {
   status: AccountStatus;
   isApproved?: boolean;
   hideNameInForum?: boolean;
+  profileCompleted?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -42,14 +44,25 @@ export interface LoginCredentials {
   password: string;
 }
 
+export interface PublicDepartmentOption {
+  id: string;
+  name: string;
+  code: string;
+}
+
 export interface RegisterPayload {
   firstName: string;
   lastName: string;
   email: string;
+  phone: string;
   password: string;
   confirmPassword: string;
   role: 'STUDENT' | 'TEACHER';
-  universityId: string;
+  startingYear: number;
+  department: string;
+  currentSemester?: number;
+  rollNumber?: string;
+  universityId?: string;
   identifier?: string;
 }
 

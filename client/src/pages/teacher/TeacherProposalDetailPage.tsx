@@ -55,6 +55,7 @@ export const TeacherProposalDetailPage: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['teacherGroupedProposals'] });
     queryClient.invalidateQueries({ queryKey: ['myTeacherProfile'] });
     queryClient.invalidateQueries({ queryKey: ['supervisorWorkspaces'] });
+    queryClient.invalidateQueries({ queryKey: ['fypChatConversations'] });
   };
 
   const acceptMutation = useMutation({
@@ -116,6 +117,14 @@ export const TeacherProposalDetailPage: React.FC = () => {
   const studentName = `${proposal?.studentId?.firstName || ''} ${proposal?.studentId?.lastName || ''}`.trim();
   const isReviewable = proposal?.status === 'PENDING' || proposal?.status === 'REVISION_REQUESTED';
   const siblingsCount = Math.max(0, batchProposals.length - 1);
+  const activeSiblingsCount = batchProposals.filter(
+    (b: any) =>
+      (b.id || b._id) !== (proposal?.id || proposal?._id) &&
+      ['PENDING', 'REVISION_REQUESTED', 'AWAITING_TEAM_APPROVAL', 'ACCEPTED', 'COMPLETED'].includes(
+        b.status
+      )
+  ).length;
+  const isLastActiveProposalInGroup = !proposal?.submissionGroupId || activeSiblingsCount === 0;
   const activeRevisionNote = proposal?.revisionNotes || proposal?.revisionFeedback;
 
   const topRightAction = studentIdStr ? (
@@ -339,6 +348,11 @@ export const TeacherProposalDetailPage: React.FC = () => {
           maxWidthClass="max-w-md"
         >
           <div className="space-y-4 text-xs">
+            {isLastActiveProposalInGroup && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                This is the last remaining active proposal in this group. Rejecting it will permanently delete the associated FYP Group Chat conversation, messages, and attachments.
+              </div>
+            )}
             <textarea
               rows={3}
               value={rejectionReason}

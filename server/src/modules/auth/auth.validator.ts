@@ -32,9 +32,39 @@ export const registerSchema = z
           'Public registration is only permitted for Student or Teacher roles. Admin accounts cannot be created publicly.',
       }),
     }),
+    phone: z
+      .string()
+      .trim()
+      .min(7, 'Phone number must be at least 7 characters')
+      .max(30, 'Phone number cannot exceed 30 characters')
+      .optional(),
+    startingYear: z.coerce
+      .number()
+      .int('Starting year must be a valid year')
+      .min(1980, 'Starting year must be 1980 or later')
+      .max(2040, 'Starting year cannot exceed 2040')
+      .optional(),
+    currentSemester: z
+      .union([
+        z.coerce.number().int().min(1, 'Semester must be between 1 and 8').max(12),
+        z.string().trim().min(1).max(30),
+      ])
+      .optional(),
+    rollNumber: z
+      .string()
+      .trim()
+      .max(50, 'Roll number cannot exceed 50 characters')
+      .optional(),
+    department: z
+      .string()
+      .trim()
+      .max(120, 'Department cannot exceed 120 characters')
+      .optional(),
     universityId: z
-      .string({ required_error: 'University selection is required' })
-      .min(1, 'Please select your university'),
+      .string()
+      .trim()
+      .max(80, 'University ID cannot exceed 80 characters')
+      .optional(),
     identifier: z
       .string()
       .trim()

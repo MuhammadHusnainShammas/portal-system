@@ -19,6 +19,8 @@ export interface IStudentSemesterRecord extends Document {
   semesterName: string;
   semesterNumber?: number;
   academicYear?: string;
+  programId?: Types.ObjectId;
+  programName?: string;
   courses: ISemesterCourse[];
   sgpa: number;
   totalCredits: number;
@@ -45,8 +47,8 @@ const SemesterCourseSchema = new Schema<ISemesterCourse>(
     creditHours: {
       type: Number,
       required: [true, 'Credit hours are required'],
-      min: [1, 'Credit hours must be at least 1'],
-      max: [6, 'Credit hours cannot exceed 6'],
+      min: [0, 'Credit hours cannot be negative'],
+      max: [12, 'Credit hours cannot exceed 12'],
     },
     marks: {
       type: Number,
@@ -105,6 +107,14 @@ const StudentSemesterRecordSchema = new Schema<IStudentSemesterRecord>(
       type: String,
       trim: true,
     },
+    programId: {
+      type: Schema.Types.ObjectId,
+      ref: 'AcademicProgram',
+    },
+    programName: {
+      type: String,
+      trim: true,
+    },
     courses: [SemesterCourseSchema],
     sgpa: {
       type: Number,
@@ -142,6 +152,9 @@ const StudentSemesterRecordSchema = new Schema<IStudentSemesterRecord>(
         record.id = record._id.toString();
         record.studentId = record.studentId?.toString();
         record.universityId = record.universityId?.toString();
+        if (record.programId) {
+          record.programId = record.programId.toString();
+        }
         delete record.__v;
         return record;
       },

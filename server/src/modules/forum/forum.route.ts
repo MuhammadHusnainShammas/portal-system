@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { ForumController } from './forum.controller.js';
-import { authenticateToken } from '../../middleware/auth.js';
+import { authenticateToken, requireRole } from '../../middleware/auth.js';
+import { UserRole } from '../../constants/roles.js';
 import { validateRequest } from '../../middleware/requestValidator.js';
 import {
   createForumPostSchema,
@@ -20,6 +21,21 @@ router.post('/posts', validateRequest(createForumPostSchema), ForumController.cr
 router.get('/posts/:id', ForumController.getPostDetail);
 router.patch('/posts/:id', validateRequest(updateForumPostSchema), ForumController.updatePost);
 router.delete('/posts/:id', ForumController.deletePost);
+router.patch(
+  '/posts/:postId/approve',
+  requireRole([UserRole.ADMIN]),
+  ForumController.approvePost
+);
+router.patch(
+  '/posts/:postId/remove',
+  requireRole([UserRole.ADMIN]),
+  ForumController.removePost
+);
+router.patch(
+  '/posts/:postId/reject',
+  requireRole([UserRole.ADMIN]),
+  ForumController.removePost
+);
 router.post('/posts/:id/vote', validateRequest(voteForumItemSchema), ForumController.votePost);
 
 // Replies (Nested Threads)

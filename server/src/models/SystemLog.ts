@@ -9,6 +9,11 @@ export const SYSTEM_LOG_ACTIONS = [
   'SUPPORT_TICKET_RESOLVED',
   'USER_BLOCKED',
   'USER_UNBLOCKED',
+  'FORUM_AUTO_APPROVED',
+  'FORUM_AUTO_REMOVED',
+  'FORUM_PENDING_REVIEW',
+  'FORUM_ADMIN_APPROVED',
+  'FORUM_ADMIN_REMOVED',
 ] as const;
 
 export const SYSTEM_LOG_CATEGORIES = [
@@ -17,6 +22,7 @@ export const SYSTEM_LOG_CATEGORIES = [
   'SUPPORT',
   'PROFILE',
   'SYSTEM',
+  'FORUM_MODERATION',
 ] as const;
 
 export const SYSTEM_LOG_STATUSES = ['SUCCESS', 'FAILED', 'WARNING', 'INFO'] as const;
@@ -24,6 +30,7 @@ export const SYSTEM_LOG_STATUSES = ['SUCCESS', 'FAILED', 'WARNING', 'INFO'] as c
 export type SystemLogAction = (typeof SYSTEM_LOG_ACTIONS)[number];
 export type SystemLogCategory = (typeof SYSTEM_LOG_CATEGORIES)[number];
 export type SystemLogStatus = (typeof SYSTEM_LOG_STATUSES)[number];
+export type SystemLogSource = 'AI' | 'ADMIN' | null;
 
 export interface ISystemLog extends Document {
   _id: Types.ObjectId;
@@ -32,6 +39,9 @@ export interface ISystemLog extends Document {
   category: SystemLogCategory;
   actor?: Types.ObjectId | null;
   targetUser?: Types.ObjectId | null;
+  postId?: Types.ObjectId | null;
+  source?: SystemLogSource;
+  reason?: string;
   email?: string;
   rollNo?: string;
   status: SystemLogStatus;
@@ -72,6 +82,23 @@ const SystemLogSchema = new Schema<ISystemLog>(
       ref: 'User',
       default: null,
       index: true,
+    },
+    postId: {
+      type: Schema.Types.ObjectId,
+      ref: 'ForumPost',
+      default: null,
+      index: true,
+    },
+    source: {
+      type: String,
+      enum: ['AI', 'ADMIN', null],
+      default: null,
+      index: true,
+    },
+    reason: {
+      type: String,
+      trim: true,
+      maxlength: 300,
     },
     email: {
       type: String,

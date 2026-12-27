@@ -13,7 +13,6 @@ import { StudentOverviewPage } from './pages/student/StudentOverviewPage.js';
 import { TeacherOverviewPage } from './pages/teacher/TeacherOverviewPage.js';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage.js';
 import { UserManagementPage } from './pages/admin/UserManagementPage.js';
-import { AdminAcademicsPage } from './pages/admin/AdminAcademicsPage.js';
 import { SemesterManagementPage } from './pages/admin/SemesterManagementPage.js';
 import { TeacherProfilePage } from './pages/teacher/TeacherProfilePage.js';
 import { TeacherResearchPage } from './pages/teacher/TeacherResearchPage.js';
@@ -29,6 +28,7 @@ import { StudentProposalDetailPage } from './pages/student/StudentProposalDetail
 import { ProposalReviewPage } from './pages/teacher/ProposalReviewPage.js';
 import { TeacherProposalDetailPage } from './pages/teacher/TeacherProposalDetailPage.js';
 import { AdminProposalsPage } from './pages/admin/AdminProposalsPage.js';
+import { FypChatsPage } from './pages/fypChat/FypChatsPage.js';
 import { MyProjectWorkspacePage } from './pages/student/MyProjectWorkspacePage.js';
 import { SupervisionWorkspacePage } from './pages/teacher/SupervisionWorkspacePage.js';
 import { SupervisorProjectDetailPage } from './pages/teacher/SupervisorProjectDetailPage.js';
@@ -182,6 +182,14 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute allowedRoles={['STUDENT']}>
                   <StudentProposalDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="student/fyp-chats"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT']}>
+                  <FypChatsPage />
                 </ProtectedRoute>
               }
             />
@@ -452,6 +460,14 @@ export const App: React.FC = () => {
               }
             />
             <Route
+              path="teacher/fyp-chats"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <FypChatsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="teacher/projects"
               element={
                 <ProtectedRoute allowedRoles={['TEACHER']}>
@@ -529,7 +545,7 @@ export const App: React.FC = () => {
               path="admin/academics"
               element={
                 <ProtectedRoute allowedRoles={['ADMIN']}>
-                  <AdminAcademicsPage />
+                  <Navigate to="/admin/academic-programs" replace />
                 </ProtectedRoute>
               }
             />

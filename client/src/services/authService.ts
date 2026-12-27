@@ -5,6 +5,7 @@ import {
   AuthResponseData,
   RegisterResponseData,
   UniversityOption,
+  PublicDepartmentOption,
   User,
 } from '../types/auth.js';
 import { ApiResponse } from '../types/index.js';
@@ -49,6 +50,11 @@ export const authService = {
   getPublicUniversities: async (): Promise<UniversityOption[]> => {
     const res = await apiClient.get<ApiResponse<{ universities: UniversityOption[] }>>('/auth/universities');
     return res.data.data?.universities || [];
+  },
+
+  getPublicDepartments: async (): Promise<PublicDepartmentOption[]> => {
+    const res = await apiClient.get<ApiResponse<{ departments: PublicDepartmentOption[] }>>('/auth/departments');
+    return res.data.data?.departments || [];
   },
 
   changePassword: async (payload: {

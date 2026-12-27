@@ -7,7 +7,9 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  Download,
   Edit3,
+  GraduationCap,
   Layers,
   Pencil,
   Plus,
@@ -20,7 +22,11 @@ import {
 } from 'lucide-react';
 import { z } from 'zod';
 import { examinationService } from '../../services/examinationService.js';
+import { academicProgramService } from '../../services/academicProgramService.js';
+import { useAuthStore } from '../../store/useAuthStore.js';
 import { CourseGradeItem, SemesterTranscript } from '../../types/examination.js';
+import { IAcademicProgram } from '../../types/academicProgram.js';
+import { FormModal } from '../../components/shared/FormModal.js';
 import { cn } from '../../utils/cn.js';
 
 interface EditableSubject {
@@ -31,6 +37,7 @@ interface EditableSubject {
   marks?: number;
   gradeLetter: string;
   gradePoints: number;
+  isExcludedFromGpa?: boolean;
 }
 
 interface ToastState {
@@ -59,7 +66,7 @@ const semesterSchema = z.object({
 
 const subjectSchema = z.object({
   courseTitle: z.string().trim().min(2, 'Subject name must be at least 2 characters'),
-  creditHours: z.number().min(1, 'Credit hours must be 1–6').max(6, 'Credit hours must be 1–6'),
+  creditHours: z.number().min(0, 'Credit hours must be 0–12').max(12, 'Credit hours must be 0–12'),
   marks: z
     .number()
     .min(0, 'Marks must be between 0 and 100')
@@ -71,6 +78,31 @@ const subjectSchema = z.object({
     .min(0, 'Grade points must be between 0.00 and 4.00')
     .max(4.0, 'Grade points cannot exceed 4.00'),
 });
+
+const findMatchingProgramId = (
+  programs: IAcademicProgram[],
+  ...hints: Array<string | undefined | null>
+): string => {
+  if (!programs || programs.length === 0) return '';
+  for (const hint of hints) {
+    if (!hint || !hint.trim()) continue;
+    const h = hint.trim().toLowerCase();
+    const exactId = programs.find((p) => p.id === hint);
+    if (exactId) return exactId.id;
+    const exactName = programs.find(
+      (p) => p.name.toLowerCase() === h || (p.code && p.code.toLowerCase() === h)
+    );
+    if (exactName) return exactName.id;
+    const partialMatch = programs.find(
+      (p) =>
+        p.name.toLowerCase().includes(h) ||
+        h.includes(p.name.toLowerCase()) ||
+        (p.faculty && p.faculty.toLowerCase().includes(h))
+    );
+    if (partialMatch) return partialMatch.id;
+  }
+  return '';
+};
 
 const marksToGradeAndGpa = (marks: number): { letter: string; gpa: number } => {
   const m = Math.max(0, Math.min(100, marks));
@@ -99,21 +131,29 @@ const gpaToNearestLetter = (gpa: number): string => {
   return 'F';
 };
 
-const computeSemesterSgpa = (subjects: Array<{ creditHours: number; gradePoints: number }>) => {
+const computeSemesterSgpa = (
+  subjects: Array<{ creditHours: number; gradePoints: number; gradeLetter?: string; isExcludedFromGpa?: boolean }>
+) => {
   let totalCredits = 0;
+  let gpaCredits = 0;
   let totalQualityPoints = 0;
   for (const s of subjects) {
     const ch = Number(s.creditHours) || 0;
     const gp = Number(s.gradePoints) || 0;
     totalCredits += ch;
-    totalQualityPoints += ch * gp;
+    const isUngraded = Boolean(s.isExcludedFromGpa) || s.gradeLetter === 'PENDING';
+    if (!isUngraded && ch > 0) {
+      gpaCredits += ch;
+      totalQualityPoints += ch * gp;
+    }
   }
-  const sgpa = totalCredits > 0 ? Math.round((totalQualityPoints / totalCredits) * 100) / 100 : 0;
-  return { totalCredits, sgpa };
+  const sgpa = gpaCredits > 0 ? Math.round((totalQualityPoints / gpaCredits) * 100) / 100 : 0;
+  return { totalCredits, gpaCredits, sgpa };
 };
 
 const getGradePillClass = (letter: string): string => {
   const upper = (letter || '').toUpperCase();
+  if (upper === 'PENDING') return 'bg-pending/10 text-pending';
   if (upper.startsWith('A')) return 'bg-success/10 text-success';
   if (upper.startsWith('B')) return 'bg-main/10 text-main';
   if (upper.startsWith('C')) return 'bg-pending/10 text-pending';
@@ -130,19 +170,21 @@ const mapCoursesToEditable = (courses: CourseGradeItem[]): EditableSubject[] =>
       c.gradePoints !== undefined && c.gradePoints !== null
         ? Number(c.gradePoints)
         : Number(c.gpa) || 0;
+    const isPending = Boolean(c.isExcludedFromGpa || c.gradeLetter === 'PENDING');
     return {
       id: c.gradeId || c.courseId || `sub-${idx}-${Date.now()}`,
       courseCode: c.courseCode || c.code || `SUB-${idx + 1}`,
       courseTitle: c.courseTitle || c.title || `Subject ${idx + 1}`,
-      creditHours: Number(c.creditHours) || 3,
+      creditHours: Number(c.creditHours ?? 3),
       marks:
         c.marks !== undefined && c.marks !== null
           ? Number(c.marks)
           : c.totalMarks !== undefined && c.totalMarks !== null
             ? Number(c.totalMarks)
             : undefined,
-      gradeLetter: c.gradeLetter || gpaToNearestLetter(gp),
-      gradePoints: Math.round(gp * 100) / 100,
+      gradeLetter: isPending ? 'PENDING' : c.gradeLetter || gpaToNearestLetter(gp),
+      gradePoints: isPending ? 0 : Math.round(gp * 100) / 100,
+      isExcludedFromGpa: isPending,
     };
   });
 
@@ -386,6 +428,7 @@ const SgpaProgressionChart: React.FC<SgpaChartProps> = ({
 // --- Main CGPA Tracker Page ---
 export const CgpaTrackerPage: React.FC = () => {
   const queryClient = useQueryClient();
+  const { user: currentUser } = useAuthStore();
 
   const [selectedSemesterKey, setSelectedSemesterKey] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -404,8 +447,17 @@ export const CgpaTrackerPage: React.FC = () => {
     semesterName: '',
     semesterNumber: 1,
     academicYear: '',
+    programId: '',
   });
   const [semFormError, setSemFormError] = useState<string | null>(null);
+
+  // Import from Scheme of Studies modal (for existing empty/partial semesters)
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importForm, setImportForm] = useState({
+    programId: '',
+    semesterNumber: 1,
+  });
+  const [importError, setImportError] = useState<string | null>(null);
 
   // Add / Edit Subject Modal state
   const [subjectModal, setSubjectModal] = useState<{
@@ -448,6 +500,40 @@ export const CgpaTrackerPage: React.FC = () => {
     queryFn: () => examinationService.getMyTranscript(),
   });
 
+  // Fetch Academic Programs for Scheme of Studies auto-import
+  const { data: academicPrograms = [] } = useQuery({
+    queryKey: ['academic-programs-for-cgpa'],
+    queryFn: () => academicProgramService.listPrograms(),
+  });
+
+  const activePreviewProgramId = semesterModal?.mode === 'add'
+    ? semForm.programId
+    : importModalOpen
+      ? importForm.programId
+      : '';
+
+  const { data: schemePreviewData, isLoading: isLoadingSchemePreview } = useQuery({
+    queryKey: ['program-scheme-preview', activePreviewProgramId],
+    queryFn: () => academicProgramService.getProgramScheme(activePreviewProgramId),
+    enabled: Boolean(activePreviewProgramId),
+  });
+
+  const activePreviewSemesterNumber = semesterModal?.mode === 'add'
+    ? semForm.semesterNumber
+    : importForm.semesterNumber;
+
+  const matchedSchemePreview = useMemo(() => {
+    if (!schemePreviewData) return null;
+    const foundSem = schemePreviewData.semesters.find(
+      (s) => s.semesterNumber === Number(activePreviewSemesterNumber)
+    );
+    return {
+      totalSubjects: foundSem?.courses.length ?? 0,
+      totalCreditHours: foundSem?.totalCreditHours ?? 0,
+      courses: foundSem?.courses ?? [],
+    };
+  }, [schemePreviewData, activePreviewSemesterNumber]);
+
   const semesters: SemesterTranscript[] = academicData?.semesters || [];
   const overallCgpa = academicData?.overallCgpa ?? academicData?.cgpa ?? 0.0;
   const totalCredits =
@@ -468,7 +554,6 @@ export const CgpaTrackerPage: React.FC = () => {
     }
     const exists = semesters.some((s, i) => getSemesterKey(s, i) === selectedSemesterKey);
     if (!exists) {
-      // Default to latest semester (matches reference screenshot focus)
       const latestIdx = semesters.length - 1;
       setSelectedSemesterKey(getSemesterKey(semesters[latestIdx], latestIdx));
     }
@@ -482,11 +567,22 @@ export const CgpaTrackerPage: React.FC = () => {
   const selectedSemester =
     selectedSemesterIndex >= 0 ? semesters[selectedSemesterIndex] : null;
 
-  // Reset inline edit mode when switching semesters
+  // Automatically open inline Bulk Marks/Grade table when a semester contains ungraded imported subjects
   useEffect(() => {
-    setIsEditingSubjects(false);
     setInlineError(null);
-  }, [selectedSemesterKey]);
+    if (!selectedSemester) {
+      setIsEditingSubjects(false);
+      return;
+    }
+    const mapped = mapCoursesToEditable(selectedSemester.courses || []);
+    const hasPending = mapped.some((s) => s.gradeLetter === 'PENDING' || s.isExcludedFromGpa);
+    if (hasPending) {
+      setDraftSubjects(mapped);
+      setIsEditingSubjects(true);
+    } else {
+      setIsEditingSubjects(false);
+    }
+  }, [selectedSemesterKey, selectedSemester]);
 
   // Compute trend vs previous cumulative CGPA
   const cgpaTrend = useMemo(() => {
@@ -495,6 +591,7 @@ export const CgpaTrackerPage: React.FC = () => {
     let prevCr = 0;
     for (let i = 0; i < semesters.length - 1; i++) {
       for (const c of semesters[i].courses || []) {
+        if (c.isExcludedFromGpa || c.gradeLetter === 'PENDING') continue;
         const cr = Number(c.creditHours) || 0;
         const gp =
           c.gradePoints !== undefined && c.gradePoints !== null
@@ -515,6 +612,44 @@ export const CgpaTrackerPage: React.FC = () => {
   // Mutations
   const saveSemesterMutation = useMutation({
     mutationFn: examinationService.saveSemester,
+    onSuccess: (res) => {
+      queryClient.setQueryData(['student-cgpa-data'], res.transcript || res);
+      queryClient.invalidateQueries({ queryKey: ['student-cgpa-data'] });
+    },
+  });
+
+  const importSchemeMutation = useMutation({
+    mutationFn: ({
+      semesterId,
+      programId,
+      semesterNumber,
+    }: {
+      semesterId: string;
+      programId: string;
+      semesterNumber?: number;
+    }) => examinationService.importSemesterFromScheme(semesterId, { programId, semesterNumber }),
+    onSuccess: (res) => {
+      queryClient.setQueryData(['student-cgpa-data'], res.transcript || res);
+      queryClient.invalidateQueries({ queryKey: ['student-cgpa-data'] });
+    },
+  });
+
+  const bulkUpdateGradesMutation = useMutation({
+    mutationFn: ({
+      semesterId,
+      courses,
+    }: {
+      semesterId: string;
+      courses: Array<{
+        courseCode: string;
+        courseTitle: string;
+        creditHours: number;
+        marks?: number | null;
+        gradeLetter?: string;
+        gradePoints?: number | null;
+        isExcludedFromGpa?: boolean;
+      }>;
+    }) => examinationService.bulkUpdateSemesterGrades(semesterId, { courses }),
     onSuccess: (res) => {
       queryClient.setQueryData(['student-cgpa-data'], res.transcript || res);
       queryClient.invalidateQueries({ queryKey: ['student-cgpa-data'] });
@@ -545,17 +680,32 @@ export const CgpaTrackerPage: React.FC = () => {
 
   const isMutating =
     saveSemesterMutation.isPending ||
+    importSchemeMutation.isPending ||
+    bulkUpdateGradesMutation.isPending ||
     updateSemesterMetaMutation.isPending ||
     deleteSemesterMutation.isPending;
+
+  const lastUsedProgramId = useMemo(
+    () => semesters.find((s) => s.programId)?.programId || '',
+    [semesters]
+  );
 
   // --- Handlers: Add / Edit Semester ---
   const openAddSemesterModal = () => {
     const nextNum =
       semesters.reduce((max, s, idx) => Math.max(max, s.semesterNumber || idx + 1), 0) + 1;
+    const defaultProgramId = findMatchingProgramId(
+      academicPrograms,
+      lastUsedProgramId,
+      currentUser?.programName,
+      academicData?.student?.program,
+      currentUser?.departmentName
+    );
     setSemForm({
       semesterName: `Semester ${nextNum}`,
       semesterNumber: nextNum,
       academicYear: '',
+      programId: defaultProgramId,
     });
     setSemFormError(null);
     setSemesterModal({ mode: 'add' });
@@ -566,9 +716,67 @@ export const CgpaTrackerPage: React.FC = () => {
       semesterName: sem.semesterName || `Semester ${idx + 1}`,
       semesterNumber: sem.semesterNumber || idx + 1,
       academicYear: sem.academicYear || '',
+      programId: sem.programId || '',
     });
     setSemFormError(null);
     setSemesterModal({ mode: 'edit', semester: sem });
+  };
+
+  const openImportSchemeModal = () => {
+    if (!selectedSemester) return;
+    const defaultProgramId = findMatchingProgramId(
+      academicPrograms,
+      selectedSemester.programId,
+      lastUsedProgramId,
+      currentUser?.programName,
+      academicData?.student?.program,
+      currentUser?.departmentName
+    );
+    setImportForm({
+      programId: defaultProgramId || academicPrograms[0]?.id || '',
+      semesterNumber: selectedSemester.semesterNumber || selectedSemesterIndex + 1 || 1,
+    });
+    setImportError(null);
+    setImportModalOpen(true);
+  };
+
+  const handleImportSchemeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedSemester) return;
+    setImportError(null);
+
+    if (!importForm.programId) {
+      setImportError('Please select an Academic Program.');
+      return;
+    }
+
+    const semId = selectedSemester.id || selectedSemester._id;
+    if (!semId) {
+      setImportError('Semester ID is missing. Please save semester first.');
+      return;
+    }
+
+    try {
+      const res = await importSchemeMutation.mutateAsync({
+        semesterId: semId,
+        programId: importForm.programId,
+        semesterNumber: importForm.semesterNumber,
+      });
+      setImportModalOpen(false);
+      if (res.importedCount > 0) {
+        showToast(
+          'success',
+          `Loaded ${res.importedCount} subjects from Scheme of Studies. Enter marks or grades below and click Save Results.`
+        );
+      } else {
+        showToast('success', 'All subjects from this scheme semester are already added.');
+      }
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message || err?.message || 'Unable to import subjects from scheme.';
+      setImportError(msg);
+      showToast('error', msg);
+    }
   };
 
   const handleSemesterSubmit = async (e: React.FormEvent) => {
@@ -587,15 +795,26 @@ export const CgpaTrackerPage: React.FC = () => {
 
     try {
       if (semesterModal?.mode === 'add') {
+        const shouldAutoImport = Boolean(
+          semForm.programId && matchedSchemePreview && matchedSchemePreview.totalSubjects > 0
+        );
         const res = await saveSemesterMutation.mutateAsync({
           semesterName: parsed.data.semesterName,
           semesterNumber: parsed.data.semesterNumber,
           academicYear: parsed.data.academicYear,
+          programId: semForm.programId || undefined,
+          schemeSemesterNumber: parsed.data.semesterNumber,
+          autoImportScheme: shouldAutoImport,
           courses: [],
         });
         const savedId = res.savedRecord?.id || res.savedRecord?._id;
         if (savedId) setSelectedSemesterKey(savedId);
-        showToast('success', `Added "${parsed.data.semesterName}".`);
+        showToast(
+          'success',
+          res.importedCount && res.importedCount > 0
+            ? `Added "${parsed.data.semesterName}" with ${res.importedCount} subjects from Scheme of Studies.`
+            : `Added "${parsed.data.semesterName}".`
+        );
       } else if (semesterModal?.mode === 'edit' && semesterModal.semester) {
         const sem = semesterModal.semester;
         if (sem.isCustom && (sem.id || sem._id)) {
@@ -620,6 +839,7 @@ export const CgpaTrackerPage: React.FC = () => {
               marks: s.marks,
               gradeLetter: s.gradeLetter,
               gradePoints: s.gradePoints,
+              isExcludedFromGpa: s.isExcludedFromGpa,
             })),
           });
         }
@@ -765,8 +985,8 @@ export const CgpaTrackerPage: React.FC = () => {
         courseTitle: row.courseTitle,
         creditHours: Number(row.creditHours),
         marks: row.marks,
-        gradeLetter: row.gradeLetter,
-        gradePoints: Number(row.gradePoints),
+        gradeLetter: row.gradeLetter || 'PENDING',
+        gradePoints: Number(row.gradePoints) || 0,
       });
       if (!check.success) {
         setInlineError(`Row ${i + 1}: ${check.error.issues[0]?.message}`);
@@ -774,26 +994,36 @@ export const CgpaTrackerPage: React.FC = () => {
       }
     }
 
+    const mappedPayloadCourses = draftSubjects.map((s) => ({
+      courseCode: (s.courseCode || '').trim().toUpperCase() || 'COURSE',
+      courseTitle: s.courseTitle.trim(),
+      creditHours: Number(s.creditHours),
+      marks: s.marks ?? null,
+      gradeLetter: s.gradeLetter || 'PENDING',
+      gradePoints: Math.round((Number(s.gradePoints) || 0) * 100) / 100,
+      isExcludedFromGpa: Boolean(s.isExcludedFromGpa || s.gradeLetter === 'PENDING'),
+    }));
+
     try {
-      await saveSemesterMutation.mutateAsync({
-        semesterId: selectedSemester.isCustom ? selectedSemester.id || selectedSemester._id : undefined,
-        semesterName: selectedSemester.semesterName || `Semester ${selectedSemesterIndex + 1}`,
-        semesterNumber: selectedSemester.semesterNumber || selectedSemesterIndex + 1,
-        academicYear: selectedSemester.academicYear || '',
-        courses: draftSubjects.map((s) => ({
-          courseCode: s.courseCode,
-          courseTitle: s.courseTitle.trim(),
-          creditHours: Number(s.creditHours),
-          marks: s.marks,
-          gradeLetter: s.gradeLetter,
-          gradePoints: Math.round(Number(s.gradePoints) * 100) / 100,
-        })),
-      });
+      const semId = selectedSemester.id || selectedSemester._id;
+      if (selectedSemester.isCustom && semId) {
+        await bulkUpdateGradesMutation.mutateAsync({
+          semesterId: semId,
+          courses: mappedPayloadCourses,
+        });
+      } else {
+        await saveSemesterMutation.mutateAsync({
+          semesterName: selectedSemester.semesterName || `Semester ${selectedSemesterIndex + 1}`,
+          semesterNumber: selectedSemester.semesterNumber || selectedSemesterIndex + 1,
+          academicYear: selectedSemester.academicYear || '',
+          courses: mappedPayloadCourses,
+        });
+      }
       setIsEditingSubjects(false);
-      showToast('success', 'Semester subjects saved and GPA recalculated.');
+      showToast('success', 'Semester results saved and SGPA/CGPA recalculated.');
     } catch (err: any) {
       const msg =
-        err?.response?.data?.message || err?.message || 'Failed to save subjects.';
+        err?.response?.data?.message || err?.message || 'Failed to save results.';
       setInlineError(msg);
       showToast('error', msg);
     }
@@ -1141,7 +1371,18 @@ export const CgpaTrackerPage: React.FC = () => {
                   className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-heading transition-colors hover:bg-bg cursor-pointer"
                 >
                   <Edit3 className="h-3.5 w-3.5 text-text" />
-                  <span>Edit Subjects</span>
+                  <span>Edit Results</span>
+                </button>
+              )}
+
+              {selectedSemester.isCustom && (
+                <button
+                  type="button"
+                  onClick={openImportSchemeModal}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-main/30 bg-main/8 px-3 text-xs font-semibold text-main transition-colors hover:bg-main/15 cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Import Scheme</span>
                 </button>
               )}
 
@@ -1172,7 +1413,7 @@ export const CgpaTrackerPage: React.FC = () => {
             <div className="flex flex-col justify-between gap-3 border-b border-border bg-main/5 px-6 py-3 sm:flex-row sm:items-center">
               <div className="text-xs">
                 <span className="font-semibold text-heading">
-                  Inline Edit Mode ({draftSubjects.length} subjects)
+                  Bulk Marks &amp; Grade Entry ({draftSubjects.length} subjects)
                 </span>
                 <span className="ml-2 text-text">
                   Live SGPA: <strong className="text-main">{liveSelectedStats.sgpa.toFixed(2)}</strong>
@@ -1199,7 +1440,7 @@ export const CgpaTrackerPage: React.FC = () => {
                   className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-main px-3.5 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  <span>{isMutating ? 'Saving...' : 'Save Changes'}</span>
+                  <span>{isMutating ? 'Saving...' : 'Save Results'}</span>
                 </button>
               </div>
             </div>
@@ -1211,24 +1452,37 @@ export const CgpaTrackerPage: React.FC = () => {
               <BookOpen className="mx-auto mb-2.5 h-8 w-8 text-text/40" />
               <p className="text-sm font-semibold text-heading">No Subjects Recorded Yet</p>
               <p className="mt-1 text-xs text-text">
-                Click + Add Subject to record grades and credit hours for this semester.
+                Auto-load all courses from your Scheme of Studies or add subjects one by one.
               </p>
-              <button
-                type="button"
-                onClick={openAddSubjectModal}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-main px-3.5 py-2 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add First Subject
-              </button>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                {selectedSemester.isCustom && (
+                  <button
+                    type="button"
+                    onClick={openImportSchemeModal}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-main/30 bg-main/10 px-4 py-2 text-xs font-semibold text-main transition-colors hover:bg-main/15 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Import from Scheme of Studies
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={openAddSubjectModal}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-main px-3.5 py-2 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add First Subject
+                </button>
+              </div>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-border bg-bg text-[11px] font-bold uppercase tracking-wider text-text">
                   <tr>
-                    <th className="px-6 py-3.5">Subject Name</th>
-                    <th className="px-4 py-3.5 text-center">Credit Hours</th>
+                    <th className="px-4 py-3.5">Course Code</th>
+                    <th className="px-4 py-3.5">Course Title</th>
+                    <th className="px-4 py-3.5 text-center">Cr Hrs</th>
                     <th className="px-4 py-3.5 text-center">Marks</th>
                     <th className="px-4 py-3.5 text-center">Grade</th>
                     <th className="px-4 py-3.5 text-center">Grade Points</th>
@@ -1242,8 +1496,26 @@ export const CgpaTrackerPage: React.FC = () => {
                       key={sub.id}
                       className="transition-colors hover:bg-bg/40"
                     >
-                      {/* Subject Name */}
-                      <td className="px-6 py-3.5">
+                      {/* Course Code */}
+                      <td className="px-4 py-3.5">
+                        {isEditingSubjects ? (
+                          <input
+                            type="text"
+                            value={sub.courseCode}
+                            onChange={(e) =>
+                              updateDraftSubject(idx, { courseCode: e.target.value.toUpperCase() })
+                            }
+                            className="h-9 w-24 rounded-lg border border-border px-2 font-mono text-xs font-semibold text-heading"
+                          />
+                        ) : (
+                          <span className="font-mono text-xs font-semibold text-text">
+                            {sub.courseCode}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Course Title */}
+                      <td className="px-4 py-3.5">
                         {isEditingSubjects ? (
                           <input
                             type="text"
@@ -1265,12 +1537,12 @@ export const CgpaTrackerPage: React.FC = () => {
                             value={sub.creditHours}
                             onChange={(e) =>
                               updateDraftSubject(idx, {
-                                creditHours: Number(e.target.value) || 3,
+                                creditHours: Number(e.target.value) ?? 3,
                               })
                             }
                             className="h-9 rounded-lg border border-border px-2 text-xs font-semibold text-heading"
                           >
-                            {[1, 2, 3, 4, 5, 6].map((cr) => (
+                            {[0, 1, 2, 3, 4, 5, 6].map((cr) => (
                               <option key={cr} value={cr}>
                                 {cr}
                               </option>
@@ -1302,6 +1574,7 @@ export const CgpaTrackerPage: React.FC = () => {
                                 marks: num,
                                 gradeLetter: suggested.letter,
                                 gradePoints: suggested.gpa,
+                                isExcludedFromGpa: false,
                               });
                             }}
                             className="h-9 w-20 rounded-lg border border-border px-2 text-center text-xs text-heading"
@@ -1320,14 +1593,25 @@ export const CgpaTrackerPage: React.FC = () => {
                             value={sub.gradeLetter}
                             onChange={(e) => {
                               const letter = e.target.value;
+                              if (letter === 'PENDING') {
+                                updateDraftSubject(idx, {
+                                  gradeLetter: 'PENDING',
+                                  gradePoints: 0,
+                                  marks: undefined,
+                                  isExcludedFromGpa: true,
+                                });
+                                return;
+                              }
                               const found = GRADE_SCALE.find((g) => g.letter === letter);
                               updateDraftSubject(idx, {
                                 gradeLetter: letter,
+                                isExcludedFromGpa: false,
                                 ...(found ? { gradePoints: found.gpa } : {}),
                               });
                             }}
                             className="h-9 rounded-lg border border-border px-2 text-xs font-semibold text-heading"
                           >
+                            <option value="PENDING">Pending</option>
                             {GRADE_SCALE.map((g) => (
                               <option key={g.letter} value={g.letter}>
                                 {g.letter}
@@ -1341,7 +1625,7 @@ export const CgpaTrackerPage: React.FC = () => {
                               getGradePillClass(sub.gradeLetter)
                             )}
                           >
-                            {sub.gradeLetter}
+                            {sub.gradeLetter === 'PENDING' ? 'Pending' : sub.gradeLetter}
                           </span>
                         )}
                       </td>
@@ -1363,13 +1647,14 @@ export const CgpaTrackerPage: React.FC = () => {
                               updateDraftSubject(idx, {
                                 gradePoints: clamped,
                                 gradeLetter: gpaToNearestLetter(clamped),
+                                isExcludedFromGpa: false,
                               });
                             }}
                             className="h-9 w-20 rounded-lg border border-border px-2 text-center font-mono text-xs font-semibold text-heading"
                           />
                         ) : (
                           <span className="font-mono font-semibold text-heading">
-                            {sub.gradePoints.toFixed(2)}
+                            {sub.gradeLetter === 'PENDING' ? '—' : sub.gradePoints.toFixed(2)}
                           </span>
                         )}
                       </td>
@@ -1435,6 +1720,49 @@ export const CgpaTrackerPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleSemesterSubmit} className="mt-4 space-y-4">
+              {semesterModal.mode === 'add' && academicPrograms.length > 0 && (
+                <div className="space-y-3 rounded-xl border border-border bg-bg/60 p-3.5">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-heading">
+                      Degree / Academic Program (Optional Auto-Import)
+                    </label>
+                    <select
+                      value={semForm.programId}
+                      onChange={(e) =>
+                        setSemForm((prev) => ({ ...prev, programId: e.target.value }))
+                      }
+                      className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-heading"
+                    >
+                      <option value="">None — Add subjects manually</option>
+                      {academicPrograms.map((prog) => (
+                        <option key={prog.id} value={prog.id}>
+                          {prog.name} ({prog.totalSemesters} Semesters)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {semForm.programId && (
+                    <div className="rounded-lg border border-main/20 bg-main/8 px-3 py-2 text-xs text-main">
+                      {isLoadingSchemePreview ? (
+                        <span>Checking Scheme of Studies subjects...</span>
+                      ) : matchedSchemePreview && matchedSchemePreview.totalSubjects > 0 ? (
+                        <span className="font-medium">
+                          {matchedSchemePreview.totalSubjects} subjects (
+                          {matchedSchemePreview.totalCreditHours} credit hours) found in Scheme of
+                          Studies — will be loaded automatically.
+                        </span>
+                      ) : (
+                        <span>
+                          No subjects found for Semester {semForm.semesterNumber} in this program —
+                          semester will be created empty.
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-heading">
                   Semester Name / Term *
@@ -1456,19 +1784,35 @@ export const CgpaTrackerPage: React.FC = () => {
                   <label className="mb-1.5 block text-xs font-semibold text-heading">
                     Semester Number *
                   </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={16}
+                  <select
                     value={semForm.semesterNumber}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const nextSemNum = Number(e.target.value) || 1;
                       setSemForm((prev) => ({
                         ...prev,
-                        semesterNumber: Number(e.target.value) || 1,
-                      }))
-                    }
-                    className="h-10 w-full rounded-lg border border-border px-3 text-sm text-heading"
-                  />
+                        semesterNumber: nextSemNum,
+                        semesterName:
+                          semesterModal.mode === 'add' && /^Semester \d+$/i.test(prev.semesterName.trim())
+                            ? `Semester ${nextSemNum}`
+                            : prev.semesterName,
+                      }));
+                    }}
+                    className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm font-medium text-heading"
+                  >
+                    {Array.from(
+                      {
+                        length: Math.max(
+                          semForm.semesterNumber,
+                          academicPrograms.find((p) => p.id === semForm.programId)?.totalSemesters || 12
+                        ),
+                      },
+                      (_, i) => i + 1
+                    ).map((num) => (
+                      <option key={num} value={num}>
+                        Semester {num}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
@@ -1693,6 +2037,115 @@ export const CgpaTrackerPage: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {/* --- Modal: Import Subjects from Scheme of Studies --- */}
+      {importModalOpen && selectedSemester && (
+        <FormModal
+          isOpen={importModalOpen}
+          onClose={() => !isMutating && setImportModalOpen(false)}
+          title="Import from Scheme of Studies"
+          subtitle={selectedSemester.semesterName || `Semester ${selectedSemesterIndex + 1}`}
+          icon={
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-main/15 text-main">
+              <GraduationCap className="h-4 w-4" />
+            </span>
+          }
+          maxWidthClass="max-w-md"
+        >
+          <form onSubmit={handleImportSchemeSubmit} className="space-y-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-heading">
+                Degree / Academic Program *
+              </label>
+              <select
+                value={importForm.programId}
+                onChange={(e) =>
+                  setImportForm((prev) => ({ ...prev, programId: e.target.value }))
+                }
+                className="h-10 w-full rounded-lg border border-border bg-card px-3 text-xs font-medium text-heading"
+              >
+                <option value="">Select Academic Program</option>
+                {academicPrograms.map((prog) => (
+                  <option key={prog.id} value={prog.id}>
+                    {prog.name} ({prog.totalSemesters} Semesters)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-heading">
+                Scheme Semester *
+              </label>
+              <select
+                value={importForm.semesterNumber}
+                onChange={(e) =>
+                  setImportForm((prev) => ({
+                    ...prev,
+                    semesterNumber: Number(e.target.value) || 1,
+                  }))
+                }
+                className="h-10 w-full rounded-lg border border-border bg-card px-3 text-xs font-medium text-heading"
+              >
+                {Array.from(
+                  {
+                    length: Math.max(
+                      importForm.semesterNumber,
+                      academicPrograms.find((p) => p.id === importForm.programId)?.totalSemesters || 8
+                    ),
+                  },
+                  (_, i) => i + 1
+                ).map((num) => (
+                  <option key={num} value={num}>
+                    Semester {num}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {importForm.programId && (
+              <div className="rounded-xl border border-main/20 bg-main/8 px-3.5 py-2.5 text-xs text-main">
+                {isLoadingSchemePreview ? (
+                  <span>Loading Scheme of Studies subjects...</span>
+                ) : matchedSchemePreview && matchedSchemePreview.totalSubjects > 0 ? (
+                  <span className="font-medium">
+                    {matchedSchemePreview.totalSubjects} subjects (
+                    {matchedSchemePreview.totalCreditHours} credit hours) found in Scheme of
+                    Studies — will be loaded automatically.
+                  </span>
+                ) : (
+                  <span>No subjects found for Semester {importForm.semesterNumber} in this program.</span>
+                )}
+              </div>
+            )}
+
+            {importError && <p className="err-msg">{importError}</p>}
+
+            <div className="flex justify-end gap-2 border-t border-border pt-3">
+              <button
+                type="button"
+                disabled={isMutating}
+                onClick={() => setImportModalOpen(false)}
+                className="h-9 rounded-lg border border-border bg-card px-4 text-xs font-semibold text-heading hover:bg-bg cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  isMutating ||
+                  !importForm.programId ||
+                  !matchedSchemePreview ||
+                  matchedSchemePreview.totalSubjects === 0
+                }
+                className="h-9 rounded-lg bg-main px-4 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
+              >
+                {importSchemeMutation.isPending ? 'Importing...' : 'Load Subjects'}
+              </button>
+            </div>
+          </form>
+        </FormModal>
       )}
 
       {/* --- Modal: Delete Confirmation --- */}

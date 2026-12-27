@@ -6,7 +6,9 @@ import { Course } from '../../models/Course.js';
 import { Enrollment, EnrollmentStatus } from '../../models/Enrollment.js';
 import { User } from '../../models/User.js';
 import { University } from '../../models/University.js';
-import { StudentSemesterRecord } from '../../models/StudentSemesterRecord.js';
+import { StudentSemesterRecord, ISemesterCourse } from '../../models/StudentSemesterRecord.js';
+import { AcademicProgram } from '../../models/AcademicProgram.js';
+import { SchemeCourse } from '../../models/SchemeCourse.js';
 
 export const GRADE_POINTS_MAP: Record<string, number> = {
   'A+': 4.0,
@@ -260,6 +262,137 @@ export class GradingService {
     };
   }
 
+  private static formatAndScoreCourses(
+    coursesInput: Array<{
+      courseCode: string;
+      courseTitle: string;
+      creditHours: number;
+      marks?: number | null;
+      gradeLetter?: string;
+      gradePoints?: number | null;
+      isExcludedFromGpa?: boolean;
+    }>
+  ): {
+    formattedCourses: ISemesterCourse[];
+    sgpa: number;
+    totalCredits: number;
+    gpaCredits: number;
+    earnedCredits: number;
+    qualityPoints: number;
+  } {
+    let semQualityPoints = 0;
+    let semTotalCredits = 0;
+    let semGpaCredits = 0;
+    let semEarnedCredits = 0;
+
+    const formattedCourses: ISemesterCourse[] = coursesInput.map((c, idx) => {
+      const code = (c.courseCode || `COURSE-${idx + 1}`).trim().toUpperCase();
+      const title = (c.courseTitle || `Course ${code}`).trim();
+      const credits = Math.max(0, Math.min(12, Number(c.creditHours ?? 3)));
+      const rawLetter = (c.gradeLetter || '').trim().toUpperCase();
+      const hasValidMarks =
+        c.marks !== undefined &&
+        c.marks !== null &&
+        String(c.marks).trim() !== '' &&
+        !isNaN(Number(c.marks));
+      const hasExplicitGpa =
+        c.gradePoints !== undefined &&
+        c.gradePoints !== null &&
+        String(c.gradePoints).trim() !== '' &&
+        !isNaN(Number(c.gradePoints));
+
+      const isExplicitlyUngraded =
+        rawLetter === 'PENDING' && !hasValidMarks && (!hasExplicitGpa || Number(c.gradePoints) === 0);
+
+      if (isExplicitlyUngraded || (c.isExcludedFromGpa && !hasValidMarks && rawLetter === 'PENDING')) {
+        semTotalCredits += credits;
+        return {
+          courseCode: code,
+          courseTitle: title,
+          creditHours: credits,
+          marks: undefined,
+          gradeLetter: 'PENDING',
+          gradePoints: 0,
+          qualityPoints: 0,
+          isExcludedFromGpa: true,
+        };
+      }
+
+      let letter = rawLetter;
+      let gpa: number;
+
+      // Prioritize explicit decimal gradePoints if provided (e.g., 2.50, 2.40)
+      if (hasExplicitGpa) {
+        gpa = Math.max(0.0, Math.min(4.0, Math.round(Number(c.gradePoints) * 100) / 100));
+      } else if (hasValidMarks) {
+        const converted = this.calculateCourseGrade(Number(c.marks));
+        letter = letter && letter !== 'PENDING' ? letter : converted.gradeLetter;
+        gpa = converted.gpa;
+      } else if (letter && GRADE_POINTS_MAP[letter] !== undefined) {
+        gpa = GRADE_POINTS_MAP[letter];
+      } else {
+        gpa = 4.0;
+        letter = 'A';
+      }
+
+      if (!letter || letter === 'CUSTOM' || letter === 'PENDING') {
+        letter =
+          gpa >= 4.0
+            ? 'A'
+            : gpa >= 3.7
+              ? 'A-'
+              : gpa >= 3.3
+                ? 'B+'
+                : gpa >= 3.0
+                  ? 'B'
+                  : gpa >= 2.7
+                    ? 'B-'
+                    : gpa >= 2.3
+                      ? 'C+'
+                      : gpa >= 2.0
+                        ? 'C'
+                        : gpa >= 1.7
+                          ? 'C-'
+                          : gpa >= 1.0
+                            ? 'D'
+                            : 'F';
+      }
+
+      const qp = Math.round(gpa * credits * 100) / 100;
+      semTotalCredits += credits;
+      if (credits > 0) {
+        semQualityPoints += qp;
+        semGpaCredits += credits;
+        if (gpa > 0 && letter !== 'F') {
+          semEarnedCredits += credits;
+        }
+      }
+
+      return {
+        courseCode: code,
+        courseTitle: title,
+        creditHours: credits,
+        marks: hasValidMarks ? Math.max(0, Math.min(100, Number(c.marks))) : undefined,
+        gradeLetter: letter,
+        gradePoints: gpa,
+        qualityPoints: qp,
+        isExcludedFromGpa: credits === 0,
+      };
+    });
+
+    const rawSgpa = semGpaCredits > 0 ? semQualityPoints / semGpaCredits : 0.0;
+    const sgpa = Math.round(rawSgpa * 100) / 100;
+
+    return {
+      formattedCourses,
+      sgpa,
+      totalCredits: semTotalCredits,
+      gpaCredits: semGpaCredits,
+      earnedCredits: semEarnedCredits,
+      qualityPoints: Math.round(semQualityPoints * 100) / 100,
+    };
+  }
+
   /**
    * Saves or updates a student semester record, re-evaluating course grades, SGPA, and cumulative stats.
    */
@@ -271,13 +404,16 @@ export class GradingService {
       semesterName: string;
       semesterNumber?: number;
       academicYear?: string;
+      programId?: string;
+      schemeSemesterNumber?: number;
+      autoImportScheme?: boolean;
       courses: Array<{
         courseCode: string;
         courseTitle: string;
         creditHours: number;
-        marks?: number;
+        marks?: number | null;
         gradeLetter?: string;
-        gradePoints?: number;
+        gradePoints?: number | null;
       }>;
     }
   ): Promise<any> {
@@ -295,68 +431,6 @@ export class GradingService {
       throw error;
     }
 
-    let semQualityPoints = 0;
-    let semTotalCredits = 0;
-    let semEarnedCredits = 0;
-
-    const formattedCourses = payload.courses.map((c, idx) => {
-      const code = (c.courseCode || `COURSE-${idx + 1}`).trim().toUpperCase();
-      const title = (c.courseTitle || `Course ${code}`).trim();
-      const credits = Math.max(1, Math.min(6, Number(c.creditHours) || 3));
-
-      let letter = (c.gradeLetter || '').trim().toUpperCase();
-      let gpa: number | undefined;
-
-      // Prioritize explicit decimal gradePoints if provided (e.g., 2.50, 2.40)
-      if (c.gradePoints !== undefined && c.gradePoints !== null && !isNaN(Number(c.gradePoints))) {
-        gpa = Math.max(0.0, Math.min(4.0, Math.round(Number(c.gradePoints) * 100) / 100));
-      } else if (c.marks !== undefined && !isNaN(Number(c.marks))) {
-        const converted = this.calculateCourseGrade(Number(c.marks));
-        letter = letter || converted.gradeLetter;
-        gpa = converted.gpa;
-      } else if (letter && GRADE_POINTS_MAP[letter] !== undefined) {
-        gpa = GRADE_POINTS_MAP[letter];
-      } else {
-        gpa = 4.0;
-        letter = 'A';
-      }
-
-      // Infer appropriate letter grade if missing, or if custom GPA was selected
-      if (!letter || letter === 'CUSTOM') {
-        letter =
-          gpa >= 4.0 ? 'A' :
-          gpa >= 3.7 ? 'A-' :
-          gpa >= 3.3 ? 'B+' :
-          gpa >= 3.0 ? 'B' :
-          gpa >= 2.7 ? 'B-' :
-          gpa >= 2.3 ? 'C+' :
-          gpa >= 2.0 ? 'C' :
-          gpa >= 1.7 ? 'C-' :
-          gpa >= 1.0 ? 'D' : 'F';
-      }
-
-      const qp = Math.round(gpa * credits * 100) / 100;
-
-      semQualityPoints += qp;
-      semTotalCredits += credits;
-      if (gpa > 0 && letter !== 'F') {
-        semEarnedCredits += credits;
-      }
-
-      return {
-        courseCode: code,
-        courseTitle: title,
-        creditHours: credits,
-        marks: c.marks,
-        gradeLetter: letter,
-        gradePoints: gpa,
-        qualityPoints: qp,
-      };
-    });
-
-    const rawSgpa = semTotalCredits > 0 ? semQualityPoints / semTotalCredits : 0.0;
-    const sgpa = Math.round(rawSgpa * 100) / 100;
-
     // Determine semester number from payload or name (e.g. "Semester No 2" -> 2)
     let semNum = payload.semesterNumber;
     if (!semNum) {
@@ -364,7 +438,64 @@ export class GradingService {
       semNum = match ? parseInt(match[0], 10) : 1;
     }
 
+    let resolvedProgramId: Types.ObjectId | undefined;
+    let resolvedProgramName: string | undefined;
+    let sourceCourses = [...payload.courses];
+
+    if (payload.programId && Types.ObjectId.isValid(payload.programId)) {
+      const programDoc = await AcademicProgram.findOne({
+        _id: new Types.ObjectId(payload.programId),
+        universityId: new Types.ObjectId(universityId),
+      }).lean();
+
+      if (programDoc) {
+        resolvedProgramId = programDoc._id;
+        resolvedProgramName = programDoc.name;
+
+        if (payload.autoImportScheme && sourceCourses.length === 0) {
+          const targetSemNum = payload.schemeSemesterNumber || semNum || 1;
+          const schemeCourses = await SchemeCourse.find({
+            universityId: new Types.ObjectId(universityId),
+            programId: programDoc._id,
+            semesterNumber: targetSemNum,
+          })
+            .sort({ createdAt: 1, courseCode: 1 })
+            .lean();
+
+          sourceCourses = schemeCourses.map((sc) => ({
+            courseCode: sc.courseCode,
+            courseTitle: sc.courseTitle,
+            creditHours: sc.creditHours,
+            gradeLetter: 'PENDING',
+            gradePoints: 0,
+            isExcludedFromGpa: true,
+          }));
+        }
+      }
+    }
+
+    const {
+      formattedCourses,
+      sgpa,
+      totalCredits: semTotalCredits,
+      earnedCredits: semEarnedCredits,
+      qualityPoints: semQualityPoints,
+    } = this.formatAndScoreCourses(sourceCourses);
+
     let recordDoc;
+    const baseUpdate: Record<string, unknown> = {
+      semesterName: payload.semesterName.trim(),
+      semesterNumber: semNum,
+      academicYear: payload.academicYear || '',
+      courses: formattedCourses,
+      sgpa,
+      totalCredits: semTotalCredits,
+      semesterCredits: semTotalCredits,
+      earnedCredits: semEarnedCredits,
+      qualityPoints: semQualityPoints,
+      ...(resolvedProgramId ? { programId: resolvedProgramId, programName: resolvedProgramName } : {}),
+    };
+
     if (payload.semesterId && Types.ObjectId.isValid(payload.semesterId)) {
       recordDoc = await StudentSemesterRecord.findOneAndUpdate(
         {
@@ -372,17 +503,7 @@ export class GradingService {
           studentId: new Types.ObjectId(studentId),
           universityId: new Types.ObjectId(universityId),
         },
-        {
-          semesterName: payload.semesterName.trim(),
-          semesterNumber: semNum,
-          academicYear: payload.academicYear || '',
-          courses: formattedCourses,
-          sgpa,
-          totalCredits: semTotalCredits,
-          semesterCredits: semTotalCredits,
-          earnedCredits: semEarnedCredits,
-          qualityPoints: Math.round(semQualityPoints * 100) / 100,
-        },
+        baseUpdate,
         { new: true, upsert: true }
       );
     } else {
@@ -395,15 +516,7 @@ export class GradingService {
         {
           studentId: new Types.ObjectId(studentId),
           universityId: new Types.ObjectId(universityId),
-          semesterName: payload.semesterName.trim(),
-          semesterNumber: semNum,
-          academicYear: payload.academicYear || '',
-          courses: formattedCourses,
-          sgpa,
-          totalCredits: semTotalCredits,
-          semesterCredits: semTotalCredits,
-          earnedCredits: semEarnedCredits,
-          qualityPoints: Math.round(semQualityPoints * 100) / 100,
+          ...baseUpdate,
         },
         { new: true, upsert: true }
       );
@@ -413,6 +526,206 @@ export class GradingService {
     const updatedTranscript = await this.getStudentTranscript(universityId, studentId);
     return {
       savedRecord: recordDoc,
+      importedCount: payload.autoImportScheme ? formattedCourses.length : 0,
+      transcript: updatedTranscript,
+      ...updatedTranscript,
+    };
+  }
+
+  /**
+   * Imports subjects from an AcademicProgram's Scheme of Studies into an existing semester record.
+   */
+  public static async importSchemeIntoSemester(
+    universityId: string,
+    studentId: string,
+    semesterId: string,
+    payload: {
+      programId: string;
+      semesterNumber?: number;
+    }
+  ): Promise<any> {
+    if (!Types.ObjectId.isValid(semesterId)) {
+      const error: any = new Error('Invalid semester ID.');
+      error.statusCode = 400;
+      error.code = 'INVALID_SEMESTER_ID';
+      throw error;
+    }
+
+    if (!payload.programId || !Types.ObjectId.isValid(payload.programId)) {
+      const error: any = new Error('Please select a valid Academic Program.');
+      error.statusCode = 400;
+      error.code = 'INVALID_PROGRAM_ID';
+      throw error;
+    }
+
+    const uniObjId = new Types.ObjectId(universityId);
+    const existing = await StudentSemesterRecord.findOne({
+      _id: new Types.ObjectId(semesterId),
+      studentId: new Types.ObjectId(studentId),
+      universityId: uniObjId,
+    });
+
+    if (!existing) {
+      const error: any = new Error('Semester record not found.');
+      error.statusCode = 404;
+      error.code = 'SEMESTER_NOT_FOUND';
+      throw error;
+    }
+
+    const programDoc = await AcademicProgram.findOne({
+      _id: new Types.ObjectId(payload.programId),
+      universityId: uniObjId,
+    }).lean();
+
+    if (!programDoc) {
+      const error: any = new Error('Selected academic program not found.');
+      error.statusCode = 404;
+      error.code = 'PROGRAM_NOT_FOUND';
+      throw error;
+    }
+
+    const targetSemNumber = Number(payload.semesterNumber) || existing.semesterNumber || 1;
+    const schemeCourses = await SchemeCourse.find({
+      universityId: uniObjId,
+      programId: programDoc._id,
+      semesterNumber: targetSemNumber,
+    })
+      .sort({ createdAt: 1, courseCode: 1 })
+      .lean();
+
+    if (schemeCourses.length === 0) {
+      const error: any = new Error(
+        `No courses found in Scheme of Studies for "${programDoc.name}" (Semester ${targetSemNumber}).`
+      );
+      error.statusCode = 404;
+      error.code = 'NO_SCHEME_COURSES_FOUND';
+      throw error;
+    }
+
+    const existingCodes = new Set(
+      (existing.courses || []).map((c) => (c.courseCode || '').trim().toUpperCase())
+    );
+
+    const newCoursesInput: Array<{
+      courseCode: string;
+      courseTitle: string;
+      creditHours: number;
+      gradeLetter?: string;
+      gradePoints?: number;
+      isExcludedFromGpa?: boolean;
+    }> = [];
+    let skippedCount = 0;
+
+    for (const sc of schemeCourses) {
+      const normCode = (sc.courseCode || '').trim().toUpperCase();
+      if (normCode && existingCodes.has(normCode)) {
+        skippedCount += 1;
+        continue;
+      }
+      if (normCode) existingCodes.add(normCode);
+      newCoursesInput.push({
+        courseCode: normCode || sc.courseCode,
+        courseTitle: sc.courseTitle,
+        creditHours: sc.creditHours,
+        gradeLetter: 'PENDING',
+        gradePoints: 0,
+        isExcludedFromGpa: true,
+      });
+    }
+
+    const existingInputs = (existing.courses || []).map((c) => ({
+      courseCode: c.courseCode,
+      courseTitle: c.courseTitle,
+      creditHours: c.creditHours,
+      marks: c.marks,
+      gradeLetter: c.gradeLetter,
+      gradePoints: c.gradePoints,
+      isExcludedFromGpa: c.isExcludedFromGpa,
+    }));
+
+    const { formattedCourses, sgpa, totalCredits, earnedCredits, qualityPoints } =
+      this.formatAndScoreCourses([...existingInputs, ...newCoursesInput]);
+
+    existing.courses = formattedCourses;
+    existing.sgpa = sgpa;
+    existing.totalCredits = totalCredits;
+    existing.semesterCredits = totalCredits;
+    existing.earnedCredits = earnedCredits;
+    existing.qualityPoints = qualityPoints;
+    existing.programId = programDoc._id;
+    existing.programName = programDoc.name;
+    await existing.save();
+
+    const updatedTranscript = await this.getStudentTranscript(universityId, studentId);
+    return {
+      savedRecord: existing,
+      importedCount: newCoursesInput.length,
+      skippedCount,
+      transcript: updatedTranscript,
+      ...updatedTranscript,
+    };
+  }
+
+  /**
+   * Bulk updates marks/grades for multiple courses in a semester and recalculates SGPA & CGPA.
+   */
+  public static async bulkUpdateSemesterGrades(
+    universityId: string,
+    studentId: string,
+    semesterId: string,
+    payload: {
+      courses: Array<{
+        courseCode: string;
+        courseTitle: string;
+        creditHours: number;
+        marks?: number | null;
+        gradeLetter?: string;
+        gradePoints?: number | null;
+        isExcludedFromGpa?: boolean;
+      }>;
+    }
+  ): Promise<any> {
+    if (!Types.ObjectId.isValid(semesterId)) {
+      const error: any = new Error('Invalid semester ID.');
+      error.statusCode = 400;
+      error.code = 'INVALID_SEMESTER_ID';
+      throw error;
+    }
+
+    if (!payload.courses || !Array.isArray(payload.courses)) {
+      const error: any = new Error('Courses array is required.');
+      error.statusCode = 400;
+      error.code = 'INVALID_COURSES_PAYLOAD';
+      throw error;
+    }
+
+    const existing = await StudentSemesterRecord.findOne({
+      _id: new Types.ObjectId(semesterId),
+      studentId: new Types.ObjectId(studentId),
+      universityId: new Types.ObjectId(universityId),
+    });
+
+    if (!existing) {
+      const error: any = new Error('Semester record not found.');
+      error.statusCode = 404;
+      error.code = 'SEMESTER_NOT_FOUND';
+      throw error;
+    }
+
+    const { formattedCourses, sgpa, totalCredits, earnedCredits, qualityPoints } =
+      this.formatAndScoreCourses(payload.courses);
+
+    existing.courses = formattedCourses;
+    existing.sgpa = sgpa;
+    existing.totalCredits = totalCredits;
+    existing.semesterCredits = totalCredits;
+    existing.earnedCredits = earnedCredits;
+    existing.qualityPoints = qualityPoints;
+    await existing.save();
+
+    const updatedTranscript = await this.getStudentTranscript(universityId, studentId);
+    return {
+      savedRecord: existing,
       transcript: updatedTranscript,
       ...updatedTranscript,
     };
@@ -503,7 +816,7 @@ export class GradingService {
     studentId: string
   ): Promise<any> {
     const studentUser = await User.findById(studentId).select(
-      'firstName lastName email identifier role universityId'
+      'firstName lastName email identifier role universityId programName departmentName'
     );
     const universityDoc = await University.findById(universityId).select('name code domain');
 
@@ -529,9 +842,9 @@ export class GradingService {
       .populate('semesterId', 'name academicYear semesterNumber status startDate endDate')
       .sort({ createdAt: 1 });
 
-    // Infer student's program and department from enrolled/graded courses
-    let programInfo = 'Bachelor of Science in Computer Science (BSCS)';
-    let departmentInfo = 'Department of Computer Science';
+    // Infer student's program and department from user profile or enrolled/graded courses
+    let programInfo = studentUser?.programName || 'Bachelor of Science in Computer Science (BSCS)';
+    let departmentInfo = studentUser?.departmentName || 'Department of Computer Science';
     for (const g of grades) {
       const course = g.courseId as any;
       if (course?.programId?.name) {
@@ -563,14 +876,17 @@ export class GradingService {
         gpa: c.gradePoints,
         gradePoints: c.gradePoints,
         qualityPoints: c.qualityPoints ?? Math.round(c.gradePoints * c.creditHours * 100) / 100,
+        isExcludedFromGpa: Boolean(c.isExcludedFromGpa || c.gradeLetter === 'PENDING'),
       }));
 
       for (const c of recCourses) {
-        allCoursesForCGPA.push({
-          gpa: c.gpa,
-          creditHours: c.creditHours,
-          gradeLetter: c.gradeLetter,
-        });
+        if (!c.isExcludedFromGpa && c.gradeLetter !== 'PENDING' && c.creditHours > 0) {
+          allCoursesForCGPA.push({
+            gpa: c.gpa,
+            creditHours: c.creditHours,
+            gradeLetter: c.gradeLetter,
+          });
+        }
       }
 
       const semKey = rec.semesterName.toLowerCase().trim();
@@ -581,6 +897,8 @@ export class GradingService {
         semesterName: rec.semesterName,
         semesterNumber: rec.semesterNumber || 1,
         academicYear: rec.academicYear || '',
+        programId: rec.programId ? rec.programId.toString() : undefined,
+        programName: rec.programName || undefined,
         courses: recCourses,
         sgpa: rec.sgpa,
         totalCredits: rec.totalCredits || rec.semesterCredits,

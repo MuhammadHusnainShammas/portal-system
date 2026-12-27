@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowBigDown, ArrowBigUp } from 'lucide-react';
-import { ForumAuthor, ForumFlair, ForumVoteDirection } from '../../types/forum.js';
+import {
+  ForumAuthor,
+  ForumFlair,
+  ForumVoteDirection,
+} from '../../types/forum.js';
 import { getStudentProfilePath } from '../../services/studentService.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 import { cn } from '../../utils/cn.js';

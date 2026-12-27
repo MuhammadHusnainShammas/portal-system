@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { AuthService } from './auth.service.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
 import { University } from '../../models/University.js';
+import { Department } from '../../models/Department.js';
 import { ENV } from '../../config/env.js';
 
 const COOKIE_NAME = 'refreshToken';
@@ -147,6 +148,45 @@ export class AuthController {
       ApiResponse.success(res, 'Universities retrieved', { universities });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to retrieve universities';
+      ApiResponse.error(res, message, 500);
+    }
+  }
+
+  public static async getPublicDepartments(_req: Request, res: Response): Promise<void> {
+    try {
+      let defaultUniversity = await University.findOne({
+        isActive: true,
+        $or: [{ name: /riphah/i }, { code: /riphah|riu|fsd/i }],
+      }).lean();
+
+      if (!defaultUniversity) {
+        defaultUniversity = await University.findOne({ isActive: true })
+          .sort({ createdAt: 1 })
+          .lean();
+      }
+
+      if (!defaultUniversity) {
+        ApiResponse.success(res, 'Departments retrieved', { departments: [] });
+        return;
+      }
+
+      const departments = await Department.find({
+        universityId: defaultUniversity._id,
+        isActive: true,
+      })
+        .select('_id name code')
+        .sort({ name: 1 })
+        .lean();
+
+      ApiResponse.success(res, 'Departments retrieved', {
+        departments: departments.map((dept) => ({
+          id: dept._id.toString(),
+          name: dept.name,
+          code: dept.code,
+        })),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to retrieve departments';
       ApiResponse.error(res, message, 500);
     }
   }

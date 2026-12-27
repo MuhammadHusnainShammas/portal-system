@@ -54,5 +54,13 @@ router.patch(
   UserController.approveUser
 );
 
+// DELETE /api/v1/users/:id (and /api/v1/admin/users/:id) - Admin removes user account
+router.delete(
+  '/:id',
+  authenticateToken,
+  requireRole([UserRole.ADMIN]),
+  UserController.deleteUser
+);
+
 export const userRoutes = router;
 export default userRoutes;

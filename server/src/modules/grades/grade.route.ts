@@ -21,6 +21,20 @@ router.post(
   GradeController.saveStudentSemester
 );
 
+router.post(
+  '/semesters/:semesterId/import-scheme',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  GradeController.importSemesterFromScheme
+);
+
+router.patch(
+  '/semesters/:semesterId/grades',
+  authenticateToken,
+  requireRole([UserRole.STUDENT]),
+  GradeController.bulkUpdateSemesterGrades
+);
+
 router.patch(
   '/semesters/:semesterId',
   authenticateToken,

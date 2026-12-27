@@ -457,4 +457,113 @@ export class AIService {
       'AI_UNAVAILABLE'
     );
   }
+
+  private static readonly LOCAL_BAD_WORD_PATTERNS: RegExp[] = [
+    /\b(fuck|fucking|fucker|shit|bitch|asshole|bastard|dickhead|slut|whore|cunt|motherfucker|madarchod|behenchod|bhosdike|chutiya|gandu|harami|kamina)\b/i,
+    /\b(kill yourself|kys|suicide|bomb threat|terrorist attack)\b/i,
+  ];
+
+  /**
+   * Reddit-style two-layer forum post auto-moderator:
+   * 1. Fast local keyword check (0 Gemini quota used if matched -> REMOVED)
+   * 2. Single lightweight Gemini JSON safety check (APPROVED if safe, REMOVED if unsafe, PENDING on 429/timeout/error)
+   */
+  public static async moderateForumPost(params: {
+    title: string;
+    body: string;
+  }): Promise<{
+    status: 'APPROVED' | 'PENDING';
+    moderationSource: 'AI' | null;
+    moderationReason?: string;
+  }> {
+    const combinedText = `${params.title}\n${params.body}`;
+    const matchedPattern = this.LOCAL_BAD_WORD_PATTERNS.find((rx) => rx.test(combinedText));
+    if (matchedPattern) {
+      return {
+        status: 'PENDING',
+        moderationSource: 'AI',
+        moderationReason: 'Abusive or inappropriate language detected',
+      };
+    }
+
+    const apiKey = ENV.GEMINI_API_KEY?.trim();
+    if (ENV.AI_PROVIDER !== 'gemini' || !apiKey) {
+      return {
+        status: 'PENDING',
+        moderationSource: 'AI',
+        moderationReason: 'AI check unavailable — queued for Admin review',
+      };
+    }
+
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      const truncatedBody = params.body.trim().slice(0, 1500);
+      const interaction = await ai.interactions.create(
+        {
+          model: this.GEMINI_CHAT_MODELS[0],
+          system_instruction:
+            'You are a university forum Auto-Moderator. Allow normal student/faculty questions, coding/FYP discussions, and polite criticism. Flag only profanity, slurs, harassment, hate speech, threats, explicit content, or spam. Reply strictly with compact JSON only: {"safe": true} or {"safe": false, "reason": "short reason"}.',
+          input: `Title: ${params.title.trim()}\nContent: ${truncatedBody}`,
+          generation_config: {
+            max_output_tokens: 80,
+          },
+          store: false,
+        },
+        { timeout_ms: 8000 }
+      );
+
+      const rawOutput =
+        interaction.output_text?.trim() ||
+        (interaction.steps || [])
+          .filter((s: any) => s.type === 'model_output' && Array.isArray(s.content))
+          .flatMap((s: any) => s.content)
+          .filter((c: any) => c?.type === 'text' && typeof c.text === 'string')
+          .map((c: any) => c.text.trim())
+          .filter(Boolean)
+          .join('');
+
+      if (!rawOutput) {
+        return {
+          status: 'PENDING',
+          moderationSource: 'AI',
+          moderationReason: 'AI check unavailable — queued for Admin review',
+        };
+      }
+
+      const cleanedJson = rawOutput
+        .replace(/^```(?:json)?/i, '')
+        .replace(/```$/i, '')
+        .trim();
+
+      const parsed = JSON.parse(cleanedJson) as { safe?: unknown; reason?: unknown };
+      if (parsed.safe === true) {
+        return {
+          status: 'APPROVED',
+          moderationSource: 'AI',
+        };
+      }
+
+      const shortReason =
+        typeof parsed.reason === 'string' && parsed.reason.trim().length > 0
+          ? parsed.reason.trim().slice(0, 280)
+          : 'Inappropriate or abusive language detected';
+
+      return {
+        status: 'PENDING',
+        moderationSource: 'AI',
+        moderationReason: shortReason,
+      };
+    } catch (error: any) {
+      logger.warn('[AIService] Forum moderation fallback to PENDING', {
+        status: error?.status ?? error?.statusCode ?? 'unknown',
+        message: error instanceof Error ? error.message : String(error),
+      });
+
+      return {
+        status: 'PENDING',
+        moderationSource: 'AI',
+        moderationReason: 'AI check unavailable — queued for Admin review',
+      };
+    }
+  }
 }

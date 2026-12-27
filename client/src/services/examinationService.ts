@@ -107,9 +107,49 @@ export const examinationService = {
     };
   },
 
-  async saveSemester(payload: SaveSemesterPayload): Promise<{ savedRecord: any; transcript: ITranscript }> {
-    const response = await apiClient.post<ApiResponse<{ savedRecord: any; transcript: ITranscript }>>(
-      '/grades/semesters',
+  async saveSemester(payload: SaveSemesterPayload): Promise<{ savedRecord: any; importedCount?: number; transcript: ITranscript }> {
+    const response = await apiClient.post<
+      ApiResponse<{ savedRecord: any; importedCount?: number; transcript: ITranscript }>
+    >('/cgpa/semesters', payload);
+    return response.data.data!;
+  },
+
+  async importSemesterFromScheme(
+    semesterId: string,
+    payload: { programId: string; semesterNumber?: number }
+  ): Promise<{
+    savedRecord: any;
+    importedCount: number;
+    skippedCount: number;
+    transcript: ITranscript;
+  }> {
+    const response = await apiClient.post<
+      ApiResponse<{
+        savedRecord: any;
+        importedCount: number;
+        skippedCount: number;
+        transcript: ITranscript;
+      }>
+    >(`/cgpa/semesters/${semesterId}/import-scheme`, payload);
+    return response.data.data!;
+  },
+
+  async bulkUpdateSemesterGrades(
+    semesterId: string,
+    payload: {
+      courses: Array<{
+        courseCode: string;
+        courseTitle: string;
+        creditHours: number;
+        marks?: number | null;
+        gradeLetter?: string;
+        gradePoints?: number | null;
+        isExcludedFromGpa?: boolean;
+      }>;
+    }
+  ): Promise<{ savedRecord: any; transcript: ITranscript }> {
+    const response = await apiClient.patch<ApiResponse<{ savedRecord: any; transcript: ITranscript }>>(
+      `/cgpa/semesters/${semesterId}/grades`,
       payload
     );
     return response.data.data!;
@@ -120,14 +160,14 @@ export const examinationService = {
     payload: { semesterName?: string; semesterNumber?: number; academicYear?: string }
   ): Promise<{ savedRecord: any; transcript: ITranscript }> {
     const response = await apiClient.patch<ApiResponse<{ savedRecord: any; transcript: ITranscript }>>(
-      `/grades/semesters/${semesterId}`,
+      `/cgpa/semesters/${semesterId}`,
       payload
     );
     return response.data.data!;
   },
 
   async deleteSemester(semesterId: string): Promise<ITranscript> {
-    const response = await apiClient.delete<ApiResponse<ITranscript>>(`/grades/semesters/${semesterId}`);
+    const response = await apiClient.delete<ApiResponse<ITranscript>>(`/cgpa/semesters/${semesterId}`);
     return response.data.data!;
   },
 };

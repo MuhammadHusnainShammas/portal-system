@@ -8,6 +8,7 @@ export const systemLogService = {
     category?: string;
     action?: string;
     status?: string;
+    source?: string;
     page?: number;
     limit?: number;
   }): Promise<SystemLogListResponse> => {

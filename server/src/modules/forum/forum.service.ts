@@ -1,15 +1,27 @@
 import { Types } from 'mongoose';
-import { ForumPost, FORUM_CATEGORIES, FORUM_FLAIRS } from '../../models/ForumPost.js';
+import {
+  ForumPost,
+  FORUM_CATEGORIES,
+  FORUM_FLAIRS,
+  FORUM_POST_STATUSES,
+  ForumPostStatus,
+} from '../../models/ForumPost.js';
 import { ForumReply } from '../../models/ForumReply.js';
 import { User } from '../../models/User.js';
 import { UserRole } from '../../constants/roles.js';
 import { AppError } from '../../utils/AppError.js';
+import { AIService } from '../../services/ai/ai.service.js';
+import { SystemLogService } from '../adminLogs/systemLog.service.js';
 import {
   CreateForumPostInput,
   UpdateForumPostInput,
   CreateForumReplyInput,
   UpdateForumReplyInput,
 } from './forum.validator.js';
+
+const APPROVED_POST_CONDITION = {
+  $or: [{ status: 'APPROVED' }, { status: { $exists: false } }, { status: null }],
+};
 
 export interface SerializedForumAuthor {
   profileId: string | null;
@@ -89,6 +101,11 @@ export class ForumService {
 
   private static serializePost(post: any, viewerUserId: string, viewerRole: string) {
     const voteMetrics = this.computeVoteMetrics(post, viewerUserId);
+    const isAdminViewer = viewerRole === UserRole.ADMIN;
+    const rawStatus = post.status || 'APPROVED';
+    const normalizedStatus: ForumPostStatus =
+      rawStatus === 'REJECTED' ? 'REMOVED' : (rawStatus as ForumPostStatus);
+    const moderationReason = post.moderationReason || post.aiFlagReason || undefined;
 
     return {
       id: (post._id || post.id).toString(),
@@ -99,6 +116,14 @@ export class ForumService {
       author: this.serializeAuthor(post.author, viewerUserId, viewerRole),
       ...voteMetrics,
       replyCount: post.replyCount ?? 0,
+      ...(isAdminViewer
+        ? {
+            status: normalizedStatus,
+            moderationSource: post.moderationSource ?? null,
+            moderationReason,
+            moderatedAt: post.moderatedAt ? new Date(post.moderatedAt).toISOString() : null,
+          }
+        : {}),
       editedAt: post.editedAt ? new Date(post.editedAt).toISOString() : null,
       createdAt: new Date(post.createdAt).toISOString(),
       updatedAt: new Date(post.updatedAt).toISOString(),
@@ -130,6 +155,7 @@ export class ForumService {
       flair?: string;
       search?: string;
       sort?: string;
+      status?: string;
       page?: number;
       limit?: number;
     }
@@ -138,15 +164,41 @@ export class ForumService {
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.min(50, Math.max(1, Number(query.limit) || 10));
     const skip = (page - 1) * limit;
+    const isAdminViewer = viewerRole === UserRole.ADMIN;
 
-    const filter: Record<string, any> = { universityId: uniObjId };
+    const andConditions: Record<string, any>[] = [{ universityId: uniObjId }];
+
+    if (isAdminViewer) {
+      const requestedStatus =
+        query.status === 'REJECTED'
+          ? 'REMOVED'
+          : query.status && (FORUM_POST_STATUSES as readonly string[]).includes(query.status)
+            ? (query.status as ForumPostStatus)
+            : 'APPROVED';
+
+      if (requestedStatus === 'APPROVED') {
+        andConditions.push(APPROVED_POST_CONDITION);
+      } else if (requestedStatus === 'REMOVED') {
+        andConditions.push({ status: { $in: ['REMOVED', 'REJECTED'] } });
+      } else {
+        andConditions.push({ status: 'PENDING' });
+      }
+    } else {
+      // Shadow moderation: non-admin users see all APPROVED posts plus ONLY their own PENDING posts
+      andConditions.push({
+        $or: [
+          APPROVED_POST_CONDITION,
+          { author: new Types.ObjectId(viewerUserId), status: 'PENDING' },
+        ],
+      });
+    }
 
     if (
       query.category &&
       query.category !== 'All' &&
       (FORUM_CATEGORIES as readonly string[]).includes(query.category)
     ) {
-      filter.category = query.category;
+      andConditions.push({ category: query.category });
     }
 
     if (
@@ -154,7 +206,7 @@ export class ForumService {
       query.flair !== 'All' &&
       (FORUM_FLAIRS as readonly string[]).includes(query.flair)
     ) {
-      filter.flair = query.flair;
+      andConditions.push({ flair: query.flair });
     }
 
     if (query.search && query.search.trim()) {
@@ -183,14 +235,19 @@ export class ForumService {
 
       const authorIds = matchingAuthors.map((u) => u._id);
 
-      filter.$or = [
-        { title: regex },
-        { body: regex },
-        { category: regex },
-        { flair: regex },
-        ...(authorIds.length > 0 ? [{ author: { $in: authorIds } }] : []),
-      ];
+      andConditions.push({
+        $or: [
+          { title: regex },
+          { body: regex },
+          { category: regex },
+          { flair: regex },
+          ...(authorIds.length > 0 ? [{ author: { $in: authorIds } }] : []),
+        ],
+      });
     }
+
+    const filter: Record<string, any> =
+      andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
 
     const sortMode = query.sort || 'newest';
     let posts: any[] = [];
@@ -251,8 +308,22 @@ export class ForumService {
       total = totalCount;
     }
 
+    let adminCounts:
+      | { approved: number; pending: number; removed: number }
+      | undefined;
+
+    if (isAdminViewer) {
+      const [approved, pending, removed] = await Promise.all([
+        ForumPost.countDocuments({ universityId: uniObjId, ...APPROVED_POST_CONDITION }),
+        ForumPost.countDocuments({ universityId: uniObjId, status: 'PENDING' }),
+        ForumPost.countDocuments({ universityId: uniObjId, status: { $in: ['REMOVED', 'REJECTED'] } }),
+      ]);
+      adminCounts = { approved, pending, removed };
+    }
+
     return {
       posts: posts.map((p) => this.serializePost(p, viewerUserId, viewerRole)),
+      ...(adminCounts ? { counts: adminCounts } : {}),
       pagination: {
         total,
         page,
@@ -286,6 +357,14 @@ export class ForumService {
       throw new AppError('Forum post not found', 404, 'NOT_FOUND');
     }
 
+    const postStatus = (post as any).status || 'APPROVED';
+    const postAuthorId =
+      (post.author as any)?._id?.toString?.() || (post.author as any)?.toString?.() || '';
+    const isAuthorPending = postAuthorId === viewerUserId && postStatus === 'PENDING';
+    if (viewerRole !== UserRole.ADMIN && postStatus !== 'APPROVED' && !isAuthorPending) {
+      throw new AppError('Forum post not found', 404, 'NOT_FOUND');
+    }
+
     const replies = await ForumReply.find({
       postId: post._id,
       universityId: new Types.ObjectId(universityId),
@@ -307,18 +386,112 @@ export class ForumService {
     universityId: string,
     authorUserId: string,
     authorRole: string,
-    input: CreateForumPostInput
+    input: CreateForumPostInput,
+    ipAddress?: string
   ) {
+    const uniObjId = new Types.ObjectId(universityId);
+    const authorObjId = new Types.ObjectId(authorUserId);
+    const authorDoc = await User.findById(authorObjId).select('email identifier').lean();
+
+    if (authorRole === UserRole.ADMIN) {
+      const now = new Date();
+      const created = await ForumPost.create({
+        universityId: uniObjId,
+        title: input.title,
+        body: input.body,
+        category: input.category || 'General',
+        flair: input.flair,
+        author: authorObjId,
+        upvotes: [],
+        downvotes: [],
+        replyCount: 0,
+        status: 'APPROVED',
+        moderationSource: 'ADMIN',
+        moderatedAt: now,
+      });
+
+      await SystemLogService.record({
+        universityId: uniObjId,
+        action: 'FORUM_ADMIN_APPROVED',
+        category: 'FORUM_MODERATION',
+        actor: authorObjId,
+        targetUser: authorObjId,
+        postId: created._id,
+        source: 'ADMIN',
+        email: authorDoc?.email,
+        rollNo: authorDoc?.identifier,
+        status: 'SUCCESS',
+        message: `Admin published forum post "${input.title.slice(0, 80)}"`,
+        ipAddress,
+      });
+
+      const populated = await ForumPost.findById(created._id)
+        .populate(
+          'author',
+          'firstName lastName identifier role hideNameInForum isProfilePublic avatarUrl'
+        )
+        .lean();
+
+      return this.serializePost(populated, authorUserId, authorRole);
+    }
+
+    // Save initially as PENDING so post is never public before moderation completes
     const created = await ForumPost.create({
-      universityId: new Types.ObjectId(universityId),
+      universityId: uniObjId,
       title: input.title,
       body: input.body,
       category: input.category || 'General',
       flair: input.flair,
-      author: new Types.ObjectId(authorUserId),
+      author: authorObjId,
       upvotes: [],
       downvotes: [],
       replyCount: 0,
+      status: 'PENDING',
+      moderationSource: null,
+    });
+
+    const outcome = await AIService.moderateForumPost({
+      title: input.title,
+      body: input.body,
+    });
+
+    const moderatedAt = new Date();
+    await ForumPost.updateOne(
+      { _id: created._id },
+      {
+        $set: {
+          status: outcome.status,
+          moderationSource: outcome.moderationSource,
+          moderatedAt,
+          ...(outcome.moderationReason ? { moderationReason: outcome.moderationReason } : {}),
+        },
+      }
+    );
+
+    const logAction =
+      outcome.status === 'APPROVED' ? 'FORUM_AUTO_APPROVED' : 'FORUM_PENDING_REVIEW';
+
+    const logStatus = outcome.status === 'APPROVED' ? 'SUCCESS' : 'WARNING';
+
+    const logMessage =
+      outcome.status === 'APPROVED'
+        ? `Auto-Moderator approved forum post "${input.title.slice(0, 80)}"`
+        : `Auto-Moderator held forum post "${input.title.slice(0, 80)}" in Admin review queue`;
+
+    await SystemLogService.record({
+      universityId: uniObjId,
+      action: logAction,
+      category: 'FORUM_MODERATION',
+      actor: authorObjId,
+      targetUser: authorObjId,
+      postId: created._id,
+      source: 'AI',
+      reason: outcome.moderationReason,
+      email: authorDoc?.email,
+      rollNo: authorDoc?.identifier,
+      status: logStatus,
+      message: logMessage,
+      ipAddress,
     });
 
     const populated = await ForumPost.findById(created._id)
@@ -376,7 +549,8 @@ export class ForumService {
   public static async deletePost(
     postId: string,
     universityId: string,
-    callerUserId: string
+    callerUserId: string,
+    callerRole: string
   ) {
     if (!Types.ObjectId.isValid(postId)) {
       throw new AppError('Invalid post ID format', 400, 'INVALID_ID');
@@ -392,14 +566,137 @@ export class ForumService {
       throw new AppError('Forum post not found', 404, 'NOT_FOUND');
     }
 
-    if (post.author.toString() !== callerUserId) {
-      throw new AppError('Only the original author can delete this post', 403, 'FORBIDDEN');
+    if (callerRole !== UserRole.ADMIN && post.author.toString() !== callerUserId) {
+      throw new AppError('Only the original author or an admin can delete this post', 403, 'FORBIDDEN');
     }
 
     await Promise.all([
       ForumReply.deleteMany({ postId: post._id, universityId: uniObjId }),
       ForumPost.deleteOne({ _id: post._id }),
     ]);
+  }
+
+  public static async approvePost(
+    postId: string,
+    universityId: string,
+    adminUserId: string,
+    ipAddress?: string
+  ) {
+    if (!Types.ObjectId.isValid(postId)) {
+      throw new AppError('Invalid post ID format', 400, 'INVALID_ID');
+    }
+
+    const uniObjId = new Types.ObjectId(universityId);
+    const now = new Date();
+
+    const post = await ForumPost.findOneAndUpdate(
+      {
+        _id: new Types.ObjectId(postId),
+        universityId: uniObjId,
+      },
+      {
+        $set: {
+          status: 'APPROVED',
+          moderationSource: 'ADMIN',
+          moderatedAt: now,
+        },
+        $unset: {
+          moderationReason: '',
+          aiFlagReason: '',
+        },
+      },
+      { new: true }
+    )
+      .populate(
+        'author',
+        'firstName lastName email identifier role hideNameInForum isProfilePublic avatarUrl'
+      )
+      .lean();
+
+    if (!post) {
+      throw new AppError('Forum post not found', 404, 'NOT_FOUND');
+    }
+
+    const authorObj: any = post.author;
+    await SystemLogService.record({
+      universityId: uniObjId,
+      action: 'FORUM_ADMIN_APPROVED',
+      category: 'FORUM_MODERATION',
+      actor: new Types.ObjectId(adminUserId),
+      targetUser: authorObj?._id || null,
+      postId: post._id,
+      source: 'ADMIN',
+      email: authorObj?.email,
+      rollNo: authorObj?.identifier,
+      status: 'SUCCESS',
+      message: `Admin approved forum post "${String(post.title || '').slice(0, 80)}"`,
+      ipAddress,
+    });
+
+    return this.serializePost(post, adminUserId, UserRole.ADMIN);
+  }
+
+  public static async removePost(
+    postId: string,
+    universityId: string,
+    adminUserId: string,
+    reason?: string,
+    ipAddress?: string
+  ) {
+    if (!Types.ObjectId.isValid(postId)) {
+      throw new AppError('Invalid post ID format', 400, 'INVALID_ID');
+    }
+
+    const uniObjId = new Types.ObjectId(universityId);
+    const now = new Date();
+    const resolvedReason =
+      reason && reason.trim().length > 0
+        ? reason.trim().slice(0, 280)
+        : 'Removed by university moderator for violating community guidelines';
+
+    const post = await ForumPost.findOneAndUpdate(
+      {
+        _id: new Types.ObjectId(postId),
+        universityId: uniObjId,
+      },
+      {
+        $set: {
+          status: 'REMOVED',
+          moderationSource: 'ADMIN',
+          moderationReason: resolvedReason,
+          moderatedAt: now,
+        },
+      },
+      { new: true }
+    )
+      .populate(
+        'author',
+        'firstName lastName email identifier role hideNameInForum isProfilePublic avatarUrl'
+      )
+      .lean();
+
+    if (!post) {
+      throw new AppError('Forum post not found', 404, 'NOT_FOUND');
+    }
+
+    const authorObj: any = post.author;
+    await SystemLogService.record({
+      universityId: uniObjId,
+      action: 'FORUM_ADMIN_REMOVED',
+      category: 'FORUM_MODERATION',
+      actor: new Types.ObjectId(adminUserId),
+      targetUser: authorObj?._id || null,
+      postId: post._id,
+      source: 'ADMIN',
+      reason: resolvedReason,
+      email: authorObj?.email,
+      rollNo: authorObj?.identifier,
+      status: 'FAILED',
+      message: `Admin removed forum post "${String(post.title || '').slice(0, 80)}"`,
+      ipAddress,
+    });
+
+    return this.serializePost(post, adminUserId, UserRole.ADMIN);
   }
 
   private static async applyVoteToggle(
@@ -567,7 +864,8 @@ export class ForumService {
   public static async deleteReply(
     replyId: string,
     universityId: string,
-    callerUserId: string
+    callerUserId: string,
+    callerRole: string
   ) {
     if (!Types.ObjectId.isValid(replyId)) {
       throw new AppError('Invalid reply ID format', 400, 'INVALID_ID');
@@ -583,8 +881,8 @@ export class ForumService {
       throw new AppError('Forum reply not found', 404, 'NOT_FOUND');
     }
 
-    if (reply.author.toString() !== callerUserId) {
-      throw new AppError('Only the original author can delete this reply', 403, 'FORBIDDEN');
+    if (callerRole !== UserRole.ADMIN && reply.author.toString() !== callerUserId) {
+      throw new AppError('Only the original author or an admin can delete this reply', 403, 'FORBIDDEN');
     }
 
     const allReplies = await ForumReply.find({

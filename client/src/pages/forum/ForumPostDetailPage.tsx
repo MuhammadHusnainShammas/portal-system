@@ -4,14 +4,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   ArrowLeft,
+  CheckCircle2,
   Clock,
   CornerDownRight,
   MessageSquare,
   Pencil,
   Send,
+  ShieldAlert,
   Trash2,
+  XCircle,
 } from 'lucide-react';
 import { forumService } from '../../services/forumService.js';
+import { useAuthStore } from '../../store/useAuthStore.js';
 import { ForumReply, ForumVoteDirection } from '../../types/forum.js';
 import {
   FLAIR_BADGE_CLASSES,
@@ -48,6 +52,8 @@ export const ForumPostDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
+  const isAdmin = user?.role === 'ADMIN';
   const basePath = getForumBasePath(location.pathname);
   const topReplyInputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -88,6 +94,20 @@ export const ForumPostDetailPage: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['forumPosts'] });
       navigate(basePath);
+    },
+  });
+
+  const approvePostMutation = useMutation({
+    mutationFn: () => forumService.approvePost(id!),
+    onSuccess: () => {
+      invalidateForum();
+    },
+  });
+
+  const removePostMutation = useMutation({
+    mutationFn: () => forumService.removePost(id!),
+    onSuccess: () => {
+      invalidateForum();
     },
   });
 
@@ -167,19 +187,21 @@ export const ForumPostDetailPage: React.FC = () => {
               )}
             </div>
 
-            {reply.author.isAuthor && !isEditing && (
+            {(reply.author.isAuthor || isAdmin) && !isEditing && (
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingReplyId(reply.id);
-                    setEditingReplyBody(reply.body);
-                  }}
-                  className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-[11px] font-semibold text-heading hover:bg-bg cursor-pointer"
-                >
-                  <Pencil className="h-3 w-3" />
-                  <span>Edit</span>
-                </button>
+                {reply.author.isAuthor && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingReplyId(reply.id);
+                      setEditingReplyBody(reply.body);
+                    }}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-[11px] font-semibold text-heading hover:bg-bg cursor-pointer"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    <span>Edit</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={deleteReplyMutation.isPending}
@@ -368,16 +390,18 @@ export const ForumPostDetailPage: React.FC = () => {
             )}
           </div>
 
-          {post.author.isAuthor && (
+          {(post.author.isAuthor || isAdmin) && (
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => navigate(`${basePath}/${post.id}/edit`)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-heading hover:bg-bg cursor-pointer"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                <span>Edit</span>
-              </button>
+              {post.author.isAuthor && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`${basePath}/${post.id}/edit`)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-heading hover:bg-bg cursor-pointer"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Edit</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setConfirmDeletePost(true)}
@@ -389,6 +413,45 @@ export const ForumPostDetailPage: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* Admin-Only Moderation Controls on Detail View */}
+        {isAdmin && post.status && post.status !== 'APPROVED' && (
+          <div className="flex flex-col gap-2.5 rounded-lg border border-amber-200 bg-amber-50/80 p-3 dark:border-amber-500/25 dark:bg-amber-500/10 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>
+                <strong className="font-semibold">
+                  {post.moderationSource || 'SYSTEM'} • {post.status}:
+                </strong>{' '}
+                {post.moderationReason || 'Queued for administrative review.'}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={approvePostMutation.isPending || removePostMutation.isPending}
+                onClick={() => approvePostMutation.mutate()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>Approve &amp; Publish</span>
+              </button>
+
+              {post.status === 'PENDING' && (
+                <button
+                  type="button"
+                  disabled={approvePostMutation.isPending || removePostMutation.isPending}
+                  onClick={() => removePostMutation.mutate()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-danger/30 bg-card px-3 text-xs font-semibold text-danger hover:bg-danger/10 cursor-pointer disabled:opacity-50"
+                >
+                  <XCircle className="h-3.5 w-3.5" />
+                  <span>Remove</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Title + Flair Pill */}
         <div className="space-y-2 border-b border-border pb-4">

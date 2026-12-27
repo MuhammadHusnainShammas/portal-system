@@ -1,8 +1,10 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { Types } from 'mongoose';
-import { User } from '../../models/User.js';
+import { User, IUser } from '../../models/User.js';
 import { University } from '../../models/University.js';
+import { TeacherProfile } from '../../models/TeacherProfile.js';
+import { ResearchExpertise } from '../../models/ResearchExpertise.js';
 import { RefreshToken } from '../../models/RefreshToken.js';
 import { TokenUtil } from '../../utils/token.js';
 import { getClientAppUrl, sendPasswordResetEmail } from '../../utils/sendEmail.js';
@@ -28,12 +30,17 @@ export interface AuthUser {
   avatarUrl?: string;
   phone?: string;
   bio?: string;
+  departmentName?: string;
+  programName?: string;
+  semesterLabel?: string;
+  startingYear?: number;
   skills?: string[];
   isProfilePublic?: boolean;
   socialLinks?: { github?: string; linkedin?: string; portfolio?: string };
   status: AccountStatus;
   isApproved: boolean;
   hideNameInForum?: boolean;
+  profileCompleted?: boolean;
 }
 
 export interface AuthResult {
@@ -43,20 +50,93 @@ export interface AuthResult {
 }
 
 export class AuthService {
-  public static async register(input: RegisterInput): Promise<{ user: AuthUser }> {
-    // 1. Validate University Exists and is Active
-    if (!Types.ObjectId.isValid(input.universityId)) {
-      throw new Error('Invalid university ID provided');
+  private static async resolveDefaultUniversity() {
+    let university = await University.findOne({
+      isActive: true,
+      $or: [{ name: /riphah/i }, { code: /riphah|riu|fsd/i }],
+    });
+
+    if (!university) {
+      university = await University.findOne({ isActive: true }).sort({ createdAt: 1 });
     }
 
-    const university = await University.findById(input.universityId);
+    if (!university || !university.isActive) {
+      throw new Error('No active default university is configured on the server');
+    }
+
+    return university;
+  }
+
+  private static async isTeacherProfileCompleted(user: IUser): Promise<boolean> {
+    if (user.role !== UserRole.TEACHER) {
+      return true;
+    }
+
+    const [teacherProfile, hasExpertise] = await Promise.all([
+      TeacherProfile.findOne({ userId: user._id })
+        .select('designation professionalSummary academicQualifications')
+        .lean(),
+      ResearchExpertise.exists({ userId: user._id }),
+    ]);
+
+    const hasSummary = Boolean(
+      teacherProfile?.professionalSummary && teacherProfile.professionalSummary.trim().length > 0
+    );
+    const hasCustomDesignation = Boolean(
+      teacherProfile?.designation &&
+        teacherProfile.designation.trim().length > 0 &&
+        teacherProfile.designation.trim() !== 'Faculty Member'
+    );
+    const hasQualifications = (teacherProfile?.academicQualifications?.length ?? 0) > 0;
+    const hasUserBio = Boolean(user.bio && user.bio.trim().length > 0);
+
+    return hasSummary || hasCustomDesignation || hasQualifications || Boolean(hasExpertise) || hasUserBio;
+  }
+
+  private static async formatAuthUser(user: IUser): Promise<AuthUser> {
+    const profileCompleted = await this.isTeacherProfileCompleted(user);
+
+    return {
+      id: user._id.toString(),
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      role: user.role,
+      universityId: user.universityId.toString(),
+      identifier: user.identifier,
+      avatarUrl: user.avatarUrl,
+      phone: user.phone,
+      bio: user.bio,
+      departmentName: user.departmentName,
+      programName: user.programName,
+      semesterLabel: user.semesterLabel,
+      startingYear: user.startingYear,
+      skills: user.skills || [],
+      isProfilePublic: user.isProfilePublic !== false,
+      socialLinks: user.socialLinks || {},
+      status: user.status,
+      isApproved: user.isApproved,
+      hideNameInForum: Boolean(user.hideNameInForum),
+      profileCompleted,
+    };
+  }
+
+  public static async register(input: RegisterInput): Promise<{ user: AuthUser }> {
+    // 1. Resolve affiliated university (support explicit 24-hex ObjectId or default to Riphah International University)
+    const isExplicitUniObjectId =
+      typeof input.universityId === 'string' && Types.ObjectId.isValid(input.universityId);
+
+    const university = isExplicitUniObjectId
+      ? await University.findById(input.universityId)
+      : await this.resolveDefaultUniversity();
+
     if (!university || !university.isActive) {
       throw new Error('Selected university is inactive or does not exist');
     }
 
     // 2. Check for Duplicate Email in University
     const existingUser = await User.findOne({
-      universityId: input.universityId,
+      universityId: university._id,
       email: input.email.toLowerCase(),
     });
 
@@ -68,21 +148,41 @@ export class AuthService {
     const salt = await bcrypt.genSalt(12);
     const passwordHash = await bcrypt.hash(input.password, salt);
 
-    // 4. Create User Record with isApproved: false
+    // 4. Normalize role-specific academic details
+    const resolvedIdentifier =
+      input.role === UserRole.STUDENT
+        ? input.rollNumber?.trim() || input.identifier?.trim()
+        : input.identifier?.trim() ||
+          (!isExplicitUniObjectId && input.universityId ? input.universityId.trim() : undefined);
+
+    const resolvedSemesterLabel =
+      input.role === UserRole.STUDENT && input.currentSemester !== undefined
+        ? String(input.currentSemester).toLowerCase().includes('semester')
+          ? String(input.currentSemester).trim()
+          : `Semester ${String(input.currentSemester).trim()}`
+        : undefined;
+
+    // 5. Create User Record with isApproved: false
     const user = await User.create({
-      universityId: input.universityId,
+      universityId: university._id,
       email: input.email.toLowerCase(),
       passwordHash,
       role: input.role,
       firstName: input.firstName,
       lastName: input.lastName,
-      identifier: input.identifier,
+      phone: input.phone?.trim() || undefined,
+      identifier: resolvedIdentifier,
+      departmentName: input.department?.trim() || undefined,
+      semesterLabel: resolvedSemesterLabel,
+      startingYear: input.startingYear,
       status: AccountStatus.ACTIVE,
       isEmailVerified: false,
       isApproved: false,
     });
 
-    logger.info(`New user registered (pending admin approval): ${user.email} (${user.role}) for University: ${university.name}`);
+    logger.info(
+      `New user registered (pending admin approval): ${user.email} (${user.role}) for University: ${university.name}`
+    );
 
     // Self-registration requirement: Do NOT log them in automatically.
     return {
@@ -94,8 +194,13 @@ export class AuthService {
         role: user.role,
         universityId: user.universityId.toString(),
         identifier: user.identifier,
+        phone: user.phone,
+        departmentName: user.departmentName,
+        semesterLabel: user.semesterLabel,
+        startingYear: user.startingYear,
         status: user.status,
         isApproved: user.isApproved,
+        profileCompleted: user.role === UserRole.TEACHER ? false : true,
       },
     };
   }
@@ -156,24 +261,7 @@ export class AuthService {
     logger.info(`User logged in: ${user.email} (${user.role})`);
 
     return {
-      user: {
-        id: user._id.toString(),
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        role: user.role,
-        universityId: user.universityId.toString(),
-        identifier: user.identifier,
-        avatarUrl: user.avatarUrl,
-        phone: user.phone,
-        bio: user.bio,
-        skills: user.skills || [],
-        isProfilePublic: user.isProfilePublic !== false,
-        socialLinks: user.socialLinks || {},
-        status: user.status,
-        isApproved: user.isApproved,
-        hideNameInForum: Boolean(user.hideNameInForum),
-      },
+      user: await this.formatAuthUser(user),
       accessToken,
       refreshToken: rawRefreshToken,
     };
@@ -244,24 +332,7 @@ export class AuthService {
     });
 
     return {
-      user: {
-        id: user._id.toString(),
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        role: user.role,
-        universityId: user.universityId.toString(),
-        identifier: user.identifier,
-        avatarUrl: user.avatarUrl,
-        phone: user.phone,
-        bio: user.bio,
-        skills: user.skills || [],
-        isProfilePublic: user.isProfilePublic !== false,
-        socialLinks: user.socialLinks || {},
-        status: user.status,
-        isApproved: user.isApproved,
-        hideNameInForum: Boolean(user.hideNameInForum),
-      },
+      user: await this.formatAuthUser(user),
       accessToken,
       refreshToken: newRawRefreshToken,
     };
@@ -280,24 +351,7 @@ export class AuthService {
       throw new Error('User not found');
     }
 
-    return {
-      id: user._id.toString(),
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      role: user.role,
-      universityId: user.universityId.toString(),
-      identifier: user.identifier,
-      avatarUrl: user.avatarUrl,
-      phone: user.phone,
-      bio: user.bio,
-      skills: user.skills || [],
-      isProfilePublic: user.isProfilePublic !== false,
-      socialLinks: user.socialLinks || {},
-      status: user.status,
-      isApproved: user.isApproved,
-      hideNameInForum: Boolean(user.hideNameInForum),
-    };
+    return this.formatAuthUser(user);
   }
 
   public static async changePassword(

@@ -47,6 +47,46 @@ export class GradeController {
     }
   }
 
+  public static async importSemesterFromScheme(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const universityId = req.user!.universityId;
+      const studentId = req.user!.userId;
+      const data = await GradingService.importSchemeIntoSemester(
+        universityId,
+        studentId,
+        req.params.semesterId,
+        req.body
+      );
+      ApiResponse.success(res, 'Subjects imported from Scheme of Studies', data);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async bulkUpdateSemesterGrades(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const universityId = req.user!.universityId;
+      const studentId = req.user!.userId;
+      const data = await GradingService.bulkUpdateSemesterGrades(
+        universityId,
+        studentId,
+        req.params.semesterId,
+        req.body
+      );
+      ApiResponse.success(res, 'Semester results updated successfully', data);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   public static async updateSemesterMetadata(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const universityId = req.user!.universityId;

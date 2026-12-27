@@ -7,6 +7,7 @@ import { useAuthStore } from '../../store/useAuthStore.js';
 import { useThemeStore } from '../../store/themeStore.js';
 import { authService } from '../../services/authService.js';
 import { proposalService } from '../../services/proposalService.js';
+import { socketClient } from '../../services/socketClient.js';
 
 const getActiveRouteTitle = (pathname: string, role?: 'ADMIN' | 'TEACHER' | 'STUDENT'): string => {
   const roleItems = role ? navigation[role] : [];
@@ -42,6 +43,9 @@ const getActiveRouteTitle = (pathname: string, role?: 'ADMIN' | 'TEACHER' | 'STU
   }
   if (pathname === '/student/project') {
     return 'Project Workspace';
+  }
+  if (pathname === '/student/fyp-chats' || pathname === '/teacher/fyp-chats') {
+    return 'FYP Chats';
   }
   if (pathname === '/teacher/projects') {
     return 'Supervised Projects';
@@ -229,6 +233,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
     } catch (error) {
       console.error('Logout error:', error);
     } finally {
+      socketClient.disconnect();
       clearAuth();
       navigate('/login');
     }

@@ -82,6 +82,7 @@ export interface CourseGradeItem {
   gpa: number;
   gradePoints?: number;
   qualityPoints: number;
+  isExcludedFromGpa?: boolean;
   finalizedAt?: string;
 }
 
@@ -109,6 +110,8 @@ export interface SemesterTranscript {
   semesterName?: string;
   semesterNumber?: number;
   academicYear?: string;
+  programId?: string;
+  programName?: string;
   semester?: {
     _id?: string;
     name?: string;
@@ -146,13 +149,17 @@ export interface SaveSemesterPayload {
   semesterName: string;
   semesterNumber?: number;
   academicYear?: string;
+  programId?: string;
+  schemeSemesterNumber?: number;
+  autoImportScheme?: boolean;
   courses: Array<{
     courseCode: string;
     courseTitle: string;
     creditHours: number;
-    marks?: number;
+    marks?: number | null;
     gradeLetter?: string;
-    gradePoints?: number;
+    gradePoints?: number | null;
+    isExcludedFromGpa?: boolean;
   }>;
 }
 

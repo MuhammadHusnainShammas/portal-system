@@ -10,6 +10,7 @@ export class AdminLogController {
         category: typeof req.query.category === 'string' ? req.query.category : undefined,
         action: typeof req.query.action === 'string' ? req.query.action : undefined,
         status: typeof req.query.status === 'string' ? req.query.status : undefined,
+        source: typeof req.query.source === 'string' ? req.query.source : undefined,
         page: typeof req.query.page === 'string' ? parseInt(req.query.page, 10) : 1,
         limit: typeof req.query.limit === 'string' ? parseInt(req.query.limit, 10) : 20,
       });

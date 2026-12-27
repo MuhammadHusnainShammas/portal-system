@@ -13,6 +13,7 @@ import { Milestone, IMilestone, MilestoneStatus } from '../../models/Milestone.j
 import { Meeting, IMeeting, MeetingStatus } from '../../models/Meeting.js';
 import { AppError } from '../../utils/AppError.js';
 import { UserRole } from '../../constants/roles.js';
+import { FypChatService } from '../fypChat/fypChat.service.js';
 import {
   CreateMilestoneInput,
   SubmitMilestoneInput,
@@ -500,6 +501,13 @@ export class WorkspaceService {
 
     workspace.status = status;
     await workspace.save();
+
+    await FypChatService.syncWorkspaceCompletionStatus({
+      universityId,
+      projectId: workspace._id,
+      isCompleted: status === WorkspaceStatus.COMPLETED,
+    });
+
     return workspace;
   }
 
