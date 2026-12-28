@@ -122,7 +122,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     isCollapsed && 'lg:justify-center lg:gap-0 lg:px-2.5',
                     isActive
                       ? 'bg-main text-white shadow-xs'
-                      : 'text-text hover:bg-border hover:text-heading'
+                      : 'text-text hover:bg-bg hover:text-heading'
                   )
                 }
               >

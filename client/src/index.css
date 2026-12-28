@@ -5,18 +5,20 @@
 :root {
   --main: #3b82f6;
   --main-hover: #2563eb;
-  --bg-whole: #f9fafb;
+  --bg-whole: #fdfaf6;
   --card: #ffffff;
-  --bg: #f3f4f6;
-  --pending: #f97316;
+  --bg: #f6f2ea;
+  --pending: #d97706;
   --success: #22c55e;
   --danger: #d4183d;
-  --heading: #000000;
-  --text: #6b7280;
-  --color-border: #e5e7eb;
+  --heading: #0c2340;
+  --text: #5a6b7d;
+  --color-border: #ebe5dc;
 }
 
 .dark {
+  --main: #3b82f6;
+  --main-hover: #2563eb;
   --bg-whole: #0a0a0a;
   --card: #111111;
   --bg: #1a1a1a;
@@ -142,6 +144,11 @@
     border-color: var(--main);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--main) 15%, transparent);
   }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--main);
+  }
 }
 
 @layer components {
@@ -184,7 +191,11 @@
     border: 1px solid var(--color-border);
     border-radius: 0.75rem;
     padding: 1.5rem;
-    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    box-shadow: 0 2px 12px -4px rgb(12 35 64 / 0.07);
+  }
+
+  .dark .card {
+    box-shadow: none;
   }
 
   .tag {

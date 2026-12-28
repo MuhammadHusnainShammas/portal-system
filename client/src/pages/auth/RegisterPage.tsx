@@ -22,16 +22,7 @@ import {
 } from 'lucide-react';
 import { authService } from '../../services/authService.js';
 import { PublicDepartmentOption } from '../../types/auth.js';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '../../components/ui/card.js';
-import { Button } from '../../components/ui/button.js';
-import { RiphahLogo } from '../../components/common/RiphahLogo.js';
+import { AuthShell } from '../../components/auth/AuthShell.js';
 import { cn } from '../../utils/cn.js';
 
 const FALLBACK_DEPARTMENTS: PublicDepartmentOption[] = [
@@ -39,7 +30,11 @@ const FALLBACK_DEPARTMENTS: PublicDepartmentOption[] = [
   { id: 'se', name: 'Department of Software Engineering', code: 'SE' },
   { id: 'ee', name: 'Department of Electrical Engineering', code: 'EE' },
   { id: 'ms', name: 'Department of Management Sciences', code: 'MS' },
-  { id: 'rahs', name: 'Department of Rehabilitation & Allied Health Sciences', code: 'RAHS' },
+  {
+    id: 'rahs',
+    name: 'Department of Rehabilitation & Allied Health Sciences',
+    code: 'RAHS',
+  },
   { id: 'ssh', name: 'Department of Social Sciences & Humanities', code: 'SSH' },
 ];
 
@@ -120,9 +115,14 @@ export const RegisterPage: React.FC = () => {
   const [step, setStep] = useState<1 | 2>(1);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [termsError, setTermsError] = useState<string | null>(null);
+  const [showPolicyNote, setShowPolicyNote] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [departments, setDepartments] = useState<PublicDepartmentOption[]>(FALLBACK_DEPARTMENTS);
+  const [departments, setDepartments] = useState<PublicDepartmentOption[]>(
+    FALLBACK_DEPARTMENTS
+  );
 
   const {
     register,
@@ -177,6 +177,7 @@ export const RegisterPage: React.FC = () => {
 
   const handleNextStep = async () => {
     setErrorMessage(null);
+    setTermsError(null);
     const step1Valid = await trigger([
       'firstName',
       'lastName',
@@ -187,13 +188,23 @@ export const RegisterPage: React.FC = () => {
       'confirmPassword',
     ]);
 
-    if (!step1Valid) return;
+    if (!step1Valid) {
+      if (!acceptedTerms) {
+        setTermsError('Please agree to the Terms & Conditions and Privacy Policy');
+      }
+      return;
+    }
 
     if (passwordValue !== confirmPasswordValue) {
       setError('confirmPassword', {
         type: 'manual',
         message: 'Passwords do not match',
       });
+      return;
+    }
+
+    if (!acceptedTerms) {
+      setTermsError('Please agree to the Terms & Conditions and Privacy Policy');
       return;
     }
 
@@ -245,449 +256,543 @@ export const RegisterPage: React.FC = () => {
   };
 
   const inputClass =
-    'h-10 w-full rounded-lg border border-border bg-card text-sm text-heading placeholder:text-text focus:border-main focus:outline-none dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]';
+    'h-10.5 w-full rounded-xl border border-[#e2dcd0] bg-[#fcfbfa] text-sm text-[#0c2340] placeholder:text-[#9ca3af] transition-colors focus:border-[#0c2340] focus:bg-white focus:outline-none';
 
   return (
-    <div className="flex min-h-[85vh] items-center justify-center px-4 py-10 riphah-watermark-overlay">
-      <div className="relative z-10 w-full max-w-lg space-y-6 animate-fade-in">
-        <div className="space-y-2 text-center">
-          <RiphahLogo variant="full" size="lg" />
-          <p className="mt-1 text-xs text-text">
-            Riphah International University Portal — Student &amp; Faculty Onboarding
-          </p>
+    <AuthShell maxWidthClass="max-w-[560px]">
+      <div className="mb-5 text-center">
+        <h1 className="font-serif text-[28px] font-semibold tracking-tight text-[#0c2340]">
+          Academic Registration
+        </h1>
+        <p className="mt-1.5 text-sm text-[#6b7280]">
+          Create your account to access the Riphah Academic Portal.
+        </p>
+      </div>
+
+      {/* Stepper Header + Warm Orange Progress Bar */}
+      <div className="mb-6 space-y-2.5">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 font-semibold text-[#0c2340]">
+            <span
+              className={cn(
+                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white',
+                'bg-[#0c2340]'
+              )}
+            >
+              {step > 1 ? <Check className="h-3 w-3" /> : '1'}
+            </span>
+            <span>
+              {step === 1
+                ? 'Step 1 of 2 — Account Details'
+                : 'Step 1 — Account Details'}
+            </span>
+          </div>
+
+          <div
+            className={cn(
+              'flex items-center gap-1.5 font-semibold',
+              step === 2 ? 'text-[#0c2340]' : 'text-[#8a94a6]'
+            )}
+          >
+            <span
+              className={cn(
+                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold',
+                step === 2
+                  ? 'bg-[#0c2340] text-white'
+                  : 'border border-[#d8d0c3] bg-[#fdfaf6] text-[#8a94a6]'
+              )}
+            >
+              2
+            </span>
+            <span>Step 2 — Academic Details</span>
+          </div>
         </div>
 
-        <Card className="border-border shadow-xl dark:border-border riphah-glass">
-          <CardHeader className="space-y-4 border-b border-border pb-4">
-            <div>
-              <CardTitle className="text-lg font-bold text-heading">
-                Academic Registration
-              </CardTitle>
-              <CardDescription className="mt-0.5 text-xs text-text">
-                {step === 1
-                  ? 'Step 1 of 2: Account Details'
-                  : `Step 2 of 2: ${selectedRole === 'STUDENT' ? 'Student' : 'Faculty'} Academic Details`}
-              </CardDescription>
-            </div>
-
-            {/* 2-Step Progress Indicator */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <div
-                className={cn(
-                  'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
-                  step === 1
-                    ? 'border-main bg-main/10 text-main'
-                    : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-400'
-                )}
-              >
-                <span
-                  className={cn(
-                    'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold',
-                    step === 1
-                      ? 'bg-main text-white'
-                      : 'bg-emerald-600 text-white'
-                  )}
-                >
-                  {step > 1 ? <Check className="h-3 w-3" /> : '1'}
-                </span>
-                <span className="truncate">Account Details</span>
-              </div>
-
-              <div
-                className={cn(
-                  'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
-                  step === 2
-                    ? 'border-main bg-main/10 text-main'
-                    : 'border-border bg-bg text-text'
-                )}
-              >
-                <span
-                  className={cn(
-                    'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold',
-                    step === 2
-                      ? 'bg-main text-white'
-                      : 'bg-card text-text border border-border'
-                  )}
-                >
-                  2
-                </span>
-                <span className="truncate">Academic Details</span>
-              </div>
-            </div>
-          </CardHeader>
-
-          <CardContent className="pt-5">
-            {errorMessage && (
-              <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 dark:border-red-500/25 dark:bg-red-500/15 dark:text-red-300">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
-                <span>{errorMessage}</span>
-              </div>
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#efe9dd]">
+          <div
+            className={cn(
+              'h-full rounded-full bg-[#d97706] transition-all duration-300',
+              step === 1 ? 'w-1/2' : 'w-full'
             )}
+          />
+        </div>
+      </div>
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-              {step === 1 ? (
-                <>
-                  {/* Role Segmented Control (Student / Teacher only) */}
-                  <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-heading">
-                      Register As *
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-border bg-bg p-1">
-                      <button
-                        type="button"
-                        onClick={() => handleRoleChange('STUDENT')}
-                        className={cn(
-                          'flex items-center justify-center gap-1.5 rounded-md py-2 text-xs font-semibold transition-all cursor-pointer',
-                          selectedRole === 'STUDENT'
-                            ? 'bg-card text-main shadow-xs'
-                            : 'text-text hover:text-heading'
-                        )}
-                      >
-                        <GraduationCap className="h-3.5 w-3.5" />
-                        <span>Student</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRoleChange('TEACHER')}
-                        className={cn(
-                          'flex items-center justify-center gap-1.5 rounded-md py-2 text-xs font-semibold transition-all cursor-pointer',
-                          selectedRole === 'TEACHER'
-                            ? 'bg-card text-main shadow-xs'
-                            : 'text-text hover:text-heading'
-                        )}
-                      >
-                        <Users className="h-3.5 w-3.5" />
-                        <span>Teacher</span>
-                      </button>
-                    </div>
-                  </div>
+      {errorMessage && (
+        <div className="mb-5 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
 
-                  {/* First & Last Name */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-heading">
-                        First Name *
-                      </label>
-                      <div className="relative">
-                        <User className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-text" />
-                        <input
-                          type="text"
-                          {...register('firstName')}
-                          placeholder="e.g. Ali"
-                          className={cn(inputClass, 'pl-9 pr-3')}
-                        />
-                      </div>
-                      {errors.firstName && (
-                        <p className="mt-1 text-[11px] text-danger">{errors.firstName.message}</p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-heading">
-                        Last Name *
-                      </label>
-                      <input
-                        type="text"
-                        {...register('lastName')}
-                        placeholder="e.g. Khan"
-                        className={cn(inputClass, 'px-3')}
-                      />
-                      {errors.lastName && (
-                        <p className="mt-1 text-[11px] text-danger">{errors.lastName.message}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Email & Phone */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-heading">
-                        Email *
-                      </label>
-                      <div className="relative">
-                        <Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-text" />
-                        <input
-                          type="email"
-                          {...register('email')}
-                          placeholder="user@riphah.edu.pk"
-                          className={cn(inputClass, 'pl-9 pr-3')}
-                        />
-                      </div>
-                      {errors.email && (
-                        <p className="mt-1 text-[11px] text-danger">{errors.email.message}</p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-heading">
-                        Phone Number *
-                      </label>
-                      <div className="relative">
-                        <Phone className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-text" />
-                        <input
-                          type="tel"
-                          {...register('phone')}
-                          placeholder="+92 300 1234567"
-                          className={cn(inputClass, 'pl-9 pr-3')}
-                        />
-                      </div>
-                      {errors.phone && (
-                        <p className="mt-1 text-[11px] text-danger">{errors.phone.message}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Password & Confirm Password */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-heading">
-                        Password *
-                      </label>
-                      <div className="relative">
-                        <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-text" />
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          {...register('password')}
-                          placeholder="••••••••••••"
-                          className={cn(inputClass, 'pl-9 pr-9')}
-                        />
-                        <button
-                          type="button"
-                          aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          onClick={() => setShowPassword((prev) => !prev)}
-                          className="absolute right-2.5 top-3 text-text hover:text-heading cursor-pointer"
-                        >
-                          {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                        </button>
-                      </div>
-                      {errors.password && (
-                        <p className="mt-1 text-[11px] text-danger">{errors.password.message}</p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-heading">
-                        Confirm Password *
-                      </label>
-                      <div className="relative">
-                        <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-text" />
-                        <input
-                          type={showConfirmPassword ? 'text' : 'password'}
-                          {...register('confirmPassword')}
-                          placeholder="••••••••••••"
-                          className={cn(inputClass, 'pl-9 pr-9')}
-                        />
-                        <button
-                          type="button"
-                          aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                          onClick={() => setShowConfirmPassword((prev) => !prev)}
-                          className="absolute right-2.5 top-3 text-text hover:text-heading cursor-pointer"
-                        >
-                          {showConfirmPassword ? (
-                            <EyeOff className="h-4 w-4" />
-                          ) : (
-                            <Eye className="h-4 w-4" />
-                          )}
-                        </button>
-                      </div>
-                      {errors.confirmPassword && (
-                        <p className="mt-1 text-[11px] text-danger">
-                          {errors.confirmPassword.message}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <Button
-                    type="button"
-                    onClick={handleNextStep}
-                    className="mt-2 flex w-full items-center justify-center gap-2 font-semibold"
-                  >
-                    <span>Next</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                </>
-              ) : (
-                <>
-                  {selectedRole === 'STUDENT' ? (
-                    <>
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                          <label className="mb-1 block text-xs font-semibold text-heading">
-                            Starting Year *
-                          </label>
-                          <div className="relative">
-                            <Calendar className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-text" />
-                            <select
-                              {...register('startingYear', { valueAsNumber: true })}
-                              className={cn(inputClass, 'pl-9 pr-3')}
-                            >
-                              {STUDENT_YEARS.map((yr) => (
-                                <option key={yr} value={yr}>
-                                  {yr}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          {errors.startingYear && (
-                            <p className="mt-1 text-[11px] text-danger">
-                              {errors.startingYear.message}
-                            </p>
-                          )}
-                        </div>
-
-                        <div>
-                          <label className="mb-1 block text-xs font-semibold text-heading">
-                            Current Semester *
-                          </label>
-                          <select
-                            {...register('currentSemester', { valueAsNumber: true })}
-                            className={cn(inputClass, 'px-3')}
-                          >
-                            {[1, 2, 3, 4, 5, 6, 7, 8].map((sem) => (
-                              <option key={sem} value={sem}>
-                                Semester {sem}
-                              </option>
-                            ))}
-                          </select>
-                          {errors.currentSemester && (
-                            <p className="mt-1 text-[11px] text-danger">
-                              {errors.currentSemester.message}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-heading">
-                          Roll Number *
-                        </label>
-                        <div className="relative">
-                          <Hash className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-text" />
-                          <input
-                            type="text"
-                            {...register('rollNumber')}
-                            placeholder="e.g. 2023-CS-102 or 27194"
-                            className={cn(inputClass, 'pl-9 pr-3')}
-                          />
-                        </div>
-                        {errors.rollNumber && (
-                          <p className="mt-1 text-[11px] text-danger">
-                            {errors.rollNumber.message}
-                          </p>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-heading">
-                          Joining / Starting Year *
-                        </label>
-                        <div className="relative">
-                          <Calendar className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-text" />
-                          <select
-                            {...register('startingYear', { valueAsNumber: true })}
-                            className={cn(inputClass, 'pl-9 pr-3')}
-                          >
-                            {TEACHER_YEARS.map((yr) => (
-                              <option key={yr} value={yr}>
-                                {yr}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        {errors.startingYear && (
-                          <p className="mt-1 text-[11px] text-danger">
-                            {errors.startingYear.message}
-                          </p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-heading">
-                          University ID *
-                        </label>
-                        <div className="relative">
-                          <Hash className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-text" />
-                          <input
-                            type="text"
-                            {...register('universityId')}
-                            placeholder="e.g. FAC-CS-022"
-                            className={cn(inputClass, 'pl-9 pr-3')}
-                          />
-                        </div>
-                        {errors.universityId && (
-                          <p className="mt-1 text-[11px] text-danger">
-                            {errors.universityId.message}
-                          </p>
-                        )}
-                      </div>
-                    </>
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        {step === 1 ? (
+          <>
+            {/* Role Segmented Pill Toggle */}
+            <div>
+              <span className="mb-1.5 block text-xs font-semibold text-[#16283f]">
+                Register As *
+              </span>
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#e7dfd3] bg-[#f7f3eb] p-1">
+                <button
+                  type="button"
+                  onClick={() => handleRoleChange('STUDENT')}
+                  className={cn(
+                    'flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                    selectedRole === 'STUDENT'
+                      ? 'bg-[#0c2340] text-white shadow-xs'
+                      : 'text-[#5a6b7d] hover:text-[#0c2340]'
                   )}
+                >
+                  <GraduationCap className="h-3.5 w-3.5" />
+                  <span>Student</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRoleChange('TEACHER')}
+                  className={cn(
+                    'flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                    selectedRole === 'TEACHER'
+                      ? 'bg-[#0c2340] text-white shadow-xs'
+                      : 'text-[#5a6b7d] hover:text-[#0c2340]'
+                  )}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>Teacher</span>
+                </button>
+              </div>
+            </div>
 
-                  {/* Department Dropdown */}
+            {/* First & Last Name */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="reg-first-name"
+                  className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+                >
+                  First Name *
+                </label>
+                <div className="relative">
+                  <User className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
+                  <input
+                    id="reg-first-name"
+                    type="text"
+                    {...register('firstName')}
+                    placeholder="e.g. Ali"
+                    className={cn(inputClass, 'pl-10 pr-3')}
+                  />
+                </div>
+                {errors.firstName && (
+                  <p className="mt-1 text-xs text-red-600">{errors.firstName.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="reg-last-name"
+                  className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+                >
+                  Last Name *
+                </label>
+                <input
+                  id="reg-last-name"
+                  type="text"
+                  {...register('lastName')}
+                  placeholder="e.g. Khan"
+                  className={cn(inputClass, 'px-3.5')}
+                />
+                {errors.lastName && (
+                  <p className="mt-1 text-xs text-red-600">{errors.lastName.message}</p>
+                )}
+              </div>
+            </div>
+
+            {/* Email & Phone */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="reg-email"
+                  className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+                >
+                  Email *
+                </label>
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
+                  <input
+                    id="reg-email"
+                    type="email"
+                    {...register('email')}
+                    placeholder="user@riphah.edu.pk"
+                    className={cn(inputClass, 'pl-10 pr-3')}
+                  />
+                </div>
+                {errors.email && (
+                  <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="reg-phone"
+                  className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+                >
+                  Phone *
+                </label>
+                <div className="relative">
+                  <Phone className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
+                  <input
+                    id="reg-phone"
+                    type="tel"
+                    {...register('phone')}
+                    placeholder="+92 300 1234567"
+                    className={cn(inputClass, 'pl-10 pr-3')}
+                  />
+                </div>
+                {errors.phone && (
+                  <p className="mt-1 text-xs text-red-600">{errors.phone.message}</p>
+                )}
+              </div>
+            </div>
+
+            {/* Password & Confirm Password */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="reg-password"
+                  className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+                >
+                  Password *
+                </label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
+                  <input
+                    id="reg-password"
+                    type={showPassword ? 'text' : 'password'}
+                    {...register('password')}
+                    placeholder="••••••••••••"
+                    className={cn(inputClass, 'pl-10 pr-10')}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-3 top-3 text-[#8a94a6] hover:text-[#0c2340] cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+                {errors.password && (
+                  <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="reg-confirm-password"
+                  className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+                >
+                  Confirm Password *
+                </label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
+                  <input
+                    id="reg-confirm-password"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    {...register('confirmPassword')}
+                    placeholder="••••••••••••"
+                    className={cn(inputClass, 'pl-10 pr-10')}
+                  />
+                  <button
+                    type="button"
+                    aria-label={
+                      showConfirmPassword
+                        ? 'Hide confirm password'
+                        : 'Show confirm password'
+                    }
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    className="absolute right-3 top-3 text-[#8a94a6] hover:text-[#0c2340] cursor-pointer"
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+                {errors.confirmPassword && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {errors.confirmPassword.message}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Terms & Conditions / Privacy Policy Checkbox */}
+            <div>
+              <label className="flex items-start gap-2.5 text-xs text-[#4b5a6b] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={acceptedTerms}
+                  onChange={(e) => {
+                    setAcceptedTerms(e.target.checked);
+                    if (e.target.checked) setTermsError(null);
+                  }}
+                  className="mt-0.5 h-4 w-4 rounded border-[#d8d0c3] text-[#0c2340] accent-[#0c2340] cursor-pointer"
+                />
+                <span>
+                  I agree to the{' '}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setShowPolicyNote((prev) => !prev);
+                    }}
+                    className="font-semibold text-[#d97706] hover:underline cursor-pointer"
+                  >
+                    Terms &amp; Conditions
+                  </button>{' '}
+                  and{' '}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setShowPolicyNote((prev) => !prev);
+                    }}
+                    className="font-semibold text-[#d97706] hover:underline cursor-pointer"
+                  >
+                    Privacy Policy
+                  </button>
+                  .
+                </span>
+              </label>
+              {showPolicyNote && (
+                <p className="mt-2 rounded-lg border border-[#efe9dd] bg-[#fdfaf6] px-3 py-2 text-[11px] leading-relaxed text-[#5a6b7d]">
+                  Registration is restricted to Riphah International University students and faculty. Submitted academic details are used solely for portal verification and FYP coordination.
+                </p>
+              )}
+              {termsError && (
+                <p className="mt-1 text-xs text-red-600">{termsError}</p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleNextStep}
+              className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0c2340] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#14345c] cursor-pointer"
+            >
+              <span>Next</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </>
+        ) : (
+          <>
+            {selectedRole === 'STUDENT' ? (
+              <>
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-heading">
-                      Department *
+                    <label
+                      htmlFor="reg-student-year"
+                      className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+                    >
+                      Starting Year *
                     </label>
                     <div className="relative">
-                      <Building2 className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-text" />
+                      <Calendar className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
                       <select
-                        {...register('department')}
-                        className={cn(inputClass, 'pl-9 pr-3')}
+                        id="reg-student-year"
+                        {...register('startingYear', { valueAsNumber: true })}
+                        className={cn(inputClass, 'pl-10 pr-3')}
                       >
-                        {departments.map((dept) => (
-                          <option key={dept.id || dept.name} value={dept.name}>
-                            {dept.name}
+                        {STUDENT_YEARS.map((yr) => (
+                          <option key={yr} value={yr}>
+                            {yr}
                           </option>
                         ))}
                       </select>
                     </div>
-                    {errors.department && (
-                      <p className="mt-1 text-[11px] text-danger">{errors.department.message}</p>
+                    {errors.startingYear && (
+                      <p className="mt-1 text-xs text-red-600">
+                        {errors.startingYear.message}
+                      </p>
                     )}
                   </div>
 
-                  {/* Step 2 Navigation Buttons */}
-                  <div className="flex items-center gap-3 pt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => {
-                        setErrorMessage(null);
-                        setStep(1);
-                      }}
-                      disabled={isSubmitting}
-                      className="flex items-center gap-1.5"
+                  <div>
+                    <label
+                      htmlFor="reg-semester"
+                      className="mb-1.5 block text-xs font-semibold text-[#16283f]"
                     >
-                      <ArrowLeft className="h-4 w-4" />
-                      <span>Back</span>
-                    </Button>
-
-                    <Button
-                      type="submit"
-                      disabled={isSubmitting}
-                      className="flex-1 font-semibold"
+                      Current Semester *
+                    </label>
+                    <select
+                      id="reg-semester"
+                      {...register('currentSemester', { valueAsNumber: true })}
+                      className={cn(inputClass, 'px-3.5')}
                     >
-                      {isSubmitting ? 'Creating Account...' : 'Create Account'}
-                    </Button>
+                      {[1, 2, 3, 4, 5, 6, 7, 8].map((sem) => (
+                        <option key={sem} value={sem}>
+                          Semester {sem}
+                        </option>
+                      ))}
+                    </select>
+                    {errors.currentSemester && (
+                      <p className="mt-1 text-xs text-red-600">
+                        {errors.currentSemester.message}
+                      </p>
+                    )}
                   </div>
-                </>
-              )}
-            </form>
-          </CardContent>
+                </div>
 
-          <CardFooter className="flex flex-col border-t border-border pt-4 text-center text-xs text-text">
-            <p>
-              Already registered?{' '}
-              <Link to="/login" className="font-semibold text-main hover:underline">
-                Sign in to your account
-              </Link>
-            </p>
-          </CardFooter>
-        </Card>
-      </div>
-    </div>
+                <div>
+                  <label
+                    htmlFor="reg-roll"
+                    className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+                  >
+                    Roll Number *
+                  </label>
+                  <div className="relative">
+                    <Hash className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
+                    <input
+                      id="reg-roll"
+                      type="text"
+                      {...register('rollNumber')}
+                      placeholder="e.g. 2023-CS-102 or 27194"
+                      className={cn(inputClass, 'pl-10 pr-3')}
+                    />
+                  </div>
+                  {errors.rollNumber && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {errors.rollNumber.message}
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <label
+                    htmlFor="reg-teacher-year"
+                    className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+                  >
+                    Joining / Starting Year *
+                  </label>
+                  <div className="relative">
+                    <Calendar className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
+                    <select
+                      id="reg-teacher-year"
+                      {...register('startingYear', { valueAsNumber: true })}
+                      className={cn(inputClass, 'pl-10 pr-3')}
+                    >
+                      {TEACHER_YEARS.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {errors.startingYear && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {errors.startingYear.message}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="reg-uni-id"
+                    className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+                  >
+                    University ID *
+                  </label>
+                  <div className="relative">
+                    <Hash className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
+                    <input
+                      id="reg-uni-id"
+                      type="text"
+                      {...register('universityId')}
+                      placeholder="e.g. FAC-CS-022"
+                      className={cn(inputClass, 'pl-10 pr-3')}
+                    />
+                  </div>
+                  {errors.universityId && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {errors.universityId.message}
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* Department Dropdown */}
+            <div>
+              <label
+                htmlFor="reg-dept"
+                className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+              >
+                Department *
+              </label>
+              <div className="relative">
+                <Building2 className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
+                <select
+                  id="reg-dept"
+                  {...register('department')}
+                  className={cn(inputClass, 'pl-10 pr-3')}
+                >
+                  {departments.map((dept) => (
+                    <option key={dept.id || dept.name} value={dept.name}>
+                      {dept.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {errors.department && (
+                <p className="mt-1 text-xs text-red-600">{errors.department.message}</p>
+              )}
+            </div>
+
+            {/* Step 2 Navigation Buttons */}
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMessage(null);
+                  setStep(1);
+                }}
+                disabled={isSubmitting}
+                className="flex h-11 items-center gap-1.5 rounded-xl border border-[#e2dcd0] bg-white px-4 text-sm font-semibold text-[#0c2340] transition-colors hover:bg-[#fdfaf6] disabled:opacity-60 cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>Back</span>
+              </button>
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0c2340] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#14345c] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+              >
+                <span>
+                  {isSubmitting ? 'Creating Account...' : 'Create Account'}
+                </span>
+                {!isSubmitting && <ArrowRight className="h-4 w-4" />}
+              </button>
+            </div>
+          </>
+        )}
+      </form>
+
+      <p className="mt-5 text-center text-xs text-[#6b7280]">
+        Already have an account?{' '}
+        <Link
+          to="/login"
+          className="font-semibold text-[#d97706] hover:text-[#b45309] hover:underline"
+        >
+          Sign in
+        </Link>
+      </p>
+    </AuthShell>
   );
 };

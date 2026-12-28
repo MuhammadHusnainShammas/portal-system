@@ -195,7 +195,7 @@ export const AdminCoursesPage: React.FC = () => {
           </p>
         </div>
 
-        <Button onClick={openCreateModal} className="flex items-center gap-2 bg-sky-600 hover:bg-sky-700">
+        <Button onClick={openCreateModal} className="flex items-center gap-2 bg-main hover:bg-main-hover">
           <Plus className="h-4 w-4" />
           <span>New Course</span>
         </Button>
@@ -545,7 +545,7 @@ export const AdminCoursesPage: React.FC = () => {
                 <Button
                   type="submit"
                   disabled={saveMutation.isPending}
-                  className="bg-sky-600 hover:bg-sky-700 text-white min-w-[100px]"
+                  className="bg-main hover:bg-main-hover text-white min-w-[100px]"
                 >
                   {saveMutation.isPending ? 'Saving...' : editingCourse ? 'Save Changes' : 'Create Course'}
                 </Button>

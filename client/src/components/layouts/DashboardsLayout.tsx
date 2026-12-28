@@ -36,7 +36,7 @@ export const DashboardsLayout: React.FC<DashboardsLayoutProps> = ({ children }) 
   }
 
   return (
-    <div className="flex min-h-screen bg-bg-whole text-text">
+    <div className="flex min-h-screen bg-[#fdfaf6] dark:bg-bg-whole text-text">
       <Sidebar
         role={user.role}
         mobileOpen={mobileOpen}
@@ -44,7 +44,7 @@ export const DashboardsLayout: React.FC<DashboardsLayoutProps> = ({ children }) 
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header onOpenMobileMenu={() => setMobileOpen(true)} />
-        <main className="flex-1 bg-bg-whole p-4 sm:p-8 print:bg-white print:p-0">
+        <main className="flex-1 bg-[#fdfaf6] dark:bg-bg-whole p-4 sm:p-8 print:bg-white print:p-0">
           {children ?? <Outlet />}
         </main>
       </div>

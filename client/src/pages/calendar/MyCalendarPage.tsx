@@ -406,9 +406,9 @@ export const MyCalendarPage: React.FC = () => {
                       <span
                         className={`text-xs font-bold h-6 w-6 rounded-full flex items-center justify-center transition-colors ${
                           isToday
-                            ? 'bg-sky-600 text-white font-extrabold shadow'
+                            ? 'bg-main text-white font-extrabold shadow'
                             : isSelected
-                            ? 'bg-sky-100 text-sky-800 dark:bg-blue-500/20 dark:text-blue-300'
+                            ? 'bg-main/10 text-main dark:bg-blue-500/20 dark:text-blue-300'
                             : 'text-slate-700'
                         }`}
                       >
@@ -640,7 +640,7 @@ export const MyCalendarPage: React.FC = () => {
               <Button
                 type="submit"
                 disabled={createMutation.isPending || !quickTitle.trim()}
-                className="w-full bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold h-9"
+                className="w-full bg-main hover:bg-main-hover text-white text-xs font-semibold h-9"
               >
                 {createMutation.isPending ? 'Scheduling...' : 'Add Activity to Calendar'}
               </Button>

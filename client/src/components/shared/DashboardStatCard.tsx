@@ -42,7 +42,7 @@ export const DashboardStatCard: React.FC<DashboardStatCardProps> = ({
   isLoading = false,
 }) => {
   return (
-    <div className="rounded-xl border border-border bg-card p-4 transition-colors hover:border-slate-300 dark:hover:border-white/20">
+    <div className="rounded-xl border border-border bg-card p-4 shadow-[0_2px_10px_-4px_rgba(12,35,64,0.06)] transition-colors hover:border-[#d8cfc2] dark:shadow-none dark:hover:border-white/20">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-text">
           {label}

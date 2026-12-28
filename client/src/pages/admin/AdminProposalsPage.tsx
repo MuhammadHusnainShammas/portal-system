@@ -465,7 +465,7 @@ export const AdminProposalsPage: React.FC = () => {
                 size="sm"
                 onClick={() => completeMutation.mutate(selectedProposal.id)}
                 disabled={completeMutation.isPending}
-                className="text-xs bg-sky-600 hover:bg-sky-700 text-white"
+                className="text-xs bg-main hover:bg-main-hover text-white"
               >
                 {completeMutation.isPending ? 'Completing...' : 'Confirm Completion'}
               </Button>

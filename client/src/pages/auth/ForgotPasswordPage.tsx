@@ -10,15 +10,7 @@ import {
   Send,
 } from 'lucide-react';
 import { authService } from '../../services/authService.js';
-import { RiphahLogo } from '../../components/common/RiphahLogo.js';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '../../components/ui/card.js';
+import { AuthShell } from '../../components/auth/AuthShell.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -65,129 +57,126 @@ export const ForgotPasswordPage: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-[85vh] items-center justify-center px-4 py-10 riphah-watermark-overlay">
-      <div className="relative z-10 w-full max-w-md space-y-6 animate-fade-in">
-        <div className="space-y-2 text-center">
-          <RiphahLogo variant="full" size="lg" />
-          <p className="mt-1 text-xs text-text">
-            Account Verification &amp; Password Recovery
-          </p>
-        </div>
-
-        <Card className="border-2 border-border bg-card shadow-sm">
-          <CardHeader className="border-b border-border pb-4">
-            <CardTitle className="text-lg font-bold text-heading">Forgot Password</CardTitle>
-            <CardDescription className="text-xs text-text">
-              Enter your 5-digit Roll Number ID and registered email to receive a reset link.
-            </CardDescription>
-          </CardHeader>
-
-          <CardContent className="pt-5">
-            {successMsg ? (
-              <div className="space-y-4">
-                <div className="flex items-start gap-2.5 rounded-xl border border-success/30 bg-success/10 p-4 text-xs text-success">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-                  <div className="space-y-1">
-                    <p className="font-bold">Reset Link Dispatched</p>
-                    <p className="leading-relaxed text-heading">{successMsg}</p>
-                    <p className="text-[11px] text-text">
-                      The link expires in 30 minutes and can only be used once. Please check your
-                      inbox and spam folder.
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSuccessMsg(null);
-                    setErrorMsg(null);
-                  }}
-                  className="h-9 w-full rounded-lg border border-border bg-card text-xs font-semibold text-heading transition-colors hover:bg-bg cursor-pointer"
-                >
-                  Send Another Request
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {errorMsg && (
-                  <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/10 p-3 text-xs font-medium text-danger">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{errorMsg}</span>
-                  </div>
-                )}
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-heading">
-                    Roll Number ID
-                  </label>
-                  <div className="relative">
-                    <Hash className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text" />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={5}
-                      value={rollNumberId}
-                      onChange={(e) =>
-                        setRollNumberId(e.target.value.replace(/\D/g, '').slice(0, 5))
-                      }
-                      placeholder="e.g. 27194"
-                      className="h-10 w-full rounded-lg border border-border bg-card pl-9 pr-3 font-mono text-sm text-heading dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]"
-                    />
-                  </div>
-                  <p className="mt-1 text-[11px] text-text">
-                    Enter the 5-digit roll number suffix (for example, 27194 from 2022-CS-27194).
-                  </p>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-heading">
-                    Email Address
-                  </label>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text" />
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="student@riphah.edu.pk"
-                      className="h-10 w-full rounded-lg border border-border bg-card pl-9 pr-3 text-sm text-heading dark:bg-[#1a1a1a] dark:border-[#262626] dark:text-[#ededed] dark:placeholder:text-[#71717a] dark:focus:border-[#3b82f6]"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-main px-4 text-xs font-semibold text-white transition-colors hover:bg-main-hover cursor-pointer disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-gray-200 disabled:text-gray-400 disabled:border-gray-200 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:disabled:border-slate-700"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Sending Reset Link...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send className="h-4 w-4" />
-                      <span>Send Reset Link</span>
-                    </>
-                  )}
-                </button>
-              </form>
-            )}
-          </CardContent>
-
-          <CardFooter className="flex justify-center border-t border-border pt-4">
-            <Link
-              to="/login"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-text transition-colors hover:text-main"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Back to Login</span>
-            </Link>
-          </CardFooter>
-        </Card>
+    <AuthShell maxWidthClass="max-w-[440px]">
+      <div className="mb-6 text-center">
+        <h1 className="font-serif text-[28px] font-semibold tracking-tight text-[#0c2340]">
+          Forgot Password
+        </h1>
+        <p className="mt-1.5 text-sm text-[#6b7280]">
+          Enter your 5-digit Roll Number ID and registered email to receive a reset link.
+        </p>
       </div>
-    </div>
+
+      {successMsg ? (
+        <div className="space-y-4">
+          <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <div className="space-y-1">
+              <p className="font-bold">Reset Link Dispatched</p>
+              <p className="leading-relaxed text-[#0c2340]">{successMsg}</p>
+              <p className="text-[11px] text-[#5a6b7d]">
+                The link expires in 30 minutes and can only be used once. Please check your
+                inbox and spam folder.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSuccessMsg(null);
+              setErrorMsg(null);
+            }}
+            className="h-10.5 w-full rounded-xl border border-[#e2dcd0] bg-white text-xs font-semibold text-[#0c2340] transition-colors hover:bg-[#fdfaf6] cursor-pointer"
+          >
+            Send Another Request
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {errorMsg && (
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="fp-roll"
+              className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+            >
+              Roll Number ID
+            </label>
+            <div className="relative">
+              <Hash className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
+              <input
+                id="fp-roll"
+                type="text"
+                inputMode="numeric"
+                maxLength={5}
+                value={rollNumberId}
+                onChange={(e) =>
+                  setRollNumberId(e.target.value.replace(/\D/g, '').slice(0, 5))
+                }
+                placeholder="e.g. 27194"
+                className="h-10.5 w-full rounded-xl border border-[#e2dcd0] bg-[#fcfbfa] pl-10 pr-3.5 font-mono text-sm text-[#0c2340] placeholder:text-[#9ca3af] transition-colors focus:border-[#0c2340] focus:bg-white focus:outline-none"
+              />
+            </div>
+            <p className="mt-1.5 text-[11px] text-[#6b7280]">
+              Enter the 5-digit roll number suffix (for example, 27194 from 2022-CS-27194).
+            </p>
+          </div>
+
+          <div>
+            <label
+              htmlFor="fp-email"
+              className="mb-1.5 block text-xs font-semibold text-[#16283f]"
+            >
+              Email Address
+            </label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
+              <input
+                id="fp-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="student@riphah.edu.pk"
+                className="h-10.5 w-full rounded-xl border border-[#e2dcd0] bg-[#fcfbfa] pl-10 pr-3.5 text-sm text-[#0c2340] placeholder:text-[#9ca3af] transition-colors focus:border-[#0c2340] focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0c2340] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#16325c] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Sending Reset Link...</span>
+              </>
+            ) : (
+              <>
+                <Send className="h-4 w-4" />
+                <span>Send Reset Link</span>
+              </>
+            )}
+          </button>
+        </form>
+      )}
+
+      <div className="mt-5 flex justify-center border-t border-[#efe9dd] pt-5">
+        <Link
+          to="/login"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#d97706] transition-colors hover:text-[#b45309] hover:underline"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Back to Login</span>
+        </Link>
+      </div>
+    </AuthShell>
   );
 };

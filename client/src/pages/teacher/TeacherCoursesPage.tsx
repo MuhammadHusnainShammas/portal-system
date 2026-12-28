@@ -126,7 +126,7 @@ export const TeacherCoursesPage: React.FC = () => {
                 <div className="p-4 pt-0">
                   <Button
                     onClick={() => navigate(`/teacher/courses/${courseId}`)}
-                    className="w-full flex items-center justify-center gap-2 bg-sky-600 hover:bg-sky-700 text-white"
+                    className="w-full flex items-center justify-center gap-2 bg-main hover:bg-main-hover text-white"
                   >
                     <FolderGit2 className="h-4 w-4" />
                     <span>Manage Course & Materials</span>

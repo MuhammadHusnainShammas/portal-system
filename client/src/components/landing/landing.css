@@ -436,15 +436,24 @@
   scroll-margin-top: 0;
 }
 
+@keyframes suHeroSlowZoom {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.08);
+  }
+}
+
 .riphah-landing .su-hero::before {
   content: "";
   position: absolute;
   inset: -14px;
   background: url("/assets/landing/hero-campus-bg.jpg") center 36% / cover no-repeat;
   filter: blur(3.5px) brightness(0.84) saturate(1.04);
-  animation: none;
-  transform: none;
-  will-change: auto;
+  transform-origin: center center;
+  animation: suHeroSlowZoom 24s ease-in-out infinite alternate;
+  will-change: transform;
 }
 
 .riphah-landing .su-hero::after {
@@ -884,11 +893,22 @@
   transform: translateX(-50%);
 }
 
+@keyframes suPortraitFloat {
+  from {
+    transform: translateY(0px);
+  }
+  to {
+    transform: translateY(-6px);
+  }
+}
+
 .riphah-landing .su-grad-figure {
   display: block;
   height: 100%;
   width: auto;
   max-width: none;
+  image-rendering: auto;
+  animation: suPortraitFloat 5.5s ease-in-out infinite alternate;
   filter: drop-shadow(0 26px 34px rgba(2, 14, 32, 0.5)) drop-shadow(0 0 22px rgba(227, 192, 120, 0.16));
   -webkit-mask-image: linear-gradient(180deg, #000 84%, transparent 99%);
   mask-image: linear-gradient(180deg, #000 84%, transparent 99%);
@@ -3084,6 +3104,15 @@
   .riphah-landing .su-pillar,
   .riphah-landing .su-stat {
     opacity: 1;
+    transform: none;
+  }
+  .riphah-landing .su-hero::before {
+    animation: none;
+    transform: none;
+    will-change: auto;
+  }
+  .riphah-landing .su-grad-figure {
+    animation: none;
     transform: none;
   }
   .riphah-landing .su-campus-frame img {

@@ -153,8 +153,8 @@ export const StudentCoursesPage: React.FC = () => {
           onClick={() => setActiveTab('my-courses')}
           className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
             activeTab === 'my-courses'
-              ? 'bg-sky-600 text-white shadow-sm'
-              : 'text-slate-600 hover:bg-slate-100'
+              ? 'bg-main text-white shadow-sm'
+              : 'text-text hover:bg-bg hover:text-heading'
           }`}
         >
           <FolderOpen className="h-4 w-4" />
@@ -165,8 +165,8 @@ export const StudentCoursesPage: React.FC = () => {
           onClick={() => setActiveTab('catalog')}
           className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
             activeTab === 'catalog'
-              ? 'bg-sky-600 text-white shadow-sm'
-              : 'text-slate-600 hover:bg-slate-100'
+              ? 'bg-main text-white shadow-sm'
+              : 'text-text hover:bg-bg hover:text-heading'
           }`}
         >
           <BookOpen className="h-4 w-4" />
@@ -192,7 +192,7 @@ export const StudentCoursesPage: React.FC = () => {
                 </p>
                 <Button
                   onClick={() => setActiveTab('catalog')}
-                  className="bg-sky-600 hover:bg-sky-700 text-white text-xs"
+                  className="bg-main hover:bg-main-hover text-white text-xs"
                 >
                   Explore Course Catalog
                 </Button>
@@ -242,7 +242,7 @@ export const StudentCoursesPage: React.FC = () => {
                     <div className="p-4 pt-0 space-y-2">
                       <Button
                         onClick={() => navigate(`/student/courses/${courseId}`)}
-                        className="w-full flex items-center justify-center gap-2 bg-sky-600 hover:bg-sky-700 text-white"
+                        className="w-full flex items-center justify-center gap-2 bg-main hover:bg-main-hover text-white"
                       >
                         <FolderOpen className="h-4 w-4" />
                         <span>View Study Materials</span>
@@ -363,7 +363,7 @@ export const StudentCoursesPage: React.FC = () => {
                         <Button
                           onClick={() => enrollMutation.mutate(courseId)}
                           disabled={enrollMutation.isPending}
-                          className="w-full flex items-center justify-center gap-2 bg-sky-600 hover:bg-sky-700 text-white"
+                          className="w-full flex items-center justify-center gap-2 bg-main hover:bg-main-hover text-white"
                         >
                           <Users className="h-4 w-4" />
                           <span>{enrollMutation.isPending ? 'Enrolling...' : 'Enroll in Course'}</span>

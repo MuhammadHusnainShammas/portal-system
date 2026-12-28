@@ -85,7 +85,7 @@ export const CourseViewerPage: React.FC = () => {
             <p className="text-sm text-slate-600 max-w-md mx-auto mb-4">{errorMsg}</p>
             <Button
               onClick={() => navigate('/student/courses')}
-              className="bg-sky-600 hover:bg-sky-700 text-white"
+              className="bg-main hover:bg-main-hover text-white"
             >
               Browse Available Courses
             </Button>
@@ -175,8 +175,8 @@ export const CourseViewerPage: React.FC = () => {
             onClick={() => setSelectedType(tab.value)}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
               selectedType === tab.value
-                ? 'bg-sky-600 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100'
+                ? 'bg-main text-white shadow-sm'
+                : 'text-text hover:bg-bg hover:text-heading'
             }`}
           >
             {tab.label}

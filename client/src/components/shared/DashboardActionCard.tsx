@@ -32,7 +32,7 @@ export const DashboardActionCard: React.FC<DashboardActionCardProps> = ({
       <Link
         to={to}
         state={linkState}
-        className="group flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 transition-all hover:border-main/40 hover:bg-bg/40 dark:hover:border-white/20 dark:hover:bg-[#171717]"
+        className="group flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 shadow-[0_2px_10px_-4px_rgba(12,35,64,0.06)] transition-all hover:border-main/40 hover:bg-bg/40 dark:shadow-none dark:hover:border-white/20 dark:hover:bg-[#171717]"
       >
         <div className="flex min-w-0 items-center gap-3.5">
           <span
@@ -59,7 +59,7 @@ export const DashboardActionCard: React.FC<DashboardActionCardProps> = ({
     <Link
       to={to}
       state={linkState}
-      className="group flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4 transition-all hover:border-main/40 hover:bg-bg/40 dark:hover:border-white/20 dark:hover:bg-[#171717]"
+      className="group flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4 shadow-[0_2px_10px_-4px_rgba(12,35,64,0.06)] transition-all hover:border-main/40 hover:bg-bg/40 dark:shadow-none dark:hover:border-white/20 dark:hover:bg-[#171717]"
     >
       <div className="space-y-3">
         <div className="flex items-start justify-between gap-2">
