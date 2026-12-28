@@ -107,9 +107,10 @@ export const App: React.FC = () => {
       <BrowserRouter>
         <ScrollToTop />
         <Routes>
-          <Route path="/" element={<BaseLayout />}>
-            {/* Public Routes */}
-            <Route index element={<HomePage />} />
+          <Route path="/" element={<HomePage />} />
+
+          <Route element={<BaseLayout />}>
+            {/* Auth & Utility Public Routes */}
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />
             <Route path="forgot-password" element={<ForgotPasswordPage />} />
