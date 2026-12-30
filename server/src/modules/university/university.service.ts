@@ -4,6 +4,7 @@ import { Program } from '../../models/Program.js';
 import { AcademicSemester, SemesterStatus } from '../../models/AcademicSemester.js';
 import { UpdateUniversityInput } from './university.validator.js';
 import { logger } from '../../utils/logger.js';
+import { ttlCache } from '../../utils/cache.js';
 
 export interface UniversityOrgStats {
   totalDepartments: number;
@@ -22,50 +23,52 @@ export interface UniversityOrgStats {
 
 export class UniversityService {
   public static async getUniversityProfile(universityId: string) {
-    const university = await University.findById(universityId);
-    if (!university) {
-      throw new Error('University profile not found');
-    }
+    return ttlCache.getOrSet(`university:profile:${universityId}`, 2 * 60 * 1000, async () => {
+      const university = await University.findById(universityId);
+      if (!university) {
+        throw new Error('University profile not found');
+      }
 
-    // Compute live organizational hierarchy stats
-    const [
-      totalDepartments,
-      activeDepartments,
-      totalPrograms,
-      activePrograms,
-      totalSemesters,
-      activeSemesterDoc,
-    ] = await Promise.all([
-      Department.countDocuments({ universityId }),
-      Department.countDocuments({ universityId, isActive: true }),
-      Program.countDocuments({ universityId }),
-      Program.countDocuments({ universityId, isActive: true }),
-      AcademicSemester.countDocuments({ universityId }),
-      AcademicSemester.findOne({
-        universityId,
-        status: SemesterStatus.ACTIVE,
-        isActive: true,
-      }),
-    ]);
+      // Compute live organizational hierarchy stats
+      const [
+        totalDepartments,
+        activeDepartments,
+        totalPrograms,
+        activePrograms,
+        totalSemesters,
+        activeSemesterDoc,
+      ] = await Promise.all([
+        Department.countDocuments({ universityId }),
+        Department.countDocuments({ universityId, isActive: true }),
+        Program.countDocuments({ universityId }),
+        Program.countDocuments({ universityId, isActive: true }),
+        AcademicSemester.countDocuments({ universityId }),
+        AcademicSemester.findOne({
+          universityId,
+          status: SemesterStatus.ACTIVE,
+          isActive: true,
+        }),
+      ]);
 
-    const stats: UniversityOrgStats = {
-      totalDepartments,
-      activeDepartments,
-      totalPrograms,
-      activePrograms,
-      totalSemesters,
-      activeSemester: activeSemesterDoc
-        ? {
-            id: activeSemesterDoc._id.toString(),
-            name: activeSemesterDoc.name,
-            academicYear: activeSemesterDoc.academicYear,
-            startDate: activeSemesterDoc.startDate,
-            endDate: activeSemesterDoc.endDate,
-          }
-        : null,
-    };
+      const stats: UniversityOrgStats = {
+        totalDepartments,
+        activeDepartments,
+        totalPrograms,
+        activePrograms,
+        totalSemesters,
+        activeSemester: activeSemesterDoc
+          ? {
+              id: activeSemesterDoc._id.toString(),
+              name: activeSemesterDoc.name,
+              academicYear: activeSemesterDoc.academicYear,
+              startDate: activeSemesterDoc.startDate,
+              endDate: activeSemesterDoc.endDate,
+            }
+          : null,
+      };
 
-    return { university, stats };
+      return { university: university.toJSON(), stats };
+    });
   }
 
   public static async updateUniversityProfile(
@@ -101,6 +104,9 @@ export class UniversityService {
 
     Object.assign(university, updateData);
     await university.save();
+
+    ttlCache.del(`university:profile:${universityId}`);
+    ttlCache.del('public:universities');
 
     logger.info(`University profile updated: ${university.name} (${university.code})`);
     return university;

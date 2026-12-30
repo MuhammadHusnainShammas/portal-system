@@ -22,20 +22,38 @@ export interface StudentFeeSummary {
 
 export class VoucherService {
   /**
-   * Helper to generate a unique university fee voucher number (e.g. FEE-2026-839201)
+   * Helper to generate a batch of unique university fee voucher numbers (e.g. FEE-2026-839201)
    */
-  private static async generateUniqueVoucherNumber(year: number): Promise<string> {
-    let unique = false;
-    let voucherNum = '';
-    while (!unique) {
-      const randomCode = crypto.randomInt(100000, 999999).toString();
-      voucherNum = `FEE-${year}-${randomCode}`;
-      const existing = await FeeVoucher.findOne({ voucherNumber: voucherNum });
-      if (!existing) {
-        unique = true;
+  private static async generateUniqueVoucherNumbers(year: number, count: number): Promise<string[]> {
+    const generated: string[] = [];
+    const seen = new Set<string>();
+
+    while (generated.length < count) {
+      const needed = count - generated.length;
+      const candidates: string[] = [];
+      for (let i = 0; i < needed; i++) {
+        let candidate = '';
+        do {
+          const randomCode = crypto.randomInt(100000, 999999).toString();
+          candidate = `FEE-${year}-${randomCode}`;
+        } while (seen.has(candidate));
+        seen.add(candidate);
+        candidates.push(candidate);
+      }
+
+      const existing = await FeeVoucher.find({ voucherNumber: { $in: candidates } })
+        .select('voucherNumber')
+        .lean();
+      const collisionSet = new Set(existing.map((doc) => doc.voucherNumber));
+
+      for (const candidate of candidates) {
+        if (!collisionSet.has(candidate)) {
+          generated.push(candidate);
+        }
       }
     }
-    return voucherNum;
+
+    return generated;
   }
 
   /**
@@ -166,29 +184,37 @@ export class VoucherService {
 
     const currentYear = new Date().getFullYear();
     const dueDate = new Date(input.dueDate);
-    const createdVouchers: IFeeVoucher[] = [];
-
-    for (const studentId of studentsToGenerate) {
-      const voucherNumber = await VoucherService.generateUniqueVoucherNumber(currentYear);
-
-      const voucher = await FeeVoucher.create({
-        studentId,
-        semesterId: semester._id,
-        programId: program._id,
-        feeStructureId: feeStructure._id,
-        universityId: new Types.ObjectId(universityId),
-        voucherNumber,
-        totalAmount,
-        tuitionFee: feeStructure.tuitionFee,
-        labFee: feeStructure.labFee,
-        libraryFee: feeStructure.libraryFee,
-        examFee: feeStructure.examFee,
-        dueDate,
-        status: VoucherStatus.UNPAID,
-      });
-
-      createdVouchers.push(voucher);
+    if (studentsToGenerate.length === 0) {
+      return {
+        totalEligibleStudents: targetStudentIds.length,
+        generatedCount: 0,
+        existingCount: existingVouchers.length,
+        vouchers: [],
+      };
     }
+
+    const voucherNumbers = await VoucherService.generateUniqueVoucherNumbers(
+      currentYear,
+      studentsToGenerate.length
+    );
+
+    const docsToInsert = studentsToGenerate.map((studentId, index) => ({
+      studentId,
+      semesterId: semester._id,
+      programId: program._id,
+      feeStructureId: feeStructure._id,
+      universityId: new Types.ObjectId(universityId),
+      voucherNumber: voucherNumbers[index],
+      totalAmount,
+      tuitionFee: feeStructure.tuitionFee,
+      labFee: feeStructure.labFee,
+      libraryFee: feeStructure.libraryFee,
+      examFee: feeStructure.examFee,
+      dueDate,
+      status: VoucherStatus.UNPAID,
+    }));
+
+    const createdVouchers = (await FeeVoucher.insertMany(docsToInsert)) as unknown as IFeeVoucher[];
 
     return {
       totalEligibleStudents: targetStudentIds.length,

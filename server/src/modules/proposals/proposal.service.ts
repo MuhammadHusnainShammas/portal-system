@@ -926,6 +926,7 @@ export class ProposalService {
     if (!proposal.targetTeacherId) {
       throw new AppError('Please select a target supervisor before sending', 400, 'TEACHER_REQUIRED');
     }
+    const defaultTeacherId = proposal.targetTeacherId;
 
     const targets = proposal.submissionGroupId
       ? await FYPProposal.find({
@@ -944,40 +945,62 @@ export class ProposalService {
       }
 
     const sentAt = new Date();
-    for (const target of targets) {
-      const targetTeacher = target.targetTeacherId || proposal.targetTeacherId;
-      const summaryOrAbstract = (target.summary || target.abstract || '').trim();
-      const objectivesText =
-        target.objectives?.trim() ||
-        (target.technologies.length > 0
-          ? `Build and validate ${target.title} utilizing ${target.technologies.join(', ')}.`
-          : summaryOrAbstract);
-      const methodologyText =
-        target.methodology?.trim() ||
-        (target.technologies.length > 0
-          ? `Iterative engineering and evaluation using ${target.technologies.join(', ')}.`
-          : summaryOrAbstract);
+    const preparedTargets = await Promise.all(
+      targets.map(async (target) => {
+        const targetTeacher = target.targetTeacherId || defaultTeacherId;
+        const summaryOrAbstract = (target.summary || target.abstract || '').trim();
+        const objectivesText =
+          target.objectives?.trim() ||
+          (target.technologies.length > 0
+            ? `Build and validate ${target.title} utilizing ${target.technologies.join(', ')}.`
+            : summaryOrAbstract);
+        const methodologyText =
+          target.methodology?.trim() ||
+          (target.technologies.length > 0
+            ? `Iterative engineering and evaluation using ${target.technologies.join(', ')}.`
+            : summaryOrAbstract);
 
-      const { supervisorProfile, aiAnalysis } = await this.validateTeacherAndAnalyze(
-        studentObjId,
-        targetTeacher,
-        universityObjId,
-        {
-          title: target.title,
-          abstractText: target.abstract || summaryOrAbstract,
-          objectivesText,
-          methodologyText,
-        }
-      );
+        const { supervisorProfile, aiAnalysis } = await this.validateTeacherAndAnalyze(
+          studentObjId,
+          targetTeacher,
+          universityObjId,
+          {
+            title: target.title,
+            abstractText: target.abstract || summaryOrAbstract,
+            objectivesText,
+            methodologyText,
+          }
+        );
 
-      target.targetTeacherId = targetTeacher;
-      target.departmentId = target.departmentId || supervisorProfile.departmentId;
-      target.objectives = objectivesText;
-      target.methodology = methodologyText;
-      target.aiAnalysis = aiAnalysis;
-      target.status = ProposalStatus.PENDING;
-      target.sentAt = sentAt;
-      await target.save();
+        target.targetTeacherId = targetTeacher;
+        target.departmentId = target.departmentId || supervisorProfile.departmentId;
+        target.objectives = objectivesText;
+        target.methodology = methodologyText;
+        target.aiAnalysis = aiAnalysis;
+        target.status = ProposalStatus.PENDING;
+        target.sentAt = sentAt;
+
+        return {
+          updateOne: {
+            filter: { _id: target._id, universityId: universityObjId },
+            update: {
+              $set: {
+                targetTeacherId: target.targetTeacherId,
+                departmentId: target.departmentId,
+                objectives: target.objectives,
+                methodology: target.methodology,
+                aiAnalysis: target.aiAnalysis,
+                status: ProposalStatus.PENDING,
+                sentAt,
+              },
+            },
+          },
+        };
+      })
+    );
+
+    if (preparedTargets.length > 0) {
+      await FYPProposal.bulkWrite(preparedTargets);
     }
 
     if (targets.length > 0 && (targets[0].targetTeacherId || proposal.targetTeacherId)) {
@@ -3009,15 +3032,26 @@ export class ProposalService {
       );
     }
 
-    const savedIds: Types.ObjectId[] = [];
-    for (const doc of docs) {
-      const remaining = (doc.invitedStudents || []).filter(
-        (inv) => inv.studentId.toString() !== teammateStudentId
+    const savedIds = docs.map((doc) => doc._id);
+    if (docs.length > 0) {
+      await FYPProposal.bulkWrite(
+        docs.map((doc) => {
+          const remaining = (doc.invitedStudents || []).filter(
+            (inv) => inv.studentId.toString() !== teammateStudentId
+          );
+          return {
+            updateOne: {
+              filter: { _id: doc._id, universityId: universityObjId },
+              update: {
+                $set: {
+                  invitedStudents: remaining as any,
+                  projectType: remaining.length > 0 ? 'Team FYP' : 'Individual FYP',
+                },
+              },
+            },
+          };
+        })
       );
-      doc.invitedStudents = remaining as any;
-      doc.projectType = remaining.length > 0 ? 'Team FYP' : 'Individual FYP';
-      await doc.save();
-      savedIds.push(doc._id);
     }
 
     return this.populateProposalQuery(

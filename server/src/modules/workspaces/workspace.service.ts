@@ -12,18 +12,12 @@ import { University } from '../../models/University.js';
 import { FYPProposal, ProposalStatus } from '../../models/FYPProposal.js';
 import { SupervisorProfile } from '../../models/SupervisorProfile.js';
 import { AcademicSemester, SemesterStatus } from '../../models/AcademicSemester.js';
-import { Milestone, IMilestone, MilestoneStatus } from '../../models/Milestone.js';
-import { Meeting, IMeeting, MeetingStatus } from '../../models/Meeting.js';
 import { AppError } from '../../utils/AppError.js';
+import { ttlCache } from '../../utils/cache.js';
 import { UserRole } from '../../constants/roles.js';
 import { FypChatService } from '../fypChat/fypChat.service.js';
 import { NotificationService } from '../notifications/notification.service.js';
 import {
-  CreateMilestoneInput,
-  SubmitMilestoneInput,
-  ReviewMilestoneInput,
-  CreateMeetingInput,
-  UpdateMeetingInput,
   CreateMilestoneTemplateInput,
   UpdateMilestoneTemplateInput,
   CreateBoardTaskInput,
@@ -166,6 +160,9 @@ export class WorkspaceService {
   }
 
   private static async ensureDefaultMilestoneTemplates(universityId: Types.ObjectId): Promise<void> {
+    const initKey = `milestones:init:${universityId.toString()}`;
+    if (ttlCache.get<boolean>(initKey)) return;
+
     await MilestoneTemplate.updateMany(
       { universityId, phase: { $exists: false } },
       { $set: { phase: 'FYP_1' } }
@@ -181,6 +178,7 @@ export class WorkspaceService {
       if (uni && !uni.fypMilestonesInitialized) {
         await University.updateOne({ _id: universityId }, { $set: { fypMilestonesInitialized: true } });
       }
+      ttlCache.set(initKey, true, 10 * 60 * 1000);
       return;
     }
 
@@ -198,11 +196,14 @@ export class WorkspaceService {
           isActive: true,
         }))
       );
+      ttlCache.delByPrefix(`milestones:active:${universityId.toString()}`);
+      ttlCache.delByPrefix(`milestones:list:${universityId.toString()}:`);
     }
 
     if (uni && !uni.fypMilestonesInitialized) {
       await University.updateOne({ _id: universityId }, { $set: { fypMilestonesInitialized: true } });
     }
+    ttlCache.set(initKey, true, 10 * 60 * 1000);
   }
 
   private static resolveMilestonesForWorkspace(
@@ -270,13 +271,17 @@ export class WorkspaceService {
 
   private static async serializeWorkspaceWithMilestones(ws: any) {
     if (!ws) return ws;
-    const uniObjId = new Types.ObjectId(
-      ((ws.universityId as any)?._id || ws.universityId).toString()
-    );
+    const uniIdStr = ((ws.universityId as any)?._id || ws.universityId).toString();
+    const uniObjId = new Types.ObjectId(uniIdStr);
     await this.ensureDefaultMilestoneTemplates(uniObjId);
-    const templates = await MilestoneTemplate.find({ universityId: uniObjId, isActive: true })
-      .sort({ phase: 1, order: 1, dueDate: 1 })
-      .lean();
+    const templates = await ttlCache.getOrSet(
+      `milestones:active:${uniIdStr}`,
+      5 * 60 * 1000,
+      () =>
+        MilestoneTemplate.find({ universityId: uniObjId, isActive: true })
+          .sort({ phase: 1, order: 1, dueDate: 1 })
+          .lean()
+    );
 
     const json = typeof ws.toJSON === 'function' ? ws.toJSON() : { ...ws };
     json.currentPhase = json.currentPhase === 'FYP_2' ? 'FYP_2' : 'FYP_1';
@@ -430,7 +435,7 @@ export class WorkspaceService {
       pending: number;
       progressPercentage: number;
     } | null;
-    upcomingMeeting: IMeeting | null;
+    upcomingMeeting: null;
   }> {
     const studentObjId = new Types.ObjectId(studentUserId);
     const uniObjId = new Types.ObjectId(universityId);
@@ -516,12 +521,6 @@ export class WorkspaceService {
     workspace = await this.populateSharedWorkspace(ProjectWorkspace.findById(workspace._id));
     const serializedWorkspace = await this.serializeWorkspaceWithMilestones(workspace);
 
-    const upcomingMeeting = await Meeting.findOne({
-      workspaceId: workspace!._id,
-      status: MeetingStatus.SCHEDULED,
-      scheduledAt: { $gte: new Date(Date.now() - 3600000) },
-    }).sort({ scheduledAt: 1 });
-
     const projectMetrics = this.computeProjectProgress(serializedWorkspace);
 
     return {
@@ -533,7 +532,7 @@ export class WorkspaceService {
         pending: Math.max(0, projectMetrics.totalMilestones - projectMetrics.completedMilestones),
         progressPercentage: projectMetrics.overallProgress,
       },
-      upcomingMeeting,
+      upcomingMeeting: null,
     };
   }
 
@@ -558,11 +557,6 @@ export class WorkspaceService {
         const serializedWorkspace = await this.serializeWorkspaceWithMilestones(refreshed);
         const metrics = this.computeProjectProgress(serializedWorkspace);
 
-        const nextMeeting = await Meeting.findOne({
-          workspaceId: ws._id,
-          status: MeetingStatus.SCHEDULED,
-        }).sort({ scheduledAt: 1 });
-
         return {
           workspace: serializedWorkspace,
           stats: {
@@ -573,7 +567,7 @@ export class WorkspaceService {
             submittedAwaitingReview: 0,
             progressPercentage: metrics.overallProgress,
           },
-          nextMeeting,
+          nextMeeting: null,
         };
       })
     );
@@ -826,270 +820,6 @@ export class WorkspaceService {
   }
 
   // ============================================================
-  // MILESTONES API
-  // ============================================================
-
-  /**
-   * Supervisor adds a new milestone to a project workspace
-   */
-  public static async createMilestone(
-    workspaceId: string,
-    supervisorUserId: string,
-    callerRole: string,
-    universityId: string,
-    input: CreateMilestoneInput
-  ): Promise<IMilestone> {
-    const workspace = await this.getWorkspaceById(workspaceId, supervisorUserId, callerRole, universityId);
-
-    // Only supervisor (or admin) can create milestones
-    if (callerRole !== UserRole.ADMIN && workspace.supervisorId._id.toString() !== supervisorUserId) {
-      throw new AppError('Only the assigned supervisor can create milestones for this workspace', 403, 'FORBIDDEN');
-    }
-
-    const count = await Milestone.countDocuments({ workspaceId: workspace._id });
-
-    const milestone = await Milestone.create({
-      workspaceId: workspace._id,
-      universityId: new Types.ObjectId(universityId),
-      title: input.title,
-      description: input.description,
-      dueDate: input.dueDate,
-      order: input.order !== undefined ? input.order : count + 1,
-      status: MilestoneStatus.PENDING,
-    });
-
-    return milestone;
-  }
-
-  /**
-   * List all milestones for a workspace
-   */
-  public static async getWorkspaceMilestones(
-    workspaceId: string,
-    callerUserId: string,
-    callerRole: string,
-    universityId: string
-  ): Promise<IMilestone[]> {
-    await this.getWorkspaceById(workspaceId, callerUserId, callerRole, universityId);
-
-    return Milestone.find({
-      workspaceId: new Types.ObjectId(workspaceId),
-      universityId: new Types.ObjectId(universityId),
-    }).sort({ order: 1, dueDate: 1 });
-  }
-
-  /**
-   * Student submits work for a milestone
-   */
-  public static async submitMilestone(
-    milestoneId: string,
-    studentUserId: string,
-    universityId: string,
-    input: SubmitMilestoneInput
-  ): Promise<IMilestone> {
-    if (!Types.ObjectId.isValid(milestoneId)) {
-      throw new AppError('Invalid milestone ID format', 400, 'INVALID_ID');
-    }
-
-    const milestone = await Milestone.findOne({
-      _id: new Types.ObjectId(milestoneId),
-      universityId: new Types.ObjectId(universityId),
-    });
-
-    if (!milestone) {
-      throw new AppError('Milestone not found', 404, 'NOT_FOUND');
-    }
-
-    const workspace = await ProjectWorkspace.findById(milestone.workspaceId);
-    if (!workspace) {
-      throw new AppError('Associated workspace not found', 404, 'NOT_FOUND');
-    }
-
-    // Security check: Only the assigned student can submit
-    if (workspace.studentId.toString() !== studentUserId) {
-      throw new AppError('Only the assigned student can submit work for this milestone', 403, 'FORBIDDEN');
-    }
-
-    if (milestone.status === MilestoneStatus.APPROVED) {
-      throw new AppError('Cannot submit work for an already approved milestone', 400, 'ALREADY_APPROVED');
-    }
-
-    milestone.submissionUrl = input.submissionUrl;
-    milestone.submissionNotes = input.submissionNotes;
-    milestone.submittedAt = new Date();
-    milestone.status = MilestoneStatus.SUBMITTED;
-
-    await milestone.save();
-    return milestone;
-  }
-
-  /**
-   * Supervisor reviews a submitted milestone (APPROVED or REVISION_REQUIRED)
-   */
-  public static async reviewMilestone(
-    milestoneId: string,
-    supervisorUserId: string,
-    universityId: string,
-    input: ReviewMilestoneInput
-  ): Promise<IMilestone> {
-    if (!Types.ObjectId.isValid(milestoneId)) {
-      throw new AppError('Invalid milestone ID format', 400, 'INVALID_ID');
-    }
-
-    const milestone = await Milestone.findOne({
-      _id: new Types.ObjectId(milestoneId),
-      universityId: new Types.ObjectId(universityId),
-    });
-
-    if (!milestone) {
-      throw new AppError('Milestone not found', 404, 'NOT_FOUND');
-    }
-
-    const workspace = await ProjectWorkspace.findById(milestone.workspaceId);
-    if (!workspace) {
-      throw new AppError('Associated workspace not found', 404, 'NOT_FOUND');
-    }
-
-    // Security check: Only the assigned supervisor can review
-    if (workspace.supervisorId.toString() !== supervisorUserId) {
-      throw new AppError('Only the assigned supervisor can review this milestone', 403, 'FORBIDDEN');
-    }
-
-    milestone.status = input.decision;
-    milestone.teacherFeedback = input.teacherFeedback;
-    milestone.reviewedAt = new Date();
-    milestone.reviewedBy = new Types.ObjectId(supervisorUserId);
-
-    await milestone.save();
-    return milestone;
-  }
-
-  // ============================================================
-  // MEETINGS API
-  // ============================================================
-
-  /**
-   * Supervisor schedules a meeting with the supervised student
-   */
-  public static async scheduleMeeting(
-    workspaceId: string,
-    supervisorUserId: string,
-    callerRole: string,
-    universityId: string,
-    input: CreateMeetingInput
-  ): Promise<IMeeting> {
-    const workspace = await this.getWorkspaceById(workspaceId, supervisorUserId, callerRole, universityId);
-
-    // Only supervisor or admin can schedule meetings
-    if (callerRole !== UserRole.ADMIN && workspace.supervisorId._id.toString() !== supervisorUserId) {
-      throw new AppError('Only the assigned supervisor can schedule meetings for this workspace', 403, 'FORBIDDEN');
-    }
-
-    const meeting = await Meeting.create({
-      workspaceId: workspace._id,
-      universityId: new Types.ObjectId(universityId),
-      supervisorId: new Types.ObjectId(supervisorUserId),
-      studentId: workspace.studentId._id,
-      title: input.title,
-      agenda: input.agenda,
-      scheduledAt: input.scheduledAt,
-      meetingLink: input.meetingLink,
-      status: MeetingStatus.SCHEDULED,
-    });
-
-    return meeting;
-  }
-
-  /**
-   * List all meetings for a workspace
-   */
-  public static async getWorkspaceMeetings(
-    workspaceId: string,
-    callerUserId: string,
-    callerRole: string,
-    universityId: string
-  ): Promise<IMeeting[]> {
-    await this.getWorkspaceById(workspaceId, callerUserId, callerRole, universityId);
-
-    return Meeting.find({
-      workspaceId: new Types.ObjectId(workspaceId),
-      universityId: new Types.ObjectId(universityId),
-    }).sort({ scheduledAt: -1 });
-  }
-
-  /**
-   * Get all meetings for authenticated user
-   */
-  public static async getMyMeetings(
-    callerUserId: string,
-    callerRole: string,
-    universityId: string
-  ): Promise<IMeeting[]> {
-    const filter: Record<string, any> = {
-      universityId: new Types.ObjectId(universityId),
-    };
-
-    if (callerRole === UserRole.STUDENT) {
-      filter.studentId = new Types.ObjectId(callerUserId);
-    } else if (callerRole === UserRole.TEACHER) {
-      filter.supervisorId = new Types.ObjectId(callerUserId);
-    }
-
-    return Meeting.find(filter)
-      .populate('workspaceId', 'status')
-      .populate('studentId', 'firstName lastName email identifier')
-      .populate('supervisorId', 'firstName lastName email identifier')
-      .sort({ scheduledAt: 1 });
-  }
-
-  /**
-   * Supervisor updates meeting (status, notes, link)
-   */
-  public static async updateMeeting(
-    meetingId: string,
-    supervisorUserId: string,
-    callerRole: string,
-    universityId: string,
-    input: UpdateMeetingInput
-  ): Promise<IMeeting> {
-    if (!Types.ObjectId.isValid(meetingId)) {
-      throw new AppError('Invalid meeting ID format', 400, 'INVALID_ID');
-    }
-
-    const meeting = await Meeting.findOne({
-      _id: new Types.ObjectId(meetingId),
-      universityId: new Types.ObjectId(universityId),
-    });
-
-    if (!meeting) {
-      throw new AppError('Meeting not found', 404, 'NOT_FOUND');
-    }
-
-    // Role check: Only assigned supervisor or Admin
-    if (callerRole !== UserRole.ADMIN && meeting.supervisorId.toString() !== supervisorUserId) {
-      throw new AppError('Only the assigned supervisor can update this meeting record', 403, 'FORBIDDEN');
-    }
-
-    if (input.status) {
-      meeting.status = input.status;
-      if (input.status === MeetingStatus.COMPLETED) {
-        meeting.completedAt = new Date();
-      }
-    }
-
-    if (input.notes !== undefined) {
-      meeting.notes = input.notes;
-    }
-
-    if (input.meetingLink !== undefined) {
-      meeting.meetingLink = input.meetingLink;
-    }
-
-    await meeting.save();
-    return meeting;
-  }
-
-  // ============================================================
   // ADMIN-MANAGED GLOBAL FYP MILESTONE TEMPLATES
   // ============================================================
 
@@ -1100,12 +830,19 @@ export class WorkspaceService {
     const uniObjId = new Types.ObjectId(universityId);
     await this.ensureDefaultMilestoneTemplates(uniObjId);
 
-    const filter: Record<string, any> = { universityId: uniObjId };
-    if (callerRole !== UserRole.ADMIN) {
-      filter.isActive = true;
-    }
-
-    return MilestoneTemplate.find(filter).sort({ phase: 1, order: 1, dueDate: 1 });
+    const roleScope = callerRole === UserRole.ADMIN ? 'ADMIN' : 'USER';
+    return ttlCache.getOrSet(
+      `milestones:list:${universityId}:${roleScope}`,
+      5 * 60 * 1000,
+      async () => {
+        const filter: Record<string, any> = { universityId: uniObjId };
+        if (callerRole !== UserRole.ADMIN) {
+          filter.isActive = true;
+        }
+        const docs = await MilestoneTemplate.find(filter).sort({ phase: 1, order: 1, dueDate: 1 });
+        return docs.map((d) => d.toJSON()) as unknown as IMilestoneTemplate[];
+      }
+    );
   }
 
   public static async createMilestoneTemplate(
@@ -1140,6 +877,8 @@ export class WorkspaceService {
     });
 
     await University.updateOne({ _id: uniObjId }, { $set: { fypMilestonesInitialized: true } });
+    ttlCache.del(`milestones:active:${universityId}`);
+    ttlCache.delByPrefix(`milestones:list:${universityId}:`);
     return template;
   }
 
@@ -1171,6 +910,8 @@ export class WorkspaceService {
     if (input.isActive !== undefined) template.isActive = input.isActive;
 
     await template.save();
+    ttlCache.del(`milestones:active:${universityId}`);
+    ttlCache.delByPrefix(`milestones:list:${universityId}:`);
     return template;
   }
 
@@ -1198,6 +939,9 @@ export class WorkspaceService {
       { universityId: uniObjId },
       { $pull: { completedMilestones: { milestoneId: new Types.ObjectId(templateId) } } }
     );
+    ttlCache.del(`milestones:init:${universityId}`);
+    ttlCache.del(`milestones:active:${universityId}`);
+    ttlCache.delByPrefix(`milestones:list:${universityId}:`);
   }
 
   public static async reorderMilestoneTemplates(
@@ -1219,6 +963,8 @@ export class WorkspaceService {
       )
     );
 
+    ttlCache.del(`milestones:active:${universityId}`);
+    ttlCache.delByPrefix(`milestones:list:${universityId}:`);
     return MilestoneTemplate.find({ universityId: uniObjId }).sort({ phase: 1, order: 1, dueDate: 1 });
   }
 

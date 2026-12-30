@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { ProposalController } from './proposal.controller.js';
 import { authenticateToken, requireRole } from '../../middleware/auth.js';
+import { proposalSubmitLimiter } from '../../middleware/security.js';
 import { validateRequest } from '../../middleware/requestValidator.js';
 import { UserRole } from '../../constants/roles.js';
 import {
@@ -21,6 +22,7 @@ router.post(
   '/',
   authenticateToken,
   requireRole([UserRole.STUDENT]),
+  proposalSubmitLimiter,
   validateRequest(submitProposalSchema),
   ProposalController.submitProposal
 );
@@ -80,6 +82,7 @@ router.post(
   '/:id/send-to-supervisor',
   authenticateToken,
   requireRole([UserRole.STUDENT]),
+  proposalSubmitLimiter,
   ProposalController.sendToSupervisor
 );
 
@@ -95,6 +98,7 @@ router.post(
   '/batch',
   authenticateToken,
   requireRole([UserRole.STUDENT]),
+  proposalSubmitLimiter,
   validateRequest(saveOrSubmitBatchSchema),
   ProposalController.createBatch
 );

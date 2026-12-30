@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { HelpDeskController } from './helpdesk.controller.js';
 import { authenticateToken, requireRole } from '../../middleware/auth.js';
+import { aiChatLimiter } from '../../middleware/security.js';
 import { validateRequest } from '../../middleware/requestValidator.js';
 import { UserRole } from '../../constants/roles.js';
 import {
@@ -17,6 +18,7 @@ const router = Router();
 router.post(
   '/chat',
   authenticateToken,
+  aiChatLimiter,
   validateRequest(chatMessageSchema),
   HelpDeskController.chat
 );

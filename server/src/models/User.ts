@@ -48,7 +48,6 @@ const UserSchema = new Schema<IUser>(
       required: [true, 'Email address is required'],
       lowercase: true,
       trim: true,
-      index: true,
     },
     passwordHash: {
       type: String,

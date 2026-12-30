@@ -449,21 +449,32 @@ export class FypChatService {
       readStatesByConv.set(cId, arr);
     }
 
-    const unreadCounts = await Promise.all(
-      targetList.map(async (conv) => {
-        const cReadStates = readStatesByConv.get(conv._id.toString()) || [];
-        const viewerState = cReadStates.find((rs) => rs.userId.toString() === userId);
-        const lastReadAt = viewerState?.lastReadAt || new Date(0);
-        const count = await FypMessage.countDocuments({
-          conversationId: conv._id,
+    const unreadMatchBranches = targetList.map((conv) => {
+      const cReadStates = readStatesByConv.get(conv._id.toString()) || [];
+      const viewerState = cReadStates.find((rs) => rs.userId.toString() === userId);
+      const lastReadAt = viewerState?.lastReadAt || new Date(0);
+      return {
+        conversationId: conv._id,
+        createdAt: { $gt: lastReadAt },
+      };
+    });
+
+    const unreadAgg = await FypMessage.aggregate<{ _id: Types.ObjectId; count: number }>([
+      {
+        $match: {
           senderId: { $ne: userObjId },
           messageType: { $ne: 'SYSTEM' },
-          createdAt: { $gt: lastReadAt },
-        });
-        return { id: conv._id.toString(), count };
-      })
-    );
-    const unreadMap = new Map(unreadCounts.map((item) => [item.id, item.count]));
+          $or: unreadMatchBranches,
+        },
+      },
+      {
+        $group: {
+          _id: '$conversationId',
+          count: { $sum: 1 },
+        },
+      },
+    ]);
+    const unreadMap = new Map(unreadAgg.map((row) => [row._id.toString(), row.count]));
 
     const serialized = targetList.map((conv) => {
       const supervisor = serializeParticipant(

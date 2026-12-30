@@ -3,6 +3,7 @@ import { Department, IDepartment } from '../../models/Department.js';
 import { Program } from '../../models/Program.js';
 import { CreateDepartmentInput, UpdateDepartmentInput } from './department.validator.js';
 import { logger } from '../../utils/logger.js';
+import { ttlCache } from '../../utils/cache.js';
 
 export interface DepartmentQueryParams {
   search?: string;
@@ -34,6 +35,10 @@ export class DepartmentService {
       universityId: new Types.ObjectId(universityId),
     });
 
+    ttlCache.delByPrefix(`departments:${universityId}:`);
+    ttlCache.del('public:departments');
+    ttlCache.del(`university:profile:${universityId}`);
+
     logger.info(`Department created: ${department.name} (${department.code}) in university ${universityId}`);
     return department;
   }
@@ -46,31 +51,40 @@ export class DepartmentService {
     const limit = Math.max(1, Math.min(100, params.limit || 20));
     const skip = (page - 1) * limit;
 
-    const filter: Record<string, any> = { universityId };
+    const loadDepartments = async () => {
+      const filter: Record<string, any> = { universityId };
 
-    if (params.isActive !== undefined) {
-      filter.isActive = params.isActive;
-    }
+      if (params.isActive !== undefined) {
+        filter.isActive = params.isActive;
+      }
 
-    if (params.search) {
-      const searchRegex = new RegExp(params.search.trim(), 'i');
-      filter.$or = [{ name: searchRegex }, { code: searchRegex }];
-    }
+      if (params.search) {
+        const searchRegex = new RegExp(params.search.trim(), 'i');
+        filter.$or = [{ name: searchRegex }, { code: searchRegex }];
+      }
 
-    const [departments, total] = await Promise.all([
-      Department.find(filter).sort({ name: 1 }).skip(skip).limit(limit),
-      Department.countDocuments(filter),
-    ]);
+      const [departments, total] = await Promise.all([
+        Department.find(filter).sort({ name: 1 }).skip(skip).limit(limit),
+        Department.countDocuments(filter),
+      ]);
 
-    return {
-      departments,
-      meta: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit),
-      },
+      return {
+        departments: departments.map((d) => d.toJSON()),
+        meta: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+      };
     };
+
+    if (!params.search) {
+      const cacheKey = `departments:${universityId}:${String(params.isActive ?? 'all')}:${page}:${limit}`;
+      return ttlCache.getOrSet(cacheKey, 5 * 60 * 1000, loadDepartments);
+    }
+
+    return loadDepartments();
   }
 
   public static async getDepartmentById(
@@ -119,6 +133,10 @@ export class DepartmentService {
     Object.assign(department, updateData);
     await department.save();
 
+    ttlCache.delByPrefix(`departments:${universityId}:`);
+    ttlCache.del('public:departments');
+    ttlCache.del(`university:profile:${universityId}`);
+
     logger.info(`Department updated: ${department.name} (${department.code})`);
     return department;
   }
@@ -147,6 +165,10 @@ export class DepartmentService {
 
     department.isActive = isActive;
     await department.save();
+
+    ttlCache.delByPrefix(`departments:${universityId}:`);
+    ttlCache.del('public:departments');
+    ttlCache.del(`university:profile:${universityId}`);
 
     logger.info(`Department status changed: ${department.code} isActive=${isActive}`);
     return department;

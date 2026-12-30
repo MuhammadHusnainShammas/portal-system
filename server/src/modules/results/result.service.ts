@@ -125,8 +125,6 @@ export class ResultService {
       }
     }
 
-    const savedResults: IResult[] = [];
-
     for (const item of input.results) {
       if (item.marksObtained > exam.maxMarks) {
         const error: any = new Error(
@@ -136,26 +134,40 @@ export class ResultService {
         error.code = 'MARKS_EXCEED_MAX';
         throw error;
       }
-
-      const result = await Result.findOneAndUpdate(
-        {
-          examId: exam._id,
-          studentId: new Types.ObjectId(item.studentId),
-        },
-        {
-          courseId: course._id,
-          universityId: new Types.ObjectId(universityId),
-          marksObtained: item.marksObtained,
-          remarks: item.remarks?.trim(),
-        },
-        {
-          upsert: true,
-          new: true,
-        }
-      );
-
-      savedResults.push(result);
     }
+
+    const uniObjId = new Types.ObjectId(universityId);
+    const studentObjIds = input.results.map((item) => new Types.ObjectId(item.studentId));
+
+    if (input.results.length > 0) {
+      await Result.bulkWrite(
+        input.results.map((item, idx) => ({
+          updateOne: {
+            filter: {
+              examId: exam._id,
+              studentId: studentObjIds[idx],
+            },
+            update: {
+              $set: {
+                courseId: course._id,
+                universityId: uniObjId,
+                marksObtained: item.marksObtained,
+                remarks: item.remarks?.trim(),
+              },
+            },
+            upsert: true,
+          },
+        }))
+      );
+    }
+
+    const savedResults =
+      studentObjIds.length > 0
+        ? await Result.find({
+            examId: exam._id,
+            studentId: { $in: studentObjIds },
+          })
+        : [];
 
     return {
       savedCount: savedResults.length,

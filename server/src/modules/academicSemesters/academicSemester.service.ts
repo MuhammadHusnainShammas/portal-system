@@ -10,6 +10,7 @@ import {
   UpdateSemesterStatusInput,
 } from './academicSemester.validator.js';
 import { logger } from '../../utils/logger.js';
+import { ttlCache } from '../../utils/cache.js';
 
 export interface SemesterQueryParams {
   academicYear?: string;
@@ -57,6 +58,9 @@ export class AcademicSemesterService {
       universityId: new Types.ObjectId(universityId),
     });
 
+    ttlCache.delByPrefix(`semesters:${universityId}:`);
+    ttlCache.del(`university:profile:${universityId}`);
+
     logger.info(`Academic semester created: ${semester.name} ${semester.academicYear}`);
     return semester;
   }
@@ -69,42 +73,51 @@ export class AcademicSemesterService {
     const limit = Math.max(1, Math.min(100, params.limit || 20));
     const skip = (page - 1) * limit;
 
-    const filter: Record<string, any> = { universityId };
+    const loadSemesters = async () => {
+      const filter: Record<string, any> = { universityId };
 
-    if (params.academicYear) {
-      filter.academicYear = params.academicYear;
-    }
+      if (params.academicYear) {
+        filter.academicYear = params.academicYear;
+      }
 
-    if (params.status) {
-      filter.status = params.status;
-    }
+      if (params.status) {
+        filter.status = params.status;
+      }
 
-    if (params.isActive !== undefined) {
-      filter.isActive = params.isActive;
-    }
+      if (params.isActive !== undefined) {
+        filter.isActive = params.isActive;
+      }
 
-    if (params.search) {
-      const searchRegex = new RegExp(params.search.trim(), 'i');
-      filter.$or = [{ name: searchRegex }, { academicYear: searchRegex }];
-    }
+      if (params.search) {
+        const searchRegex = new RegExp(params.search.trim(), 'i');
+        filter.$or = [{ name: searchRegex }, { academicYear: searchRegex }];
+      }
 
-    const [semesters, total] = await Promise.all([
-      AcademicSemester.find(filter)
-        .sort({ startDate: -1 })
-        .skip(skip)
-        .limit(limit),
-      AcademicSemester.countDocuments(filter),
-    ]);
+      const [semesters, total] = await Promise.all([
+        AcademicSemester.find(filter)
+          .sort({ startDate: -1 })
+          .skip(skip)
+          .limit(limit),
+        AcademicSemester.countDocuments(filter),
+      ]);
 
-    return {
-      semesters,
-      meta: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit),
-      },
+      return {
+        semesters: semesters.map((s) => s.toJSON()),
+        meta: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+      };
     };
+
+    if (!params.search) {
+      const cacheKey = `semesters:${universityId}:${params.academicYear ?? 'all'}:${params.status ?? 'all'}:${String(params.isActive ?? 'all')}:${page}:${limit}`;
+      return ttlCache.getOrSet(cacheKey, 3 * 60 * 1000, loadSemesters);
+    }
+
+    return loadSemesters();
   }
 
   public static async getSemesterById(
@@ -171,6 +184,9 @@ export class AcademicSemesterService {
     Object.assign(semester, updateData);
     await semester.save();
 
+    ttlCache.delByPrefix(`semesters:${universityId}:`);
+    ttlCache.del(`university:profile:${universityId}`);
+
     logger.info(`Academic semester updated: ${semester.name} ${semester.academicYear}`);
     return semester;
   }
@@ -203,6 +219,8 @@ export class AcademicSemesterService {
     }
 
     await semester.save();
+    ttlCache.delByPrefix(`semesters:${universityId}:`);
+    ttlCache.del(`university:profile:${universityId}`);
     logger.info(`Semester ${semester.name} ${semester.academicYear} status changed to ${semester.status}`);
     return semester;
   }

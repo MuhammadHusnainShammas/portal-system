@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
+import { ttlCache } from '../../utils/cache.js';
 import { University } from '../../models/University.js';
 import { Department } from '../../models/Department.js';
 import { ENV } from '../../config/env.js';
@@ -140,11 +141,14 @@ export class AuthController {
 
   public static async getPublicUniversities(_req: Request, res: Response): Promise<void> {
     try {
-      const universities = await University.find({ isActive: true })
-        .select('_id name code domain')
-        .sort({ name: 1 })
-        .lean();
+      const universities = await ttlCache.getOrSet('public:universities', 5 * 60 * 1000, async () =>
+        University.find({ isActive: true })
+          .select('_id name code domain')
+          .sort({ name: 1 })
+          .lean()
+      );
 
+      res.setHeader('Cache-Control', 'public, max-age=300');
       ApiResponse.success(res, 'Universities retrieved', { universities });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to retrieve universities';
@@ -154,36 +158,40 @@ export class AuthController {
 
   public static async getPublicDepartments(_req: Request, res: Response): Promise<void> {
     try {
-      let defaultUniversity = await University.findOne({
-        isActive: true,
-        $or: [{ name: /riphah/i }, { code: /riphah|riu|fsd/i }],
-      }).lean();
+      const payload = await ttlCache.getOrSet('public:departments', 5 * 60 * 1000, async () => {
+        let defaultUniversity = await University.findOne({
+          isActive: true,
+          $or: [{ name: /riphah/i }, { code: /riphah|riu|fsd/i }],
+        }).lean();
 
-      if (!defaultUniversity) {
-        defaultUniversity = await University.findOne({ isActive: true })
-          .sort({ createdAt: 1 })
+        if (!defaultUniversity) {
+          defaultUniversity = await University.findOne({ isActive: true })
+            .sort({ createdAt: 1 })
+            .lean();
+        }
+
+        if (!defaultUniversity) {
+          return [];
+        }
+
+        const departments = await Department.find({
+          universityId: defaultUniversity._id,
+          isActive: true,
+        })
+          .select('_id name code')
+          .sort({ name: 1 })
           .lean();
-      }
 
-      if (!defaultUniversity) {
-        ApiResponse.success(res, 'Departments retrieved', { departments: [] });
-        return;
-      }
-
-      const departments = await Department.find({
-        universityId: defaultUniversity._id,
-        isActive: true,
-      })
-        .select('_id name code')
-        .sort({ name: 1 })
-        .lean();
-
-      ApiResponse.success(res, 'Departments retrieved', {
-        departments: departments.map((dept) => ({
+        return departments.map((dept) => ({
           id: dept._id.toString(),
           name: dept.name,
           code: dept.code,
-        })),
+        }));
+      });
+
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      ApiResponse.success(res, 'Departments retrieved', {
+        departments: payload,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to retrieve departments';

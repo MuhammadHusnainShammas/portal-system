@@ -8,7 +8,7 @@ import {
 } from '../../models/ForumPost.js';
 import { ForumReply } from '../../models/ForumReply.js';
 import { User } from '../../models/User.js';
-import { UserRole } from '../../constants/roles.js';
+import { UserRole, buildRoleRoute } from '../../constants/roles.js';
 import { AppError } from '../../utils/AppError.js';
 import { AIService } from '../../services/ai/ai.service.js';
 import { SystemLogService } from '../adminLogs/systemLog.service.js';
@@ -784,6 +784,7 @@ export class ForumService {
       throw new AppError('Forum post not found', 404, 'NOT_FOUND');
     }
 
+    let parentReplyDoc: any = null;
     let parentObjId: Types.ObjectId | null = null;
     if (input.parentReplyId) {
       if (!Types.ObjectId.isValid(input.parentReplyId)) {
@@ -797,6 +798,7 @@ export class ForumService {
       if (!parentReply) {
         throw new AppError('Parent reply not found on this post', 404, 'NOT_FOUND');
       }
+      parentReplyDoc = parentReply;
       parentObjId = parentReply._id;
     }
 
@@ -823,30 +825,109 @@ export class ForumService {
       )
       .lean();
 
-    const postAuthorUser = await User.findById(post.author).select('role').lean();
-    const rolePrefix =
-      postAuthorUser?.role === UserRole.TEACHER
-        ? 'teacher'
-        : postAuthorUser?.role === UserRole.ADMIN
-          ? 'admin'
-          : 'student';
-
-    void NotificationService.notifyUsers({
+    void this.dispatchReplyNotifications({
       universityId,
-      recipientIds: [post.author],
-      actorId: callerUserId,
-      type: 'FORUM_REPLY',
-      title: 'New Reply on Your Forum Post',
-      message: `Someone replied to "${post.title}": "${input.body.slice(0, 90)}"`,
-      link: `/${rolePrefix}/forum/${post._id.toString()}`,
-      entityType: 'ForumPost',
-      entityId: post._id.toString(),
+      callerUserId,
+      post,
+      parentReply: parentReplyDoc,
+      replyAuthor: populated?.author,
+      replyBody: input.body,
     });
 
     return {
       reply: this.serializeReply(populated, callerUserId, callerRole),
       replyCount: totalReplies,
     };
+  }
+
+  private static extractAuthorIdString(authorRef: unknown): string {
+    if (!authorRef) return '';
+    if (typeof authorRef === 'object') {
+      const obj = authorRef as { _id?: Types.ObjectId | string; id?: string };
+      if (obj._id) return obj._id.toString();
+      if (obj.id) return obj.id.toString();
+    }
+    return String(authorRef);
+  }
+
+  private static async dispatchReplyNotifications(params: {
+    universityId: string;
+    callerUserId: string;
+    post: any;
+    parentReply: any | null;
+    replyAuthor: any;
+    replyBody: string;
+  }): Promise<void> {
+    try {
+      const { universityId, callerUserId, post, parentReply, replyAuthor, replyBody } = params;
+      const postAuthorId = this.extractAuthorIdString(post?.author);
+      const parentAuthorId = parentReply
+        ? this.extractAuthorIdString(parentReply?.author)
+        : '';
+
+      const notifiedUserIds = new Set<string>([callerUserId]);
+      const recipientTargets: string[] = [];
+
+      if (parentAuthorId && !notifiedUserIds.has(parentAuthorId)) {
+        recipientTargets.push(parentAuthorId);
+      }
+      if (
+        postAuthorId &&
+        !notifiedUserIds.has(postAuthorId) &&
+        !recipientTargets.includes(postAuthorId)
+      ) {
+        recipientTargets.push(postAuthorId);
+      }
+
+      if (recipientTargets.length === 0) return;
+
+      const userDocs = await User.find({
+        _id: { $in: recipientTargets.map((id) => new Types.ObjectId(id)) },
+      })
+        .select('_id role')
+        .lean();
+
+      const roleById = new Map<string, string>();
+      userDocs.forEach((u) => roleById.set(u._id.toString(), u.role));
+
+      const actorDisplayName = replyAuthor?.hideNameInForum
+        ? 'Anonymous'
+        : `${replyAuthor?.firstName || ''} ${replyAuthor?.lastName || ''}`.trim() || 'Someone';
+      const snippet = replyBody.trim().slice(0, 90);
+      const postIdStr = post._id.toString();
+
+      if (parentAuthorId && !notifiedUserIds.has(parentAuthorId)) {
+        notifiedUserIds.add(parentAuthorId);
+        await NotificationService.notifyUsers({
+          universityId,
+          recipientIds: [parentAuthorId],
+          actorId: callerUserId,
+          type: 'FORUM_REPLY',
+          title: 'New Reply to Your Comment',
+          message: `${actorDisplayName} replied to your comment on "${post.title}": "${snippet}"`,
+          link: buildRoleRoute(roleById.get(parentAuthorId), `forum/${postIdStr}`),
+          entityType: 'ForumPost',
+          entityId: postIdStr,
+        });
+      }
+
+      if (postAuthorId && !notifiedUserIds.has(postAuthorId)) {
+        notifiedUserIds.add(postAuthorId);
+        await NotificationService.notifyUsers({
+          universityId,
+          recipientIds: [postAuthorId],
+          actorId: callerUserId,
+          type: 'FORUM_REPLY',
+          title: 'New Reply on Your Forum Post',
+          message: `${actorDisplayName} replied on "${post.title}": "${snippet}"`,
+          link: buildRoleRoute(roleById.get(postAuthorId), `forum/${postIdStr}`),
+          entityType: 'ForumPost',
+          entityId: postIdStr,
+        });
+      }
+    } catch {
+      // Non-blocking: reply creation must never fail due to notification dispatch
+    }
   }
 
   public static async updateReply(

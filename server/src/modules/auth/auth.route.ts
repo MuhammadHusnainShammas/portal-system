@@ -9,23 +9,34 @@ import {
   resetPasswordSchema,
 } from './auth.validator.js';
 import { authenticateToken, requireRole, requireTenant } from '../../middleware/auth.js';
+import { authRefreshLimiter, authStrictLimiter } from '../../middleware/security.js';
 import { UserRole } from '../../constants/roles.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
 
 const router = Router();
 
+const noStoreAuthHeaders = (_req: Request, res: Response, next: () => void) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+};
+
 // Public Authentication Endpoints
-router.post('/register', validateRequest({ body: registerSchema }), AuthController.register);
-router.post('/login', validateRequest({ body: loginSchema }), AuthController.login);
-router.post('/refresh', AuthController.refresh);
-router.post('/logout', AuthController.logout);
+router.post('/register', noStoreAuthHeaders, authStrictLimiter, validateRequest({ body: registerSchema }), AuthController.register);
+router.post('/login', noStoreAuthHeaders, authStrictLimiter, validateRequest({ body: loginSchema }), AuthController.login);
+router.post('/refresh', noStoreAuthHeaders, authRefreshLimiter, AuthController.refresh);
+router.post('/logout', noStoreAuthHeaders, AuthController.logout);
 router.post(
   '/forgot-password',
+  noStoreAuthHeaders,
+  authStrictLimiter,
   validateRequest({ body: forgotPasswordSchema }),
   AuthController.forgotPassword
 );
 router.post(
   '/reset-password',
+  noStoreAuthHeaders,
+  authStrictLimiter,
   validateRequest({ body: resetPasswordSchema }),
   AuthController.resetPassword
 );
@@ -33,15 +44,17 @@ router.get('/universities', AuthController.getPublicUniversities);
 router.get('/departments', AuthController.getPublicDepartments);
 
 // Authenticated Endpoints
-router.get('/me', authenticateToken, AuthController.getMe);
+router.get('/me', noStoreAuthHeaders, authenticateToken, AuthController.getMe);
 router.patch(
   '/change-password',
+  noStoreAuthHeaders,
   authenticateToken,
   validateRequest({ body: changePasswordSchema }),
   AuthController.changePassword
 );
 router.post(
   '/change-password',
+  noStoreAuthHeaders,
   authenticateToken,
   validateRequest({ body: changePasswordSchema }),
   AuthController.changePassword

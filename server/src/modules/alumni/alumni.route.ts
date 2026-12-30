@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { AlumniController } from './alumni.controller.js';
-import { authenticateToken } from '../../middleware/auth.js';
+import { authenticateToken, requireRole } from '../../middleware/auth.js';
 import { validateRequest } from '../../middleware/requestValidator.js';
+import { UserRole } from '../../constants/roles.js';
 import { upsertAlumniProfileSchema, queryAlumniSchema } from './alumni.validator.js';
 
 const router = Router();
@@ -14,17 +15,19 @@ router.get(
   AlumniController.listPublicDirectory
 );
 
-// Get authenticated user's personal alumni profile
+// Get authenticated student's personal alumni profile
 router.get(
   '/my',
   authenticateToken,
+  requireRole([UserRole.STUDENT]),
   AlumniController.getMyProfile
 );
 
-// Create or update alumni profile
+// Create or update student alumni profile
 router.post(
   '/profile',
   authenticateToken,
+  requireRole([UserRole.STUDENT]),
   validateRequest(upsertAlumniProfileSchema),
   AlumniController.upsertProfile
 );

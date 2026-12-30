@@ -6,6 +6,7 @@ import {
 } from '../../models/AcademicProgram.js';
 import { SchemeCourse } from '../../models/SchemeCourse.js';
 import { AppError } from '../../utils/AppError.js';
+import { ttlCache } from '../../utils/cache.js';
 
 const escapeRegex = (val: string) => val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -53,77 +54,86 @@ export class AcademicProgramService {
     universityId: string,
     filters: ListAcademicProgramsFilters = {}
   ) {
-    const query: Record<string, unknown> = {
-      universityId: new Types.ObjectId(universityId),
+    const loadPrograms = async () => {
+      const query: Record<string, unknown> = {
+        universityId: new Types.ObjectId(universityId),
+      };
+
+      if (filters.level) {
+        query.level = filters.level;
+      }
+
+      if (filters.faculty && filters.faculty.trim()) {
+        query.faculty = new RegExp(`^${escapeRegex(filters.faculty.trim())}$`, 'i');
+      }
+
+      if (filters.status) {
+        query.status = filters.status;
+      }
+
+      if (filters.search && filters.search.trim()) {
+        const pattern = new RegExp(escapeRegex(filters.search.trim()), 'i');
+        query.$or = [{ name: pattern }, { code: pattern }, { faculty: pattern }];
+      }
+
+      const programs = await AcademicProgram.find(query)
+        .sort({ faculty: 1, name: 1 })
+        .exec();
+
+      const programIds = programs.map((p) => p._id);
+      const statsRows =
+        programIds.length > 0
+          ? await SchemeCourse.aggregate<{
+              _id: Types.ObjectId;
+              totalSubjects: number;
+              totalCreditHours: number;
+            }>([
+              {
+                $match: {
+                  universityId: new Types.ObjectId(universityId),
+                  programId: { $in: programIds },
+                },
+              },
+              {
+                $group: {
+                  _id: '$programId',
+                  totalSubjects: { $sum: 1 },
+                  totalCreditHours: { $sum: '$creditHours' },
+                },
+              },
+            ])
+          : [];
+
+      const statsMap = new Map(
+        statsRows.map((row) => [
+          row._id.toString(),
+          {
+            totalSubjects: row.totalSubjects,
+            totalCreditHours: Number(row.totalCreditHours.toFixed(1)),
+          },
+        ])
+      );
+
+      return programs.map((program) => {
+        const json = program.toJSON() as Record<string, unknown>;
+        const stats = statsMap.get(program._id.toString()) ?? {
+          totalSubjects: 0,
+          totalCreditHours: 0,
+        };
+        return {
+          ...json,
+          totalSubjects: stats.totalSubjects,
+          totalCreditHours: stats.totalCreditHours,
+        };
+      });
     };
 
-    if (filters.level) {
-      query.level = filters.level;
+    const isUnfiltered =
+      !filters.level && !filters.faculty?.trim() && !filters.status && !filters.search?.trim();
+    if (isUnfiltered) {
+      return ttlCache.getOrSet(`academicPrograms:${universityId}:all`, 5 * 60 * 1000, loadPrograms);
     }
-
-    if (filters.faculty && filters.faculty.trim()) {
-      query.faculty = new RegExp(`^${escapeRegex(filters.faculty.trim())}$`, 'i');
-    }
-
-    if (filters.status) {
-      query.status = filters.status;
-    }
-
-    if (filters.search && filters.search.trim()) {
-      const pattern = new RegExp(escapeRegex(filters.search.trim()), 'i');
-      query.$or = [{ name: pattern }, { code: pattern }, { faculty: pattern }];
-    }
-
-    const programs = await AcademicProgram.find(query)
-      .sort({ faculty: 1, name: 1 })
-      .exec();
-
-    const programIds = programs.map((p) => p._id);
-    const statsRows =
-      programIds.length > 0
-        ? await SchemeCourse.aggregate<{
-            _id: Types.ObjectId;
-            totalSubjects: number;
-            totalCreditHours: number;
-          }>([
-            {
-              $match: {
-                universityId: new Types.ObjectId(universityId),
-                programId: { $in: programIds },
-              },
-            },
-            {
-              $group: {
-                _id: '$programId',
-                totalSubjects: { $sum: 1 },
-                totalCreditHours: { $sum: '$creditHours' },
-              },
-            },
-          ])
-        : [];
-
-    const statsMap = new Map(
-      statsRows.map((row) => [
-        row._id.toString(),
-        {
-          totalSubjects: row.totalSubjects,
-          totalCreditHours: Number(row.totalCreditHours.toFixed(1)),
-        },
-      ])
-    );
-
-    return programs.map((program) => {
-      const json = program.toJSON() as Record<string, unknown>;
-      const stats = statsMap.get(program._id.toString()) ?? {
-        totalSubjects: 0,
-        totalCreditHours: 0,
-      };
-      return {
-        ...json,
-        totalSubjects: stats.totalSubjects,
-        totalCreditHours: stats.totalCreditHours,
-      };
-    });
+    return loadPrograms();
   }
 
   public static async getProgramScheme(universityId: string, programId: string) {
@@ -131,57 +141,59 @@ export class AcademicProgramService {
       throw new AppError('Invalid academic program ID', 400, 'INVALID_PROGRAM_ID');
     }
 
-    const program = await AcademicProgram.findOne({
-      _id: new Types.ObjectId(programId),
-      universityId: new Types.ObjectId(universityId),
-    });
+    return ttlCache.getOrSet(`academicProgramScheme:${universityId}:${programId}`, 5 * 60 * 1000, async () => {
+      const program = await AcademicProgram.findOne({
+        _id: new Types.ObjectId(programId),
+        universityId: new Types.ObjectId(universityId),
+      });
 
-    if (!program) {
-      throw new AppError('Academic program not found', 404, 'PROGRAM_NOT_FOUND');
-    }
+      if (!program) {
+        throw new AppError('Academic program not found', 404, 'PROGRAM_NOT_FOUND');
+      }
 
-    const courses = await SchemeCourse.find({
-      programId: program._id,
-      universityId: new Types.ObjectId(universityId),
-    })
-      .sort({ semesterNumber: 1, createdAt: 1, courseCode: 1 })
-      .exec();
+      const courses = await SchemeCourse.find({
+        programId: program._id,
+        universityId: new Types.ObjectId(universityId),
+      })
+        .sort({ semesterNumber: 1, createdAt: 1, courseCode: 1 })
+        .exec();
 
-    const maxCourseSemester = courses.reduce(
-      (max, c) => (c.semesterNumber > max ? c.semesterNumber : max),
-      0
-    );
-    const semesterCount = Math.max(program.totalSemesters, maxCourseSemester);
+      const maxCourseSemester = courses.reduce(
+        (max, c) => (c.semesterNumber > max ? c.semesterNumber : max),
+        0
+      );
+      const semesterCount = Math.max(program.totalSemesters, maxCourseSemester);
 
-    const grouped = new Map<number, typeof courses>();
-    for (let sem = 1; sem <= semesterCount; sem++) {
-      grouped.set(sem, []);
-    }
-    for (const course of courses) {
-      const bucket = grouped.get(course.semesterNumber) ?? [];
-      bucket.push(course);
-      grouped.set(course.semesterNumber, bucket);
-    }
+      const grouped = new Map<number, typeof courses>();
+      for (let sem = 1; sem <= semesterCount; sem++) {
+        grouped.set(sem, []);
+      }
+      for (const course of courses) {
+        const bucket = grouped.get(course.semesterNumber) ?? [];
+        bucket.push(course);
+        grouped.set(course.semesterNumber, bucket);
+      }
 
-    const semesters = Array.from(grouped.entries()).map(([semesterNumber, semCourses]) => {
-      const totalCreditHours = semCourses.reduce((sum, c) => sum + c.creditHours, 0);
+      const semesters = Array.from(grouped.entries()).map(([semesterNumber, semCourses]) => {
+        const totalCreditHours = semCourses.reduce((sum, c) => sum + c.creditHours, 0);
+        return {
+          semesterNumber,
+          totalCreditHours: Number(totalCreditHours.toFixed(1)),
+          courses: semCourses.map((c) => c.toJSON()),
+        };
+      });
+
+      const overallCreditHours = Number(
+        semesters.reduce((sum, sem) => sum + sem.totalCreditHours, 0).toFixed(1)
+      );
+
       return {
-        semesterNumber,
-        totalCreditHours: Number(totalCreditHours.toFixed(1)),
-        courses: semCourses.map((c) => c.toJSON()),
+        program: program.toJSON(),
+        semesters,
+        overallCreditHours,
+        totalSubjects: courses.length,
       };
     });
-
-    const overallCreditHours = Number(
-      semesters.reduce((sum, sem) => sum + sem.totalCreditHours, 0).toFixed(1)
-    );
-
-    return {
-      program: program.toJSON(),
-      semesters,
-      overallCreditHours,
-      totalSubjects: courses.length,
-    };
   }
 
   public static async createProgram(
@@ -215,6 +227,8 @@ export class AcademicProgramService {
       totalSemesters: payload.totalSemesters,
       status: payload.status ?? AcademicProgramStatus.ACTIVE,
     });
+
+    ttlCache.del(`academicPrograms:${universityId}:all`);
 
     return {
       ...program.toJSON(),
@@ -293,6 +307,8 @@ export class AcademicProgramService {
     if (payload.status !== undefined) program.status = payload.status;
 
     await program.save();
+    ttlCache.del(`academicPrograms:${universityId}:all`);
+    ttlCache.del(`academicProgramScheme:${universityId}:${programId}`);
     return program.toJSON();
   }
 
@@ -315,6 +331,8 @@ export class AcademicProgramService {
       programId: program._id,
       universityId: uniObjId,
     });
+    ttlCache.del(`academicPrograms:${universityId}:all`);
+    ttlCache.del(`academicProgramScheme:${universityId}:${programId}`);
   }
 
   public static async addCourse(
@@ -368,6 +386,9 @@ export class AcademicProgramService {
       courseTitle: payload.courseTitle.trim(),
       creditHours: payload.creditHours,
     });
+
+    ttlCache.del(`academicPrograms:${universityId}:all`);
+    ttlCache.del(`academicProgramScheme:${universityId}:${programId}`);
 
     return course.toJSON();
   }
@@ -444,6 +465,8 @@ export class AcademicProgramService {
     }
 
     await course.save();
+    ttlCache.del(`academicPrograms:${universityId}:all`);
+    ttlCache.del(`academicProgramScheme:${universityId}:${programId}`);
     return course.toJSON();
   }
 
@@ -465,5 +488,7 @@ export class AcademicProgramService {
     if (!deleted) {
       throw new AppError('Scheme course not found', 404, 'COURSE_NOT_FOUND');
     }
+    ttlCache.del(`academicPrograms:${universityId}:all`);
+    ttlCache.del(`academicProgramScheme:${universityId}:${programId}`);
   }
 }

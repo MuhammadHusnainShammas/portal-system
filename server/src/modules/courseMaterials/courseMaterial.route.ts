@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { CourseMaterialController } from './courseMaterial.controller.js';
 import { authenticateToken, requireRole } from '../../middleware/auth.js';
+import { materialUploadLimiter } from '../../middleware/security.js';
 import { validateRequest } from '../../middleware/requestValidator.js';
 import { UserRole } from '../../constants/roles.js';
 import { createMaterialSchema, updateMaterialSchema } from './courseMaterial.validator.js';
@@ -12,6 +13,7 @@ router.post(
   '/',
   authenticateToken,
   requireRole([UserRole.TEACHER, UserRole.ADMIN]),
+  materialUploadLimiter,
   validateRequest(createMaterialSchema),
   CourseMaterialController.createMaterial
 );

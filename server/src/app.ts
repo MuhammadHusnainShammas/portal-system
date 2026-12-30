@@ -7,12 +7,13 @@ import { ENV } from './config/env.js';
 
 export const createApp = (): Express => {
   const app = express();
+  app.set('trust proxy', 1);
   const { corsMiddleware, helmetMiddleware, rateLimiter } = configureSecurityMiddleware();
 
   // Core Security Middlewares
   app.use(helmetMiddleware);
   app.use(corsMiddleware);
-  app.use(rateLimiter);
+  app.use(ENV.API_PREFIX, rateLimiter);
 
   // Cookie Parser (Required for secure HttpOnly refresh token handling)
   app.use(cookieParser());
