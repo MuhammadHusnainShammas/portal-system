@@ -52,6 +52,9 @@ export const ForumPostEditorPage: React.FC = () => {
     onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ['forumPosts'] });
       queryClient.invalidateQueries({ queryKey: ['forumPost', saved.id] });
+      queryClient.invalidateQueries({ queryKey: ['myTeacherProfile'] });
+      queryClient.invalidateQueries({ queryKey: ['teacherProfileView'] });
+      queryClient.invalidateQueries({ queryKey: ['studentProfile'] });
       navigate(`${basePath}/${saved.id}`);
     },
     onError: (err: any) => {

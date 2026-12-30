@@ -11,10 +11,12 @@ import {
   ChevronRight,
   Crown,
   Eye,
+  FileText,
   Kanban,
   Plus,
   RotateCcw,
   Search,
+  Send,
   Trash2,
   User,
   X,
@@ -25,6 +27,7 @@ import { useAuthStore } from '../../store/useAuthStore.js';
 import {
   BoardTaskPriority,
   BoardTaskStatus,
+  FypPhase,
   IBoardTaskItem,
   IProjectMilestoneItem,
   IProjectWorkspace,
@@ -273,8 +276,19 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuthStore();
 
+  const isFyp2Unlocked = workspace.currentPhase === 'FYP_2';
+  const currentPhase: FypPhase = isFyp2Unlocked ? 'FYP_2' : 'FYP_1';
   const [viewMode, setViewMode] = useState<'BOARD' | 'CALENDAR'>('BOARD');
+  const [selectedPhase, setSelectedPhase] = useState<FypPhase>(currentPhase);
   const [selectedMilestoneId, setSelectedMilestoneId] = useState<string>('');
+
+  useEffect(() => {
+    setSelectedPhase(workspace.currentPhase === 'FYP_2' ? 'FYP_2' : 'FYP_1');
+  }, [workspace.id, workspace.currentPhase]);
+
+  const effectivePhase: FypPhase = isFyp2Unlocked ? selectedPhase : 'FYP_1';
+  const isPhaseHistoryReadOnly = isFyp2Unlocked && effectivePhase === 'FYP_1';
+  const isMilestonesReadOnly = readOnly || isPhaseHistoryReadOnly;
   const [boardSearch, setBoardSearch] = useState('');
   const [assigneeFilter, setAssigneeFilter] = useState('ALL');
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | BoardTaskPriority>('ALL');
@@ -326,12 +340,25 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
       ? workspace.technologies
       : workspace.proposalId?.technologies || [];
 
-  const milestones: IProjectMilestoneItem[] = useMemo(
+  const allMilestones: IProjectMilestoneItem[] = useMemo(
     () =>
       [...(workspace.projectMilestones || [])].sort(
         (a, b) => (a.order || 0) - (b.order || 0)
       ),
     [workspace.projectMilestones]
+  );
+
+  const phaseCounts = useMemo(
+    () => ({
+      FYP_1: allMilestones.filter((m) => (m.phase || 'FYP_1') === 'FYP_1').length,
+      FYP_2: allMilestones.filter((m) => m.phase === 'FYP_2').length,
+    }),
+    [allMilestones]
+  );
+
+  const milestones: IProjectMilestoneItem[] = useMemo(
+    () => allMilestones.filter((m) => (m.phase || 'FYP_1') === effectivePhase),
+    [allMilestones, effectivePhase]
   );
 
   const boardTasks: IBoardTaskItem[] = workspace.boardTasks || [];
@@ -377,7 +404,7 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
 
   const selectedMilestone = milestones[selectedMilestoneIndex] || null;
 
-  // Metrics
+  // Metrics (based on selected FYP phase milestones + board tasks)
   const completedMilestonesCount = milestones.filter(
     (m) => getEffectiveMilestoneStatus(m) === 'COMPLETED'
   ).length;
@@ -421,6 +448,7 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
   };
 
   const handleMilestoneToggleRequest = (milestoneId: string, nextCompleted: boolean) => {
+    if (isMilestonesReadOnly) return;
     if (!nextCompleted) {
       toggleMilestoneMutation.mutate({ milestoneId, completed: false });
       return;
@@ -581,10 +609,19 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
               <span className="rounded-full bg-main/10 px-3 py-1 text-xs font-semibold text-main">
                 {projectCategory}
               </span>
+              <span className="rounded-full border border-border bg-bg px-3 py-1 text-xs font-semibold text-heading">
+                {currentPhase === 'FYP_2' ? 'FYP II (8th Sem)' : 'FYP I (7th Sem)'}
+              </span>
               <span className="rounded-full border border-border bg-bg px-3 py-1 text-xs font-medium text-heading">
                 Supervisor: {workspace.supervisorId?.firstName} {workspace.supervisorId?.lastName}
               </span>
-              {readOnly && (
+              {workspace.status === 'COMPLETED' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-3 py-1 text-xs font-bold text-success">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Completed
+                </span>
+              )}
+              {readOnly && workspace.status !== 'COMPLETED' && (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-main/30 bg-main/5 px-3 py-1 text-xs font-semibold text-main">
                   <Eye className="h-3.5 w-3.5" />
                   Read-Only Supervisor View
@@ -699,42 +736,84 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
           </p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Workspace view switcher"
-          className="inline-flex rounded-xl border border-border bg-bg p-1 self-start sm:self-auto"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'BOARD'}
-            onClick={() => setViewMode('BOARD')}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer',
-              viewMode === 'BOARD'
-                ? 'bg-main text-white shadow-xs'
-                : 'text-text hover:text-heading'
-            )}
-          >
-            <Kanban className="h-3.5 w-3.5" />
-            <span>Milestones / Board View</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          {isFyp2Unlocked && (
+            <div
+              role="tablist"
+              aria-label="FYP Phase Switcher"
+              className="inline-flex rounded-xl border border-border bg-bg p-1"
+            >
+              {(
+                [
+                  { id: 'FYP_1', label: 'FYP I — 7th Semester', count: phaseCounts.FYP_1 },
+                  { id: 'FYP_2', label: 'FYP II — 8th Semester', count: phaseCounts.FYP_2 },
+                ] as const
+              ).map((tab) => {
+                const active = effectivePhase === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSelectedPhase(tab.id)}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer',
+                      active ? 'bg-card text-heading shadow-xs' : 'text-text hover:text-heading'
+                    )}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.5 text-[10px] font-bold',
+                        active ? 'bg-main/15 text-main' : 'bg-card text-text'
+                      )}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'CALENDAR'}
-            onClick={() => setViewMode('CALENDAR')}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer',
-              viewMode === 'CALENDAR'
-                ? 'bg-main text-white shadow-xs'
-                : 'text-text hover:text-heading'
-            )}
+          <div
+            role="tablist"
+            aria-label="Workspace view switcher"
+            className="inline-flex rounded-xl border border-border bg-bg p-1"
           >
-            <CalendarDays className="h-3.5 w-3.5" />
-            <span>Calendar View</span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'BOARD'}
+              onClick={() => setViewMode('BOARD')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer',
+                viewMode === 'BOARD'
+                  ? 'bg-main text-white shadow-xs'
+                  : 'text-text hover:text-heading'
+              )}
+            >
+              <Kanban className="h-3.5 w-3.5" />
+              <span>Milestones / Board View</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'CALENDAR'}
+              onClick={() => setViewMode('CALENDAR')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer',
+                viewMode === 'CALENDAR'
+                  ? 'bg-main text-white shadow-xs'
+                  : 'text-text hover:text-heading'
+              )}
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+              <span>Calendar View</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -743,6 +822,7 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
           milestones={milestones}
           tasks={boardTasks}
           readOnly={readOnly}
+          milestonesReadOnly={isMilestonesReadOnly}
           isTogglingMilestone={toggleMilestoneMutation.isPending}
           onToggleMilestone={handleMilestoneToggleRequest}
           onEditTask={openEditTask}
@@ -755,12 +835,15 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
               <div>
                 <h2 className="text-base font-bold text-heading">Project Milestones</h2>
                 <p className="text-xs text-text">
-                  Global FYP stages managed by university administration
-                  {readOnly ? '.' : ' — click a stage to inspect or mark it as done.'}
+                  {isPhaseHistoryReadOnly
+                    ? 'FYP I (7th Semester) — completed semester history (read-only).'
+                    : `Global FYP stages managed by university administration${
+                        readOnly ? '.' : ' — click a stage to inspect or mark it as done.'
+                      }`}
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
                 <div className="hidden sm:flex items-center gap-3 text-[11px]">
                   <span className="inline-flex items-center gap-1 font-medium text-success">
                     <span className="h-2 w-2 rounded-full bg-success" />
@@ -780,7 +863,7 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
                   </span>
                 </div>
 
-                <span className="rounded-full bg-bg px-3 py-1 text-xs font-semibold text-heading">
+                <span className="rounded-full bg-bg px-3 py-1 text-xs font-semibold text-heading whitespace-nowrap">
                   {completedMilestonesCount} of {milestones.length} completed
                 </span>
               </div>
@@ -922,6 +1005,18 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
                                 Completed {formatDateShort(selectedMilestone.completedAt)}
                               </span>
                             )}
+                            {selectedMilestone.templateRef && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-main/10 px-2.5 py-0.5 text-[11px] font-semibold text-main">
+                                <FileText className="h-3 w-3" />
+                                {selectedMilestone.templateRef}
+                              </span>
+                            )}
+                            {selectedMilestone.submitTo && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] font-medium text-heading">
+                                <Send className="h-3 w-3 text-main" />
+                                Submit to: {selectedMilestone.submitTo}
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-text leading-relaxed">
                             {selectedMilestone.description ||
@@ -929,7 +1024,7 @@ export const SharedProjectWorkspace: React.FC<SharedProjectWorkspaceProps> = ({
                           </p>
                         </div>
 
-                        {!readOnly && (
+                        {!isMilestonesReadOnly && (
                           <div className="shrink-0">
                             <button
                               type="button"

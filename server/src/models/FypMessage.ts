@@ -77,7 +77,7 @@ const FypMessageSchema = new Schema<IFypMessage>(
       type: String,
       trim: true,
       default: '',
-      maxlength: 4000,
+      maxlength: 16000, // Accommodates AES-256-GCM encrypted envelope of up to 4000-char plaintext
     },
     attachments: {
       type: [FypMessageAttachmentSchema],

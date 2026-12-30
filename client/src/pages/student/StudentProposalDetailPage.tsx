@@ -4,12 +4,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, UserPlus } from 'lucide-react';
 import { proposalService } from '../../services/proposalService.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
+import { isStudentSemester7 } from '../../utils/studentSemester.js';
 import { ProposalDetailView } from '../../components/shared/ProposalDetailView.js';
 
 export const StudentProposalDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuthStore();
+  const isSemester7 = isStudentSemester7(currentUser);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const { data: proposal, isLoading, isError } = useQuery({
@@ -89,11 +91,12 @@ export const StudentProposalDetailPage: React.FC = () => {
           </button>
           <button
             type="button"
-            disabled={respondInviteMutation.isPending}
+            disabled={!isSemester7 || respondInviteMutation.isPending}
+            title={!isSemester7 ? 'Only 7th Semester students can accept FYP team invitations' : undefined}
             onClick={() =>
               respondInviteMutation.mutate({ proposalId: proposal.id, decision: 'ACCEPT' })
             }
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-main px-4 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-main px-4 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
           >
             <UserPlus className="h-3.5 w-3.5" />
             <span>Accept Invite</span>
@@ -104,7 +107,7 @@ export const StudentProposalDetailPage: React.FC = () => {
   ) : null;
 
   const topRightAction =
-    proposal && isCreator && proposal.status === 'REVISION_REQUESTED' ? (
+    proposal && isCreator && proposal.status === 'REVISION_REQUESTED' && isSemester7 ? (
       <Link
         to={`/student/proposals/${proposal.id}/edit`}
         className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-main px-4 text-xs font-semibold text-white hover:bg-main-hover"

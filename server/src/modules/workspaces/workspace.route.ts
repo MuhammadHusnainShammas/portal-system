@@ -10,6 +10,7 @@ import {
   createMeetingSchema,
   updateMeetingSchema,
   updateWorkspaceStatusSchema,
+  updateWorkspacePhaseSchema,
   createMilestoneTemplateSchema,
   updateMilestoneTemplateSchema,
   reorderMilestoneTemplatesSchema,
@@ -142,6 +143,14 @@ router.patch(
   requireRole([UserRole.TEACHER, UserRole.ADMIN]),
   validateRequest(updateWorkspaceStatusSchema),
   WorkspaceController.updateWorkspaceStatus
+);
+
+router.patch(
+  '/:id/phase',
+  authenticateToken,
+  requireRole([UserRole.ADMIN]),
+  validateRequest(updateWorkspacePhaseSchema),
+  WorkspaceController.updateWorkspacePhase
 );
 
 // --- Shared FYP Project Milestones Toggle & Kanban Board (STUDENT ONLY for mutations) ---

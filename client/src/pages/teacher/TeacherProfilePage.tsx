@@ -68,7 +68,7 @@ export const TeacherProfilePage: React.FC = () => {
     linkedInUrl: '',
     googleScholarUrl: '',
     orcidId: '',
-    profileVisibility: 'CAMPUS_ONLY' as ProfileVisibility,
+    profileVisibility: 'PUBLIC' as ProfileVisibility,
   });
 
   const [qualifications, setQualifications] = useState<AcademicQualification[]>([]);
@@ -86,7 +86,9 @@ export const TeacherProfilePage: React.FC = () => {
       setFormData({
         departmentId: typeof existingProfile.departmentId === 'object' ? existingProfile.departmentId.id || (existingProfile.departmentId as any)._id : existingProfile.departmentId || '',
         designation: existingProfile.designation || '',
-        employeeId: existingProfile.employeeId || '',
+        employeeId: existingProfile.employeeId
+          ? (existingProfile.employeeId.match(/(\d{5})$/)?.[1] || existingProfile.employeeId)
+          : '',
         professionalSummary: existingProfile.professionalSummary || '',
         yearsOfExperience: existingProfile.yearsOfExperience || 0,
         employmentType: existingProfile.employmentType || 'FULL_TIME',
@@ -98,7 +100,8 @@ export const TeacherProfilePage: React.FC = () => {
         linkedInUrl: existingProfile.linkedInUrl || '',
         googleScholarUrl: existingProfile.googleScholarUrl || '',
         orcidId: existingProfile.orcidId || '',
-        profileVisibility: existingProfile.profileVisibility || 'CAMPUS_ONLY',
+        profileVisibility:
+          existingProfile.profileVisibility === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC',
       });
       setQualifications(existingProfile.academicQualifications || []);
     }
@@ -120,6 +123,7 @@ export const TeacherProfilePage: React.FC = () => {
       setSuccessMessage('Faculty profile saved successfully!');
       setErrorMessage(null);
       queryClient.invalidateQueries({ queryKey: ['myTeacherProfile'] });
+      queryClient.invalidateQueries({ queryKey: ['teacherProfileView'] });
       authService
         .getMe()
         .then(({ user: freshUser }) => {
@@ -274,11 +278,11 @@ export const TeacherProfilePage: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <Link to="/teacher/dashboard" className="text-slate-500 hover:text-slate-700">
+            <Link to="/teacher/profile" className="text-slate-500 hover:text-slate-700">
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <h1 className="text-2xl font-black text-slate-800 tracking-tight">
-              Faculty Profile & Qualifications
+              Faculty Profile &amp; Qualifications
             </h1>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -364,19 +368,28 @@ export const TeacherProfilePage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Employee / Faculty ID *
+                Employee / Faculty ID (5 Digits) *
               </label>
               <input
                 type="text"
+                inputMode="numeric"
+                maxLength={5}
                 required
                 disabled={!!existingProfile}
-                placeholder="e.g. FAC-CS-042"
+                placeholder="e.g. 12345"
                 value={formData.employeeId}
-                onChange={(e) => setFormData({ ...formData, employeeId: e.target.value.toUpperCase() })}
-                className="w-full text-xs rounded-lg border border-slate-300 p-2.5 uppercase font-mono disabled:bg-slate-100 disabled:text-slate-500"
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    employeeId: e.target.value.replace(/\D/g, '').slice(0, 5),
+                  })
+                }
+                className="w-full text-xs rounded-lg border border-slate-300 p-2.5 font-mono disabled:bg-slate-100 disabled:text-slate-500"
               />
-              {existingProfile && (
+              {existingProfile ? (
                 <span className="text-[10px] text-slate-400">Employee ID is locked to prevent administrative desynchronization.</span>
+              ) : (
+                <span className="text-[10px] text-slate-400">Enter your 5-digit numeric Employee ID (e.g., 12345).</span>
               )}
             </div>
 
@@ -419,9 +432,8 @@ export const TeacherProfilePage: React.FC = () => {
                 onChange={(e) => setFormData({ ...formData, profileVisibility: e.target.value as ProfileVisibility })}
                 className="w-full text-xs rounded-lg border border-slate-300 p-2.5 bg-white"
               >
-                <option value="CAMPUS_ONLY">Campus Only (Students & Faculty)</option>
-                <option value="PUBLIC">Public (Open Directory)</option>
-                <option value="PRIVATE">Private (Restricted)</option>
+                <option value="PUBLIC">Public (Visible on Profile &amp; Directory)</option>
+                <option value="PRIVATE">Private (Hide Bio, Contact Info &amp; Forum Posts)</option>
               </select>
             </div>
 
@@ -617,7 +629,7 @@ export const TeacherProfilePage: React.FC = () => {
 
         {/* Submit Button */}
         <div className="flex justify-end gap-3">
-          <Link to="/teacher/dashboard">
+          <Link to="/teacher/profile">
             <Button type="button" variant="outline" className="text-xs">
               Cancel
             </Button>
@@ -625,7 +637,7 @@ export const TeacherProfilePage: React.FC = () => {
           <Button
             type="submit"
             disabled={saveMutation.isPending}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs"
+            className="bg-blue-600 hover:bg-blue-700 text-white text-xs"
           >
             <Save className="h-4 w-4 mr-1.5" />
             {saveMutation.isPending ? 'Saving...' : 'Save Faculty Profile'}

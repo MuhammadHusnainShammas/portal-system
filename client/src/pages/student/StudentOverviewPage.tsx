@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore.js';
+import { isStudentSemester7 } from '../../utils/studentSemester.js';
 import { proposalService } from '../../services/proposalService.js';
 import { workspaceService } from '../../services/workspaceService.js';
 import { lmsService } from '../../services/lmsService.js';
@@ -99,7 +100,10 @@ export const StudentOverviewPage: React.FC = () => {
   );
 
   const isEligibleForFyp =
-    !isInActiveProject && user?.isApproved !== false && user?.status === 'ACTIVE';
+    !isInActiveProject &&
+    user?.isApproved !== false &&
+    user?.status === 'ACTIVE' &&
+    isStudentSemester7(user);
 
   const isCheckingHeaderAction = isLoadingWorkspace || isLoadingProposals;
 

@@ -178,7 +178,7 @@ export const SupervisorDirectoryAdminPage: React.FC = () => {
           className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-main px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-main-hover cursor-pointer"
         >
           <Plus className="h-4 w-4" />
-          <span>+ Add Supervisor</span>
+          <span>Add Supervisor</span>
         </button>
       </div>
 
@@ -245,7 +245,7 @@ export const SupervisorDirectoryAdminPage: React.FC = () => {
                 ) : supervisors.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-10 text-center text-text">
-                      No supervisors designated yet. Click <strong className="text-heading">+ Add Supervisor</strong> to assign an approved faculty member.
+                      No supervisors designated yet. Click <strong className="text-heading">Add Supervisor</strong> to assign an approved faculty member.
                     </td>
                   </tr>
                 ) : (

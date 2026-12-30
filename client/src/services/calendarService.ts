@@ -5,15 +5,21 @@ import {
   CreateCalendarEventPayload,
   UpdateCalendarEventPayload,
   MonthEventsResponse,
+  CalendarAudience,
 } from '../types/calendar.js';
 
 export const calendarService = {
   /**
    * Fetch unified calendar items for a specific month (1-12)
    */
-  async getEventsForMonth(year: number, month: number): Promise<MonthEventsResponse> {
+  async getEventsForMonth(
+    year: number,
+    month: number,
+    audience?: CalendarAudience
+  ): Promise<MonthEventsResponse> {
     const response = await apiClient.get<ApiResponse<MonthEventsResponse>>(
-      `/calendar/events/month/${year}/${month}`
+      `/calendar/events/month/${year}/${month}`,
+      audience ? { params: { audience } } : undefined
     );
     return response.data.data!;
   },
@@ -23,6 +29,7 @@ export const calendarService = {
    */
   async getEvents(params?: {
     eventType?: string;
+    audience?: CalendarAudience;
     isCompleted?: boolean;
     startDate?: string;
     endDate?: string;

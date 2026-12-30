@@ -9,6 +9,12 @@ export interface AppError extends Error {
   isOperational?: boolean;
 }
 
+const isLocalRequest = (req: Request): boolean => {
+  if (req.headers['x-forwarded-host']) return false;
+  const host = (req.hostname || '').toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+};
+
 export const errorHandler = (
   err: any,
   req: Request,
@@ -31,15 +37,15 @@ export const errorHandler = (
     }
   }
 
+  const exposeLocalStack = ENV.NODE_ENV === 'development' && isLocalRequest(req);
+
   logger.error(`[Unhandled Error] ${req.method} ${req.originalUrl} - ${message}`, {
     stack: ENV.NODE_ENV === 'development' ? err.stack : undefined,
     errorCode,
     statusCode,
   });
 
-  const responseErrors = ENV.NODE_ENV === 'development' && err.stack
-    ? [{ message: err.stack }]
-    : undefined;
+  const responseErrors = exposeLocalStack && err.stack ? [{ message: err.stack }] : undefined;
 
   ApiResponse.error(res, message, statusCode, responseErrors, errorCode);
 };

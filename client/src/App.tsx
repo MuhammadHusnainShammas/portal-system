@@ -15,8 +15,8 @@ import { AdminOverviewPage } from './pages/admin/AdminOverviewPage.js';
 import { UserManagementPage } from './pages/admin/UserManagementPage.js';
 import { SemesterManagementPage } from './pages/admin/SemesterManagementPage.js';
 import { TeacherProfilePage } from './pages/teacher/TeacherProfilePage.js';
+import { TeacherProfileViewPage } from './pages/teacher/TeacherProfileViewPage.js';
 import { TeacherResearchPage } from './pages/teacher/TeacherResearchPage.js';
-import { SupervisorSettingsPage } from './pages/teacher/SupervisorSettingsPage.js';
 import { TeacherDirectoryAdminPage } from './pages/admin/TeacherDirectoryAdminPage.js';
 import { PublicationVerificationAdminPage } from './pages/admin/PublicationVerificationAdminPage.js';
 import { SupervisorDirectoryAdminPage } from './pages/admin/SupervisorDirectoryAdminPage.js';
@@ -395,6 +395,14 @@ export const App: React.FC = () => {
               }
             />
             <Route
+              path="teachers/:id"
+              element={
+                <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER', 'ADMIN']}>
+                  <TeacherProfileViewPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="teacher/students/:id"
               element={
                 <ProtectedRoute allowedRoles={['TEACHER', 'ADMIN']}>
@@ -424,6 +432,14 @@ export const App: React.FC = () => {
               path="teacher/profile"
               element={
                 <ProtectedRoute allowedRoles={['TEACHER']}>
+                  <TeacherProfileViewPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="teacher/profile/edit"
+              element={
+                <ProtectedRoute allowedRoles={['TEACHER']}>
                   <TeacherProfilePage />
                 </ProtectedRoute>
               }
@@ -440,7 +456,7 @@ export const App: React.FC = () => {
               path="teacher/supervisor-intake"
               element={
                 <ProtectedRoute allowedRoles={['TEACHER']}>
-                  <SupervisorSettingsPage />
+                  <Navigate to="/teacher/dashboard" replace />
                 </ProtectedRoute>
               }
             />

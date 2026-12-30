@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { CalendarService } from './calendar.service.js';
+import { CalendarAudience } from '../../models/CalendarEvent.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
 
 export class CalendarController {
@@ -7,7 +8,8 @@ export class CalendarController {
     try {
       const universityId = req.user!.universityId;
       const userId = req.user!.userId;
-      const event = await CalendarService.createEvent(universityId, userId, req.body);
+      const userRole = req.user!.role;
+      const event = await CalendarService.createEvent(universityId, userId, userRole, req.body);
       ApiResponse.created(res, 'Calendar event created successfully', { event });
     } catch (error) {
       next(error);
@@ -18,7 +20,8 @@ export class CalendarController {
     try {
       const universityId = req.user!.universityId;
       const userId = req.user!.userId;
-      const events = await CalendarService.getEvents(universityId, userId, req.query as any);
+      const userRole = req.user!.role;
+      const events = await CalendarService.getEvents(universityId, userId, userRole, req.query as any);
       ApiResponse.success(res, 'Calendar events retrieved successfully', { events });
     } catch (error) {
       next(error);
@@ -32,13 +35,15 @@ export class CalendarController {
       const userRole = req.user!.role;
       const year = parseInt(req.params.year, 10);
       const month = parseInt(req.params.month, 10);
+      const audience = req.query.audience as CalendarAudience | undefined;
 
       const items = await CalendarService.getEventsForMonth(
         universityId,
         userId,
         userRole,
         year,
-        month
+        month,
+        audience
       );
       ApiResponse.success(res, `Month calendar events for ${year}-${month} retrieved`, {
         events: items,
@@ -65,7 +70,14 @@ export class CalendarController {
     try {
       const universityId = req.user!.universityId;
       const userId = req.user!.userId;
-      const event = await CalendarService.updateEvent(universityId, userId, req.params.id, req.body);
+      const userRole = req.user!.role;
+      const event = await CalendarService.updateEvent(
+        universityId,
+        userId,
+        userRole,
+        req.params.id,
+        req.body
+      );
       ApiResponse.success(res, 'Calendar event updated successfully', { event });
     } catch (error) {
       next(error);

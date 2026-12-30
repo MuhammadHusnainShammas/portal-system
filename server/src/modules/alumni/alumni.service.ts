@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import { AlumniProfile, IAlumniProfile } from '../../models/AlumniProfile.js';
 import { User } from '../../models/User.js';
+import { AccountStatus } from '../../constants/roles.js';
 import { UpsertAlumniProfileInput, QueryAlumniInput } from './alumni.validator.js';
 
 export class AlumniService {
@@ -34,7 +35,14 @@ export class AlumniService {
       profile.degreeCompleted = input.degreeCompleted;
       profile.currentCompany = input.currentCompany;
       profile.currentRole = input.currentRole;
+      profile.city = input.city || undefined;
       profile.linkedInUrl = input.linkedInUrl || undefined;
+      profile.githubUrl = input.githubUrl || undefined;
+      profile.portfolioUrl = input.portfolioUrl || undefined;
+      profile.isAvailableForMentorship =
+        input.isAvailableForMentorship !== undefined
+          ? input.isAvailableForMentorship
+          : profile.isAvailableForMentorship;
       profile.isPublic = input.isPublic !== undefined ? input.isPublic : profile.isPublic;
       profile.bio = input.bio;
       profile.skills = input.skills || profile.skills;
@@ -47,14 +55,18 @@ export class AlumniService {
         degreeCompleted: input.degreeCompleted,
         currentCompany: input.currentCompany,
         currentRole: input.currentRole,
+        city: input.city || undefined,
         linkedInUrl: input.linkedInUrl || undefined,
+        githubUrl: input.githubUrl || undefined,
+        portfolioUrl: input.portfolioUrl || undefined,
+        isAvailableForMentorship: input.isAvailableForMentorship ?? false,
         isPublic: input.isPublic !== undefined ? input.isPublic : true,
         bio: input.bio,
         skills: input.skills || [],
       });
     }
 
-    await profile.populate('studentId', 'firstName lastName email identifier');
+    await profile.populate('studentId', 'firstName lastName email identifier avatarUrl status isProfilePublic');
     return profile;
   }
 
@@ -65,43 +77,84 @@ export class AlumniService {
     const profile = await AlumniProfile.findOne({
       studentId: new Types.ObjectId(studentId),
       universityId: new Types.ObjectId(universityId),
-    }).populate('studentId', 'firstName lastName email identifier');
+    }).populate('studentId', 'firstName lastName email identifier avatarUrl status isProfilePublic');
 
     return profile;
   }
 
   /**
-   * List public alumni directory with search, company, and graduation year filters
+   * List public graduated alumni directory (strictly excludes active/present students)
    */
   static async listPublicDirectory(
     universityId: string,
     query: QueryAlumniInput
   ): Promise<{
     alumni: IAlumniProfile[];
+    availableCohortYears: number[];
     total: number;
     page: number;
     totalPages: number;
   }> {
-    const filter: any = {
-      universityId: new Types.ObjectId(universityId),
+    const uniObjId = new Types.ObjectId(universityId);
+
+    // Strictly allow only GRADUATED accounts whose user profile is public
+    const graduatedUsers = await User.find({
+      universityId: uniObjId,
+      status: AccountStatus.GRADUATED,
+      isProfilePublic: { $ne: false },
+    })
+      .select('_id firstName lastName')
+      .lean();
+
+    const graduatedUserIds = graduatedUsers.map((u) => u._id);
+    if (graduatedUserIds.length === 0) {
+      return {
+        alumni: [],
+        availableCohortYears: [],
+        total: 0,
+        page: query.page || 1,
+        totalPages: 1,
+      };
+    }
+
+    const baseGraduatedFilter = {
+      universityId: uniObjId,
       isPublic: true,
+      studentId: { $in: graduatedUserIds },
     };
+
+    const filter: any = { ...baseGraduatedFilter };
 
     if (query.graduationYear) {
       filter.graduationYear = query.graduationYear;
     }
 
     if (query.company) {
-      filter.currentCompany = new RegExp(query.company, 'i');
+      filter.currentCompany = new RegExp(query.company.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     }
 
-    if (query.search) {
-      const searchRegex = new RegExp(query.search, 'i');
+    if (query.search && query.search.trim()) {
+      const escaped = query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(escaped, 'i');
+
+      const matchingUserIds = graduatedUsers
+        .filter((u) => {
+          const fullName = `${u.firstName || ''} ${u.lastName || ''}`.trim();
+          return (
+            searchRegex.test(u.firstName || '') ||
+            searchRegex.test(u.lastName || '') ||
+            searchRegex.test(fullName)
+          );
+        })
+        .map((u) => u._id);
+
       filter.$or = [
         { currentCompany: searchRegex },
         { currentRole: searchRegex },
         { degreeCompleted: searchRegex },
+        { city: searchRegex },
         { skills: { $in: [searchRegex] } },
+        ...(matchingUserIds.length > 0 ? [{ studentId: { $in: matchingUserIds } }] : []),
       ];
     }
 
@@ -109,17 +162,24 @@ export class AlumniService {
     const limit = query.limit || 20;
     const skip = (page - 1) * limit;
 
-    const [alumni, total] = await Promise.all([
+    const [alumni, total, distinctYears] = await Promise.all([
       AlumniProfile.find(filter)
-        .populate('studentId', 'firstName lastName email identifier')
+        .populate('studentId', 'firstName lastName email identifier avatarUrl status isProfilePublic')
         .sort({ graduationYear: -1, createdAt: -1 })
         .skip(skip)
         .limit(limit),
       AlumniProfile.countDocuments(filter),
+      AlumniProfile.distinct('graduationYear', baseGraduatedFilter),
     ]);
+
+    const availableCohortYears = (distinctYears as number[])
+      .map((y) => Number(y))
+      .filter((y) => !Number.isNaN(y))
+      .sort((a, b) => b - a);
 
     return {
       alumni,
+      availableCohortYears,
       total,
       page,
       totalPages: Math.ceil(total / limit) || 1,
@@ -127,15 +187,22 @@ export class AlumniService {
   }
 
   /**
-   * Get specific alumni profile by ID
+   * Get specific alumni profile by ID (enforces GRADUATED + public visibility)
    */
   static async getAlumniById(universityId: string, id: string): Promise<IAlumniProfile> {
     const profile = await AlumniProfile.findOne({
       _id: new Types.ObjectId(id),
       universityId: new Types.ObjectId(universityId),
-    }).populate('studentId', 'firstName lastName email identifier');
+      isPublic: true,
+    }).populate('studentId', 'firstName lastName email identifier avatarUrl status isProfilePublic');
 
-    if (!profile) {
+    const linkedUser = profile?.studentId as any;
+    if (
+      !profile ||
+      !linkedUser ||
+      linkedUser.status !== AccountStatus.GRADUATED ||
+      linkedUser.isProfilePublic === false
+    ) {
       const error: any = new Error('Alumni profile not found');
       error.statusCode = 404;
       error.code = 'ALUMNI_NOT_FOUND';

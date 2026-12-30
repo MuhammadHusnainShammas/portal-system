@@ -6,6 +6,7 @@ export enum WorkspaceStatus {
   ON_HOLD = 'ON_HOLD',
 }
 
+export type FypWorkspacePhase = 'FYP_1' | 'FYP_2';
 export type ProjectMilestoneStatus = 'COMPLETED' | 'PENDING' | 'OVERDUE';
 export type BoardTaskStatus = 'TODO' | 'IN_PROGRESS' | 'UNDER_REVIEW' | 'COMPLETED';
 export type BoardTaskPriority = 'HIGH' | 'MEDIUM' | 'LOW';
@@ -45,6 +46,10 @@ export interface IProjectWorkspace extends Document {
   technologies: string[];
   completedMilestones: ICompletedMilestoneEntry[];
   boardTasks: IBoardTaskItem[];
+  currentPhase: FypWorkspacePhase;
+  fyp1CompletedByAdmin: boolean;
+  fyp1ApprovedAt?: Date;
+  fyp1ApprovedBy?: Types.ObjectId;
   status: WorkspaceStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -173,6 +178,23 @@ const ProjectWorkspaceSchema = new Schema<IProjectWorkspace>(
     boardTasks: {
       type: [BoardTaskSubSchema],
       default: [],
+    },
+    currentPhase: {
+      type: String,
+      enum: ['FYP_1', 'FYP_2'],
+      default: 'FYP_1',
+      index: true,
+    },
+    fyp1CompletedByAdmin: {
+      type: Boolean,
+      default: false,
+    },
+    fyp1ApprovedAt: {
+      type: Date,
+    },
+    fyp1ApprovedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
     },
     status: {
       type: String,

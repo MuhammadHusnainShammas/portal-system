@@ -26,6 +26,9 @@ export interface InviteStudentOption {
   lastName: string;
   email: string;
   identifier?: string;
+  semesterLabel?: string;
+  currentSemester?: number | null;
+  isEligibleSemester7?: boolean;
   isBusyInActiveFyp: boolean;
 }
 
@@ -66,6 +69,10 @@ export const userService = {
       throw new Error(res.data.message || 'Failed to approve user');
     }
     return res.data.data.user;
+  },
+
+  rejectUser: async (id: string): Promise<void> => {
+    await apiClient.patch(`/users/${id}/reject`);
   },
 
   deleteUser: async (id: string): Promise<void> => {

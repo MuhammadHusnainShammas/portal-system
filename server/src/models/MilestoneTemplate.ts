@@ -1,10 +1,15 @@
 import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 
+export type FypMilestonePhase = 'FYP_1' | 'FYP_2';
+
 export interface IMilestoneTemplate extends Document {
   _id: Types.ObjectId;
   universityId: Types.ObjectId;
+  phase: FypMilestonePhase;
   title: string;
   description?: string;
+  submitTo?: string;
+  templateRef?: string;
   dueDate: Date;
   order: number;
   isActive: boolean;
@@ -21,6 +26,13 @@ const MilestoneTemplateSchema = new Schema<IMilestoneTemplate>(
       required: [true, 'University reference is required'],
       index: true,
     },
+    phase: {
+      type: String,
+      enum: ['FYP_1', 'FYP_2'],
+      required: true,
+      default: 'FYP_1',
+      index: true,
+    },
     title: {
       type: String,
       required: [true, 'Milestone title is required'],
@@ -32,6 +44,18 @@ const MilestoneTemplateSchema = new Schema<IMilestoneTemplate>(
       type: String,
       trim: true,
       maxlength: [1000, 'Description cannot exceed 1000 characters'],
+      default: '',
+    },
+    submitTo: {
+      type: String,
+      trim: true,
+      maxlength: [180, 'Submit To cannot exceed 180 characters'],
+      default: '',
+    },
+    templateRef: {
+      type: String,
+      trim: true,
+      maxlength: [120, 'Template Reference cannot exceed 120 characters'],
       default: '',
     },
     dueDate: {
@@ -74,7 +98,7 @@ const MilestoneTemplateSchema = new Schema<IMilestoneTemplate>(
   }
 );
 
-MilestoneTemplateSchema.index({ universityId: 1, isActive: 1, order: 1, dueDate: 1 });
+MilestoneTemplateSchema.index({ universityId: 1, phase: 1, isActive: 1, order: 1, dueDate: 1 });
 
 export const MilestoneTemplate: Model<IMilestoneTemplate> =
   mongoose.models.MilestoneTemplate ||

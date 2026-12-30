@@ -14,7 +14,6 @@ export enum EmploymentType {
 
 export enum ProfileVisibility {
   PUBLIC = 'PUBLIC',
-  CAMPUS_ONLY = 'CAMPUS_ONLY',
   PRIVATE = 'PRIVATE',
 }
 

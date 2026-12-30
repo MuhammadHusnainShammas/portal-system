@@ -7,6 +7,7 @@ import {
   FolderGit2,
   GraduationCap,
   Lightbulb,
+  MessagesSquare,
   UserCheck2,
   UserCog,
 } from 'lucide-react';
@@ -59,7 +60,7 @@ export const TeacherOverviewPage: React.FC = () => {
                 Review Proposals
               </Button>
             </Link>
-            <Link to="/teacher/profile">
+            <Link to="/teacher/profile/edit">
               <Button size="sm" variant="outline" className="text-xs gap-1.5">
                 <UserCog className="h-3.5 w-3.5" />
                 Update Profile
@@ -77,7 +78,7 @@ export const TeacherOverviewPage: React.FC = () => {
           icon={GraduationCap}
           tone="emerald"
           meta="Degrees listed"
-          to="/teacher/profile"
+          to="/teacher/profile/edit"
           linkLabel="Manage"
           isLoading={isLoading}
         />
@@ -112,8 +113,8 @@ export const TeacherOverviewPage: React.FC = () => {
           icon={UserCheck2}
           tone="purple"
           meta={supervisor?.isAvailableForSupervision ? `${openSlots} slots open` : 'Intake closed'}
-          to="/teacher/supervisor-intake"
-          linkLabel="Settings"
+          to="/teacher/projects"
+          linkLabel="Projects"
           isLoading={isLoading}
         />
       </div>
@@ -149,12 +150,13 @@ export const TeacherOverviewPage: React.FC = () => {
             linkState={{ tab: 'publications' }}
           />
           <DashboardActionCard
-            title="Supervisor Intake"
-            description="Configure FYP supervision availability, slots, and topics."
-            icon={UserCheck2}
+            title="Forum"
+            description="Join campus discussions, answer student questions, and share updates."
+            icon={MessagesSquare}
             tone="purple"
-            stat={supervisor?.isAvailableForSupervision ? `${openSlots} open` : 'Closed'}
-            to="/teacher/supervisor-intake"
+            stat="Community"
+            actionLabel="Open"
+            to="/teacher/forum"
           />
           <DashboardActionCard
             title="FYP Proposals"

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ArrowRight, MessageSquare } from 'lucide-react';
@@ -51,6 +51,7 @@ export const FypChatsPage: React.FC = () => {
   const [sendingConvIds, setSendingConvIds] = useState<Record<string, boolean>>({});
   const [groupInfoOpen, setGroupInfoOpen] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const hasConnectedOnceRef = useRef(false);
 
   const {
     data: fetchedConversations = [],
@@ -240,9 +241,12 @@ export const FypChatsPage: React.FC = () => {
       const updated = payload?.conversation;
       if (!updated) return;
 
+      socketClient.joinConversation(updated.id);
+
       setLiveConversations((prev) => {
         const idx = prev.findIndex((c) => c.id === updated.id);
         if (idx === -1) {
+          void queryClient.invalidateQueries({ queryKey: ['fypChatConversations'] });
           return [updated, ...prev];
         }
         const existing = prev[idx];
@@ -301,18 +305,32 @@ export const FypChatsPage: React.FC = () => {
       );
     };
 
+    const handleReconnectSync = () => {
+      if (!hasConnectedOnceRef.current) {
+        hasConnectedOnceRef.current = true;
+        return;
+      }
+      if (selectedId) {
+        socketClient.joinConversation(selectedId);
+        void loadMessagesForConversation(selectedId);
+      }
+      void queryClient.invalidateQueries({ queryKey: ['fypChatConversations'] });
+    };
+
+    sock.on('connect', handleReconnectSync);
     sock.on('fyp_chat:message', handleIncomingMessage);
     sock.on('fyp_chat:conversation_updated', handleConversationUpdated);
     sock.on('fyp_chat:conversation_deleted', handleConversationDeleted);
     sock.on('fyp_chat:read', handleReadReceipt);
 
     return () => {
+      sock.off('connect', handleReconnectSync);
       sock.off('fyp_chat:message', handleIncomingMessage);
       sock.off('fyp_chat:conversation_updated', handleConversationUpdated);
       sock.off('fyp_chat:conversation_deleted', handleConversationDeleted);
       sock.off('fyp_chat:read', handleReadReceipt);
     };
-  }, [accessToken, user, selectedId, currentUserId, queryClient]);
+  }, [accessToken, user, selectedId, currentUserId, queryClient, loadMessagesForConversation]);
 
   const handleSelectConversation = (convId: string) => {
     setSelectedId(convId);

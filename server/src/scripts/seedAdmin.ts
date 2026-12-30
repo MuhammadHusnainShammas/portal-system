@@ -151,7 +151,7 @@ export const seedInitialAdminAndUniversity = async () => {
       role: UserRole.TEACHER,
       firstName: 'Dr. Ayesha',
       lastName: 'Malik',
-      identifier: 'FAC-CS-012',
+      identifier: '10012',
       status: AccountStatus.ACTIVE,
       isEmailVerified: true,
       isApproved: true,
@@ -307,7 +307,7 @@ export const seedInitialAdminAndUniversity = async () => {
       universityId: university._id,
       departmentId: deptCS._id,
       designation: 'Associate Professor',
-      employeeId: 'FAC-CS-012',
+      employeeId: '10012',
       professionalSummary:
         'Experienced academic researcher specializing in Artificial Intelligence, Deep Learning, and Biomedical Image Processing. Over 10 years of mentoring undergraduate and graduate research thesis projects.',
       yearsOfExperience: 11,
@@ -318,7 +318,7 @@ export const seedInitialAdminAndUniversity = async () => {
       contactNumber: '+92-51-9085-2144',
       personalWebsite: 'https://faculty.nust.edu.pk/ayeshamalik',
       googleScholarUrl: 'https://scholar.google.com/citations?user=ayeshamalik',
-      profileVisibility: ProfileVisibility.CAMPUS_ONLY,
+      profileVisibility: ProfileVisibility.PUBLIC,
       verificationStatus: VerificationStatus.VERIFIED,
       verificationNotes: 'Institutional credentials and PhD verified by Dean of Computing.',
       academicQualifications: [

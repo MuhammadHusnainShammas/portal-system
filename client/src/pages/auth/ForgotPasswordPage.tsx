@@ -124,7 +124,7 @@ export const ForgotPasswordPage: React.FC = () => {
               />
             </div>
             <p className="mt-1.5 text-[11px] text-[#6b7280]">
-              Enter the 5-digit roll number suffix (for example, 27194 from 2022-CS-27194).
+              Enter your 5-digit Roll Number ID (e.g., 27194).
             </p>
           </div>
 

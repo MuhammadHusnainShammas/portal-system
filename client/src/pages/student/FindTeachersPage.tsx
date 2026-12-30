@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { facultyService } from '../../services/facultyService.js';
 import { organizationService } from '../../services/organizationService.js';
+import { useAuthStore } from '../../store/useAuthStore.js';
+import { isStudentSemester7 } from '../../utils/studentSemester.js';
 import { SupervisorProfile } from '../../types/faculty.js';
 import { UserAvatar } from '../../components/shared/UserAvatar.js';
 import { SearchInput } from '../../components/shared/SearchInput.js';
@@ -36,6 +38,8 @@ const getResearchTags = (sup: SupervisorProfile): string[] => {
 
 export const FindTeachersPage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuthStore();
+  const isSemester7 = isStudentSemester7(user);
 
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -350,7 +354,8 @@ export const FindTeachersPage: React.FC = () => {
 
                     <button
                       type="button"
-                      disabled={isFull || !teacherUserId}
+                      disabled={isFull || !teacherUserId || !isSemester7}
+                      title={!isSemester7 ? 'FYP proposals are only open to 7th Semester students' : undefined}
                       onClick={() =>
                         navigate('/student/proposals/new', {
                           state: { supervisorId: teacherUserId },

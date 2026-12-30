@@ -20,7 +20,10 @@ const AcademicQualificationSchema = z.object({
 export const createTeacherProfileSchema = z.object({
   departmentId: z.string().min(1, 'Department ID is required'),
   designation: z.string().min(2, 'Designation must be at least 2 characters'),
-  employeeId: z.string().min(2, 'Employee ID must be at least 2 characters'),
+  employeeId: z
+    .string()
+    .trim()
+    .regex(/^\d{5}$/, 'Employee ID must be exactly 5 digits (e.g., 12345)'),
   profilePhoto: z.string().url('Must be a valid URL').optional().or(z.literal('')),
   professionalSummary: z.string().max(2000, 'Summary cannot exceed 2000 characters').optional(),
   academicQualifications: z.array(AcademicQualificationSchema).optional().default([]),
@@ -35,7 +38,7 @@ export const createTeacherProfileSchema = z.object({
   googleScholarUrl: z.string().url('Must be a valid URL').optional().or(z.literal('')),
   githubUrl: z.string().url('Must be a valid URL').optional().or(z.literal('')),
   orcidId: z.string().optional(),
-  profileVisibility: z.nativeEnum(ProfileVisibility).optional().default(ProfileVisibility.CAMPUS_ONLY),
+  profileVisibility: z.nativeEnum(ProfileVisibility).optional().default(ProfileVisibility.PUBLIC),
 });
 
 export const updateTeacherProfileSchema = createTeacherProfileSchema.partial().omit({

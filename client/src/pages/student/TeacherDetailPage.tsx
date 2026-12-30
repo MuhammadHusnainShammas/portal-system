@@ -13,13 +13,17 @@ import {
   Github,
   GraduationCap,
   Linkedin,
+  Lock,
   Mail,
   Send,
   User,
 } from 'lucide-react';
 import { facultyService } from '../../services/facultyService.js';
+import { useAuthStore } from '../../store/useAuthStore.js';
+import { isStudentSemester7 } from '../../utils/studentSemester.js';
 import { ResearchProject, ResearchPublication } from '../../types/faculty.js';
 import { UserAvatar } from '../../components/shared/UserAvatar.js';
+import { ProfileForumPostsCard } from '../../components/shared/ProfileForumPostsCard.js';
 import {
   SupervisorSlotBadge,
   computeSupervisorSlots,
@@ -39,6 +43,8 @@ const isSafeExternalUrl = (url?: string): boolean => {
 export const TeacherDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuthStore();
+  const isSemester7 = isStudentSemester7(user);
 
   const [activeTab, setActiveTab] = useState<'publications' | 'projects'>('publications');
   const [copiedEmail, setCopiedEmail] = useState(false);
@@ -112,6 +118,9 @@ export const TeacherDetailPage: React.FC = () => {
   const fullName = `${firstName} ${lastName}`.trim() || 'Faculty Member';
   const designation = teacher?.designation || 'Faculty Supervisor';
   const departmentName = supervisor.departmentId?.name || 'Academic Department';
+  const yearsExp = teacher?.yearsOfExperience ?? 0;
+  const qualifications = teacher?.academicQualifications || [];
+  const isPrivateRestricted = Boolean(supervisor.isPrivateRestricted);
 
   const heroTags = allInterests.slice(0, 3);
   const publications: ResearchPublication[] = supervisor.publications || [];
@@ -178,11 +187,20 @@ export const TeacherDetailPage: React.FC = () => {
           />
 
           <div className="min-w-0 flex-1 space-y-2">
-            <h1 className="text-2xl font-bold tracking-tight text-heading sm:text-3xl">
-              {fullName}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-bold tracking-tight text-heading sm:text-3xl">
+                {fullName}
+              </h1>
+              {isPrivateRestricted && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-border bg-bg px-2.5 py-0.5 text-xs font-semibold text-text">
+                  <Lock className="h-3 w-3" />
+                  Private Profile
+                </span>
+              )}
+            </div>
             <p className="text-sm font-medium text-text sm:text-base">
               {designation} &bull; {departmentName}
+              {yearsExp > 0 ? ` • ${yearsExp} ${yearsExp === 1 ? 'yr' : 'yrs'} experience` : ''}
             </p>
 
             {heroTags.length > 0 && (
@@ -205,19 +223,23 @@ export const TeacherDetailPage: React.FC = () => {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* LEFT COLUMN (~65% -> 8 cols on lg) */}
         <div className="space-y-6 lg:col-span-8">
-          {/* 1. About Card */}
+          {/* 1. About & Research Interests Card (Bio hidden when Private; Research Interests always visible) */}
           <div className="rounded-xl border border-border bg-card p-6 shadow-xs">
-            <div className="flex items-center gap-2">
-              <User className="h-4 w-4 text-main" />
-              <h2 className="text-base font-bold text-heading">About</h2>
-            </div>
+            {!isPrivateRestricted && (
+              <>
+                <div className="flex items-center gap-2">
+                  <User className="h-4 w-4 text-main" />
+                  <h2 className="text-base font-bold text-heading">About</h2>
+                </div>
 
-            <p className="mt-3 text-sm leading-relaxed text-text">
-              {teacher?.professionalSummary?.trim() ||
-                'This faculty member has not added a detailed biography yet.'}
-            </p>
+                <p className="mt-3 text-sm leading-relaxed text-text">
+                  {teacher?.professionalSummary?.trim() ||
+                    'This faculty member has not added a detailed biography yet.'}
+                </p>
 
-            <hr className="my-5 border-border" />
+                <hr className="my-5 border-border" />
+              </>
+            )}
 
             <div>
               <h3 className="text-sm font-semibold text-heading">Research Interests</h3>
@@ -239,6 +261,27 @@ export const TeacherDetailPage: React.FC = () => {
               )}
             </div>
           </div>
+
+          {/* 1b. Academic Qualifications (Always Visible) */}
+          {qualifications.length > 0 && (
+            <div className="rounded-xl border border-border bg-card p-6 shadow-xs space-y-3">
+              <div className="flex items-center gap-2">
+                <GraduationCap className="h-4 w-4 text-main" />
+                <h2 className="text-base font-bold text-heading">Academic Qualifications</h2>
+              </div>
+              <div className="divide-y divide-border">
+                {qualifications.map((q, idx) => (
+                  <div key={`${q.degreeTitle}-${idx}`} className="py-2.5 first:pt-0 last:pb-0">
+                    <h3 className="text-sm font-bold text-heading">{q.degreeTitle}</h3>
+                    <p className="mt-0.5 text-xs text-text">
+                      {q.institution} &bull; {q.fieldOfStudy} ({q.graduationYear})
+                      {q.country && ` • ${q.country}`}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* 2. Tabbed Card: Published Literature & Research | Featured Projects */}
           <div className="rounded-xl border border-border bg-card p-6 shadow-xs">
@@ -397,6 +440,27 @@ export const TeacherDetailPage: React.FC = () => {
               )}
             </div>
           </div>
+
+          {/* 1b. Academic Qualifications (Always Visible) */}
+          {qualifications.length > 0 && (
+            <div className="rounded-xl border border-border bg-card p-6 shadow-xs space-y-3">
+              <div className="flex items-center gap-2">
+                <GraduationCap className="h-4 w-4 text-main" />
+                <h2 className="text-base font-bold text-heading">Academic Qualifications</h2>
+              </div>
+              <div className="divide-y divide-border">
+                {qualifications.map((q, idx) => (
+                  <div key={`${q.degreeTitle}-${idx}`} className="py-2.5 first:pt-0 last:pb-0">
+                    <h3 className="text-sm font-bold text-heading">{q.degreeTitle}</h3>
+                    <p className="mt-0.5 text-xs text-text">
+                      {q.institution} &bull; {q.fieldOfStudy} ({q.graduationYear})
+                      {q.country && ` • ${q.country}`}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* RIGHT COLUMN (~35% -> 4 cols on lg) */}
@@ -417,7 +481,8 @@ export const TeacherDetailPage: React.FC = () => {
 
             <button
               type="button"
-              disabled={isFull || !teacherUserId}
+              disabled={isFull || !teacherUserId || !isSemester7}
+              title={!isSemester7 ? 'FYP proposals are only open to 7th Semester students' : undefined}
               onClick={() =>
                 navigate('/student/proposals/new', {
                   state: { supervisorId: teacherUserId },
@@ -430,8 +495,9 @@ export const TeacherDetailPage: React.FC = () => {
             </button>
           </div>
 
-          {/* 2. Contact & Office Hours Card (NO Room / Office Location row) */}
-          <div className="rounded-xl border border-border bg-card p-6 shadow-xs">
+          {/* 2. Contact & Office Hours Card (HIDDEN when Private) */}
+          {!isPrivateRestricted && (
+            <div className="rounded-xl border border-border bg-card p-6 shadow-xs">
             <h2 className="text-base font-bold text-heading">
               Contact &amp; Office Hours
             </h2>
@@ -523,8 +589,18 @@ export const TeacherDetailPage: React.FC = () => {
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
+
+      {/* Forum Posts at bottom (HIDDEN when Private) */}
+      {!isPrivateRestricted && (
+        <ProfileForumPostsCard
+          posts={supervisor.forumPosts || []}
+          forumBasePath="/student/forum"
+          emptyDescription="Discussions started by this faculty member in the campus forum will appear here."
+        />
+      )}
     </div>
   );
 };

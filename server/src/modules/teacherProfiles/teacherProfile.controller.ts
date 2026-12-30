@@ -40,10 +40,12 @@ export class TeacherProfileController {
     try {
       const requestingUniversityId = req.user!.universityId;
       const callerRole = req.user!.role;
+      const callerUserId = req.user!.userId;
       const profile = await TeacherProfileService.getProfileById(
         req.params.id,
         requestingUniversityId,
-        callerRole
+        callerRole,
+        callerUserId
       );
       ApiResponse.success(res, 'Teacher profile fetched successfully', { profile });
     } catch (error) {

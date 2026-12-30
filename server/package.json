@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
     "seed:programs": "tsx src/scripts/seedAcademicPrograms.ts",
+    "seed:alumni": "tsx src/scripts/seedAlumni.ts",
     "test": "vitest run",
     "test:auth": "tsx src/tests/auth.test.ts",
     "test:org": "tsx src/tests/organization.test.ts",

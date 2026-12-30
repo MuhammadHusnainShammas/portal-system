@@ -75,6 +75,16 @@ export interface ForumReply {
   updatedAt: string;
 }
 
+export interface ProfileForumPostItem {
+  id: string;
+  title: string;
+  category: ForumCategory;
+  flair: ForumFlair;
+  score: number;
+  replyCount: number;
+  createdAt: string;
+}
+
 export interface ForumFeedResponse {
   posts: ForumPost[];
   counts?: {

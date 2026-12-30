@@ -12,6 +12,7 @@ import { UserRole } from '../../constants/roles.js';
 import { AppError } from '../../utils/AppError.js';
 import { AIService } from '../../services/ai/ai.service.js';
 import { SystemLogService } from '../adminLogs/systemLog.service.js';
+import { NotificationService } from '../notifications/notification.service.js';
 import {
   CreateForumPostInput,
   UpdateForumPostInput,
@@ -65,8 +66,13 @@ export class ForumService {
 
     const fullName =
       `${author?.firstName || ''} ${author?.lastName || ''}`.trim() || 'University User';
+    const clickableProfileId =
+      (role === UserRole.STUDENT && canLinkStudentProfile) || role === UserRole.TEACHER
+        ? authorId
+        : null;
+
     return {
-      profileId: role === UserRole.STUDENT && canLinkStudentProfile ? authorId : null,
+      profileId: clickableProfileId,
       displayName: fullName,
       rollNo: role === UserRole.STUDENT ? author?.identifier || null : null,
       avatarUrl: author?.avatarUrl || null,
@@ -816,6 +822,26 @@ export class ForumService {
         'firstName lastName identifier role hideNameInForum isProfilePublic avatarUrl'
       )
       .lean();
+
+    const postAuthorUser = await User.findById(post.author).select('role').lean();
+    const rolePrefix =
+      postAuthorUser?.role === UserRole.TEACHER
+        ? 'teacher'
+        : postAuthorUser?.role === UserRole.ADMIN
+          ? 'admin'
+          : 'student';
+
+    void NotificationService.notifyUsers({
+      universityId,
+      recipientIds: [post.author],
+      actorId: callerUserId,
+      type: 'FORUM_REPLY',
+      title: 'New Reply on Your Forum Post',
+      message: `Someone replied to "${post.title}": "${input.body.slice(0, 90)}"`,
+      link: `/${rolePrefix}/forum/${post._id.toString()}`,
+      entityType: 'ForumPost',
+      entityId: post._id.toString(),
+    });
 
     return {
       reply: this.serializeReply(populated, callerUserId, callerRole),

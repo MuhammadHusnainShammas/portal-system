@@ -81,11 +81,11 @@ const registerWizardSchema = z
   })
   .superRefine((data, ctx) => {
     if (data.role === 'STUDENT') {
-      if (!data.rollNumber || data.rollNumber.trim().length < 2) {
+      if (!/^\d{5}$/.test((data.rollNumber || '').trim())) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['rollNumber'],
-          message: 'Student roll number is required',
+          message: 'Student roll number must be exactly 5 digits (e.g., 27194)',
         });
       }
       if (!data.currentSemester || data.currentSemester < 1 || data.currentSemester > 8) {
@@ -98,11 +98,11 @@ const registerWizardSchema = z
     }
 
     if (data.role === 'TEACHER') {
-      if (!data.universityId || data.universityId.trim().length < 2) {
+      if (!/^\d{5}$/.test((data.universityId || '').trim())) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['universityId'],
-          message: 'Employee / University ID is required',
+          message: 'Employee ID must be exactly 5 digits (e.g., 12345)',
         });
       }
     }
@@ -652,18 +652,27 @@ export const RegisterPage: React.FC = () => {
                     htmlFor="reg-roll"
                     className="mb-1.5 block text-xs font-semibold text-[#16283f]"
                   >
-                    Roll Number *
+                    Roll Number (5-Digit ID) *
                   </label>
                   <div className="relative">
                     <Hash className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
                     <input
                       id="reg-roll"
                       type="text"
-                      {...register('rollNumber')}
-                      placeholder="e.g. 2023-CS-102 or 27194"
+                      inputMode="numeric"
+                      maxLength={5}
+                      {...register('rollNumber', {
+                        onChange: (e) => {
+                          e.target.value = e.target.value.replace(/\D/g, '').slice(0, 5);
+                        },
+                      })}
+                      placeholder="e.g. 27194"
                       className={cn(inputClass, 'pl-10 pr-3')}
                     />
                   </div>
+                  <p className="mt-1 text-[11px] text-[#8a94a6]">
+                    Enter only your 5-digit numeric Roll Number (e.g., 27194).
+                  </p>
                   {errors.rollNumber && (
                     <p className="mt-1 text-xs text-red-600">
                       {errors.rollNumber.message}
@@ -706,18 +715,27 @@ export const RegisterPage: React.FC = () => {
                     htmlFor="reg-uni-id"
                     className="mb-1.5 block text-xs font-semibold text-[#16283f]"
                   >
-                    University ID *
+                    Employee ID (5-Digit ID) *
                   </label>
                   <div className="relative">
                     <Hash className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#8a94a6]" />
                     <input
                       id="reg-uni-id"
                       type="text"
-                      {...register('universityId')}
-                      placeholder="e.g. FAC-CS-022"
+                      inputMode="numeric"
+                      maxLength={5}
+                      {...register('universityId', {
+                        onChange: (e) => {
+                          e.target.value = e.target.value.replace(/\D/g, '').slice(0, 5);
+                        },
+                      })}
+                      placeholder="e.g. 12345"
                       className={cn(inputClass, 'pl-10 pr-3')}
                     />
                   </div>
+                  <p className="mt-1 text-[11px] text-[#8a94a6]">
+                    Enter only your 5-digit numeric Employee ID (e.g., 12345).
+                  </p>
                   {errors.universityId && (
                     <p className="mt-1 text-xs text-red-600">
                       {errors.universityId.message}

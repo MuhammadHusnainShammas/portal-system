@@ -15,7 +15,7 @@ import { UserAvatar } from '../../components/shared/UserAvatar.js';
 import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
 import { cn } from '../../utils/cn.js';
 
-const ROLL_NO_REGEX = /^\d{4}-[A-Za-z]{2,10}-\d{5}$/;
+const ROLL_NO_REGEX = /^\d{5}$/;
 const STANDARD_DEGREE_OPTIONS = ['Bachelors', 'Masters', 'MPhil', 'PhD', 'Associate'];
 
 export const AdminEditStudentPage: React.FC = () => {
@@ -58,7 +58,11 @@ export const AdminEditStudentPage: React.FC = () => {
     if (student) {
       setFirstName(student.firstName || '');
       setLastName(student.lastName || '');
-      setRollNo(student.rollNo && student.rollNo !== 'Not Assigned' ? student.rollNo : '');
+      const rawRoll =
+        student.rollNo && student.rollNo !== 'Not Assigned' ? student.rollNo.trim() : '';
+      const fiveDigitRoll =
+        rawRoll.match(/\d{5}$/)?.[0] || rawRoll.replace(/\D/g, '').slice(0, 5);
+      setRollNo(fiveDigitRoll);
       setDepartmentName(student.department || '');
       setProgramName(student.program || '');
       const semMatch = (student.semester || '').match(/\d+/);
@@ -66,10 +70,7 @@ export const AdminEditStudentPage: React.FC = () => {
     }
   }, [student]);
 
-  const normalizedRollPreview = rollNo.trim().replace(
-    /^(\d{4})-([A-Za-z]{2,10})-(\d{5})$/,
-    (_, y, d, n) => `${y}-${d.toUpperCase()}-${n}`
-  );
+  const normalizedRollPreview = rollNo.trim();
   const isRollValid = !rollNo.trim() || ROLL_NO_REGEX.test(rollNo.trim());
 
   const saveMutation = useMutation({
@@ -108,7 +109,7 @@ export const AdminEditStudentPage: React.FC = () => {
     if (!ROLL_NO_REGEX.test(rollNo.trim())) {
       setFeedback({
         type: 'error',
-        message: 'Roll number must follow YYYY-DEPT-NNNNN format (e.g., 2022-CS-27194).',
+        message: 'Roll number must be exactly 5 digits (e.g., 27194).',
       });
       return;
     }
@@ -237,13 +238,15 @@ export const AdminEditStudentPage: React.FC = () => {
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-heading">
-              Roll Number * <span className="font-normal text-text">(YYYY-DEPT-NNNNN)</span>
+              Roll Number * <span className="font-normal text-text">(5 digits, e.g. 27194)</span>
             </label>
             <input
               type="text"
+              inputMode="numeric"
+              maxLength={5}
               value={rollNo}
-              onChange={(e) => setRollNo(e.target.value)}
-              placeholder="2022-CS-27194"
+              onChange={(e) => setRollNo(e.target.value.replace(/\D/g, '').slice(0, 5))}
+              placeholder="27194"
               className={cn(
                 'h-10 w-full rounded-lg border px-3 font-mono text-xs text-heading',
                 !isRollValid ? 'border-danger' : 'border-border'
@@ -251,10 +254,10 @@ export const AdminEditStudentPage: React.FC = () => {
             />
             {!isRollValid ? (
               <p className="mt-1 text-[11px] font-medium text-danger">
-                Use format YYYY-DEPT-NNNNN (e.g., 2022-CS-27194).
+                Roll number must be exactly 5 digits (e.g., 27194).
               </p>
             ) : (
-              <p className="mt-1 text-[11px] text-text">Final 5 digits must be unique.</p>
+              <p className="mt-1 text-[11px] text-text">Must be a unique 5-digit numeric roll number.</p>
             )}
           </div>
 

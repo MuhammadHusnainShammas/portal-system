@@ -1,10 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { calendarService } from '../../services/calendarService.js';
+import { useAuthStore } from '../../store/useAuthStore.js';
+import { FormModal } from '../../components/shared/FormModal.js';
 import {
   UnifiedCalendarItem,
   CalendarEventType,
+  CalendarAudience,
   CreateCalendarEventPayload,
+  UpdateCalendarEventPayload,
 } from '../../types/calendar.js';
 import { Card, CardContent } from '../../components/ui/card.js';
 import { Button } from '../../components/ui/button.js';
@@ -23,7 +27,11 @@ import {
   X,
   ListTodo,
   CalendarDays,
+  Pencil,
+  ShieldCheck,
+  Filter,
 } from 'lucide-react';
+import { cn } from '../../utils/cn.js';
 
 const MONTH_NAMES = [
   'January',
@@ -42,25 +50,83 @@ const MONTH_NAMES = [
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+const AUDIENCE_OPTIONS: ReadonlyArray<{
+  value: CalendarAudience;
+  label: string;
+  shortLabel: string;
+}> = [
+  { value: 'admin', label: 'Admin Only (Personal)', shortLabel: 'Admin Only' },
+  { value: 'students', label: 'Students', shortLabel: 'Students' },
+  { value: 'teachers', label: 'Teachers', shortLabel: 'Teachers' },
+  { value: 'both', label: 'Both (Students & Teachers)', shortLabel: 'Both' },
+];
+
+const getAudienceBadgeMeta = (audience?: CalendarAudience) => {
+  switch (audience) {
+    case 'students':
+      return {
+        label: 'Students',
+        classes:
+          'bg-sky-50 text-sky-700 border-sky-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/25',
+      };
+    case 'teachers':
+      return {
+        label: 'Teachers',
+        classes:
+          'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/25',
+      };
+    case 'both':
+      return {
+        label: 'Students & Teachers',
+        classes:
+          'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/25',
+      };
+    case 'admin':
+    default:
+      return {
+        label: 'Admin Only',
+        classes:
+          'bg-bg text-text border-border',
+      };
+  }
+};
+
 export const MyCalendarPage: React.FC = () => {
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
+  const isAdmin = user?.role === 'ADMIN';
   const today = useMemo(() => new Date(), []);
 
   const [currentYear, setCurrentYear] = useState<number>(today.getFullYear());
   const [currentMonth, setCurrentMonth] = useState<number>(today.getMonth() + 1); // 1-12
   const [selectedDay, setSelectedDay] = useState<number>(today.getDate());
+  const [audienceFilter, setAudienceFilter] = useState<CalendarAudience>('admin');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Quick Add Form State
   const [quickTitle, setQuickTitle] = useState('');
   const [quickType, setQuickType] = useState<CalendarEventType>('TODO');
+  const [quickAudience, setQuickAudience] = useState<CalendarAudience>('admin');
   const [quickTime, setQuickTime] = useState('09:00');
   const [quickDescription, setQuickDescription] = useState('');
 
-  // Fetch unified month events
+  // Edit Modal State
+  const [editingItem, setEditingItem] = useState<UnifiedCalendarItem | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editType, setEditType] = useState<CalendarEventType>('TODO');
+  const [editAudience, setEditAudience] = useState<CalendarAudience>('admin');
+  const [editTime, setEditTime] = useState('09:00');
+  const [editDescription, setEditDescription] = useState('');
+
+  // Fetch unified month events (filtered by target audience when Admin)
   const { data: monthData, isLoading, isRefetching } = useQuery({
-    queryKey: ['calendarMonth', currentYear, currentMonth],
-    queryFn: () => calendarService.getEventsForMonth(currentYear, currentMonth),
+    queryKey: ['calendarMonth', currentYear, currentMonth, isAdmin ? audienceFilter : 'personal'],
+    queryFn: () =>
+      calendarService.getEventsForMonth(
+        currentYear,
+        currentMonth,
+        isAdmin ? audienceFilter : undefined
+      ),
   });
 
   const events: UnifiedCalendarItem[] = monthData?.events || [];
@@ -68,16 +134,40 @@ export const MyCalendarPage: React.FC = () => {
   // Mutations
   const createMutation = useMutation({
     mutationFn: (payload: CreateCalendarEventPayload) => calendarService.createEvent(payload),
-    onSuccess: () => {
+    onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ['calendarMonth', currentYear, currentMonth] });
       setQuickTitle('');
       setQuickDescription('');
-      setFeedback({ type: 'success', message: 'Activity added to your calendar!' });
+      const createdAudience = created?.audience || quickAudience;
+      const targetMeta = getAudienceBadgeMeta(createdAudience);
+      setFeedback({
+        type: 'success',
+        message:
+          isAdmin && createdAudience !== 'admin'
+            ? `Activity scheduled for ${targetMeta.label}!`
+            : 'Activity added to your calendar!',
+      });
     },
     onError: (err: any) => {
       setFeedback({
         type: 'error',
         message: err.response?.data?.message || err.message || 'Failed to add activity',
+      });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: UpdateCalendarEventPayload }) =>
+      calendarService.updateEvent(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['calendarMonth', currentYear, currentMonth] });
+      setEditingItem(null);
+      setFeedback({ type: 'success', message: 'Calendar event updated successfully.' });
+    },
+    onError: (err: any) => {
+      setFeedback({
+        type: 'error',
+        message: err.response?.data?.message || err.message || 'Failed to update event',
       });
     },
   });
@@ -172,7 +262,46 @@ export const MyCalendarPage: React.FC = () => {
       description: quickDescription.trim() || undefined,
       eventDate: eventDate.toISOString(),
       eventType: quickType,
+      audience: isAdmin ? quickAudience : 'admin',
       isCompleted: false,
+    });
+  };
+
+  const openEditModal = (item: UnifiedCalendarItem) => {
+    const dt = item.eventDate ? new Date(item.eventDate) : new Date();
+    const hh = String(dt.getHours()).padStart(2, '0');
+    const mm = String(dt.getMinutes()).padStart(2, '0');
+    setEditingItem(item);
+    setEditTitle(item.title);
+    setEditType(item.eventType);
+    setEditAudience(item.audience || 'admin');
+    setEditTime(`${hh}:${mm}`);
+    setEditDescription(item.description || '');
+  };
+
+  const handleEditSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem || !editTitle.trim()) return;
+
+    const baseDate = editingItem.eventDate ? new Date(editingItem.eventDate) : new Date();
+    const [hours, minutes] = editTime.split(':').map(Number);
+    const updatedDate = new Date(
+      baseDate.getFullYear(),
+      baseDate.getMonth(),
+      baseDate.getDate(),
+      hours || 9,
+      minutes || 0
+    );
+
+    updateMutation.mutate({
+      id: editingItem.id,
+      payload: {
+        title: editTitle.trim(),
+        description: editDescription.trim() || undefined,
+        eventDate: updatedDate.toISOString(),
+        eventType: editType,
+        ...(isAdmin ? { audience: editAudience } : {}),
+      },
     });
   };
 
@@ -263,6 +392,40 @@ export const MyCalendarPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Admin Audience Visibility Filter Bar */}
+      {isAdmin && (
+        <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2 text-xs font-semibold text-heading">
+            <Filter className="h-4 w-4 text-main" />
+            <span>Audience View:</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {AUDIENCE_OPTIONS.map((opt) => {
+              const active = audienceFilter === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    setAudienceFilter(opt.value);
+                    setQuickAudience(opt.value);
+                  }}
+                  className={cn(
+                    'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer border',
+                    active
+                      ? 'bg-main text-white border-main shadow-xs'
+                      : 'bg-bg/70 text-text border-border hover:text-heading hover:bg-bg'
+                  )}
+                >
+                  {opt.value === 'both' ? 'Both (Students & Teachers)' : opt.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* KPI Overview Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -433,7 +596,7 @@ export const MyCalendarPage: React.FC = () => {
                             ev.eventType
                           )} ${ev.isCompleted ? 'line-through opacity-60' : ''}`}
                         >
-                          {ev.title}
+                          {!isAdmin && ev.isAdminIssued ? `[Admin] ${ev.title}` : ev.title}
                         </div>
                       ))}
                       {dayEvents.length > 2 && (
@@ -484,7 +647,9 @@ export const MyCalendarPage: React.FC = () => {
                 </div>
               ) : (
                 selectedDayItems.map((item) => {
-                  const isPersonal = !item.isAutoSynced;
+                  const isOwnPersonal = !item.isAutoSynced && !item.isAdminIssued;
+                  const canModify = isAdmin ? !item.isAutoSynced : isOwnPersonal;
+                  const audienceMeta = getAudienceBadgeMeta(item.audience);
                   const timeStr = item.eventDate
                     ? new Date(item.eventDate).toLocaleTimeString([], {
                         hour: '2-digit',
@@ -509,13 +674,15 @@ export const MyCalendarPage: React.FC = () => {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-start gap-2 flex-1">
-                          {isPersonal ? (
+                          {canModify ? (
                             <input
                               type="checkbox"
                               checked={item.isCompleted}
                               onChange={() => toggleMutation.mutate(item.id)}
                               className="mt-0.5 h-4 w-4 text-sky-600 rounded cursor-pointer"
                             />
+                          ) : item.isAdminIssued ? (
+                            <ShieldCheck className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
                           ) : item.eventType === 'EXAM' ? (
                             <GraduationCap className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                           ) : item.eventType === 'MEETING' ? (
@@ -525,52 +692,85 @@ export const MyCalendarPage: React.FC = () => {
                           )}
 
                           <div className="flex-1 min-w-0">
-                            <h4
-                              className={`text-xs font-bold text-slate-900 ${
-                                item.isCompleted ? 'line-through text-slate-500' : ''
-                              }`}
-                            >
-                              {item.title}
-                            </h4>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h4
+                                className={`text-xs font-bold text-slate-900 dark:text-heading ${
+                                  item.isCompleted ? 'line-through text-slate-500' : ''
+                                }`}
+                              >
+                                {item.title}
+                              </h4>
+                              {!isAdmin && item.isAdminIssued && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[9px] px-1.5 py-0 bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/25"
+                                >
+                                  Admin
+                                </Badge>
+                              )}
+                            </div>
                             {item.description && (
-                              <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">
+                              <p className="text-[11px] text-slate-500 dark:text-text line-clamp-2 mt-0.5">
                                 {item.description}
                               </p>
                             )}
                           </div>
                         </div>
 
-                        {/* Delete personal event */}
-                        {isPersonal && (
-                          <button
-                            onClick={() => {
-                              if (window.confirm('Delete this event?')) {
-                                deleteMutation.mutate(item.id);
-                              }
-                            }}
-                            className="text-slate-300 hover:text-rose-600 p-1 rounded"
-                            title="Delete to-do"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                        {/* Edit & Delete actions */}
+                        {canModify && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(item)}
+                              className="text-slate-400 hover:text-main p-1 rounded cursor-pointer"
+                              title="Edit event"
+                              aria-label="Edit event"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm('Delete this event?')) {
+                                  deleteMutation.mutate(item.id);
+                                }
+                              }}
+                              className="text-slate-400 hover:text-rose-600 p-1 rounded cursor-pointer"
+                              title="Delete to-do"
+                              aria-label="Delete to-do"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         )}
                       </div>
 
                       {/* Footer Metadata */}
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-slate-400 pt-1 border-t border-slate-100 dark:border-border">
                         <span className="flex items-center gap-1 font-medium">
                           <Clock className="h-3 w-3" />
                           {timeStr}
                         </span>
 
-                        <Badge
-                          variant="outline"
-                          className={`text-[9px] px-1.5 py-0 ${getEventBadgeClass(item.eventType)}`}
-                        >
-                          {item.isAutoSynced
-                            ? `${item.eventType} (Synced)`
-                            : item.eventType}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {isAdmin && !item.isAutoSynced && (
+                            <Badge
+                              variant="outline"
+                              className={`text-[9px] px-1.5 py-0 ${audienceMeta.classes}`}
+                            >
+                              {audienceMeta.label}
+                            </Badge>
+                          )}
+                          <Badge
+                            variant="outline"
+                            className={`text-[9px] px-1.5 py-0 ${getEventBadgeClass(item.eventType)}`}
+                          >
+                            {item.isAutoSynced
+                              ? `${item.eventType} (Synced)`
+                              : item.eventType}
+                          </Badge>
+                        </div>
                       </div>
                     </div>
                   );
@@ -616,24 +816,47 @@ export const MyCalendarPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Time</label>
+                  <label className="block font-semibold text-slate-700 dark:text-heading mb-1">Time</label>
                   <input
                     type="time"
                     value={quickTime}
                     onChange={(e) => setQuickTime(e.target.value)}
-                    className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 text-xs bg-white"
+                    className="w-full p-2 border border-slate-300 dark:border-border rounded-lg focus:ring-2 focus:ring-sky-500 text-xs bg-white dark:bg-[#1a1a1a] dark:text-heading"
                   />
                 </div>
               </div>
 
+              {isAdmin && (
+                <div>
+                  <label
+                    htmlFor="quick-audience"
+                    className="block font-semibold text-slate-700 dark:text-heading mb-1"
+                  >
+                    Target Audience (Visible To)
+                  </label>
+                  <select
+                    id="quick-audience"
+                    value={quickAudience}
+                    onChange={(e) => setQuickAudience(e.target.value as CalendarAudience)}
+                    className="w-full p-2 border border-slate-300 dark:border-border rounded-lg focus:ring-2 focus:ring-sky-500 text-xs bg-white dark:bg-[#1a1a1a] dark:text-heading"
+                  >
+                    {AUDIENCE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Notes (Optional)</label>
+                <label className="block font-semibold text-slate-700 dark:text-heading mb-1">Notes (Optional)</label>
                 <textarea
                   rows={2}
                   placeholder="Add specific details or deliverables..."
                   value={quickDescription}
                   onChange={(e) => setQuickDescription(e.target.value)}
-                  className="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 text-xs"
+                  className="w-full p-2 border border-slate-300 dark:border-border rounded-lg focus:ring-2 focus:ring-sky-500 text-xs dark:bg-[#1a1a1a] dark:text-heading"
                 />
               </div>
 
@@ -648,6 +871,107 @@ export const MyCalendarPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Edit Event Modal */}
+      <FormModal
+        isOpen={Boolean(editingItem)}
+        title="Edit Calendar Event"
+        subtitle="Update schedule details and audience visibility"
+        icon={<Pencil className="h-4 w-4 text-main" />}
+        onClose={() => setEditingItem(null)}
+        maxWidthClass="max-w-md"
+      >
+          <form onSubmit={handleEditSubmit} className="space-y-3 text-xs">
+            <div>
+              <label className="block font-semibold text-heading mb-1">Title *</label>
+              <input
+                type="text"
+                required
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="w-full p-2 border border-border rounded-lg bg-card dark:bg-[#1a1a1a] text-heading text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block font-semibold text-heading mb-1">Type</label>
+                <select
+                  value={editType}
+                  onChange={(e) => setEditType(e.target.value as CalendarEventType)}
+                  className="w-full p-2 border border-border rounded-lg bg-card dark:bg-[#1a1a1a] text-heading text-xs"
+                >
+                  <option value="TODO">Personal To-Do</option>
+                  <option value="DEADLINE">Deadline</option>
+                  <option value="MEETING">Meeting</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-heading mb-1">Time</label>
+                <input
+                  type="time"
+                  value={editTime}
+                  onChange={(e) => setEditTime(e.target.value)}
+                  className="w-full p-2 border border-border rounded-lg bg-card dark:bg-[#1a1a1a] text-heading text-xs"
+                />
+              </div>
+            </div>
+
+            {isAdmin && (
+              <div>
+                <label
+                  htmlFor="edit-audience"
+                  className="block font-semibold text-heading mb-1"
+                >
+                  Target Audience (Visible To)
+                </label>
+                <select
+                  id="edit-audience"
+                  value={editAudience}
+                  onChange={(e) => setEditAudience(e.target.value as CalendarAudience)}
+                  className="w-full p-2 border border-border rounded-lg bg-card dark:bg-[#1a1a1a] text-heading text-xs"
+                >
+                  {AUDIENCE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className="block font-semibold text-heading mb-1">Notes (Optional)</label>
+              <textarea
+                rows={2}
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                className="w-full p-2 border border-border rounded-lg bg-card dark:bg-[#1a1a1a] text-heading text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEditingItem(null)}
+                className="text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={updateMutation.isPending || !editTitle.trim()}
+                className="bg-main hover:bg-main-hover text-white text-xs"
+              >
+                {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
+              </Button>
+            </div>
+          </form>
+        </FormModal>
     </div>
   );
 };

@@ -105,7 +105,7 @@ export class FypChatController {
   ): Promise<void> {
     try {
       const user = req.user!;
-      const { filePath, originalName, mimeType } =
+      const { buffer, originalName, mimeType } =
         await FypChatService.getAttachmentForDownload(
           req.params.id,
           req.params.messageId,
@@ -117,8 +117,9 @@ export class FypChatController {
 
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Content-Type', mimeType || 'application/octet-stream');
-      res.setHeader('Cache-Control', 'private, max-age=3600');
-      res.download(filePath, originalName);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.attachment(originalName || 'attachment');
+      res.send(buffer);
     } catch (error) {
       next(error);
     }

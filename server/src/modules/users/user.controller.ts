@@ -23,7 +23,9 @@ import { TeacherProfileService } from '../teacherProfiles/teacherProfile.service
 import { ApiResponse } from '../../utils/apiResponse.js';
 import { logger } from '../../utils/logger.js';
 import { validateAvatarInput } from '../../utils/avatarValidation.js';
+import { resolveStudentCurrentSemesterNumber } from '../../utils/studentAcademicValidation.js';
 import { SystemLogService } from '../adminLogs/systemLog.service.js';
+import { NotificationService } from '../notifications/notification.service.js';
 
 const escapeRegex = (val: string) => val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -66,6 +68,23 @@ export class UserController {
 
       logger.info(`User ${user.email} (${user._id}) approved by admin ${(req as any).user?.userId}`);
 
+      void NotificationService.notifyUsers({
+        universityId: user.universityId,
+        recipientIds: [user._id],
+        actorId: (req as any).user?.userId,
+        type: 'ADMIN_APPROVAL',
+        title: 'Account Approved',
+        message: 'Your university portal account has been approved by the administrator.',
+        link:
+          user.role === UserRole.TEACHER
+            ? '/teacher/profile'
+            : user.role === UserRole.ADMIN
+              ? '/admin/dashboard'
+              : '/student/dashboard',
+        entityType: 'User',
+        entityId: user._id.toString(),
+      });
+
       ApiResponse.success(res, 'User account approved successfully', {
         user: {
           id: user._id.toString(),
@@ -82,6 +101,71 @@ export class UserController {
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to approve user';
+      ApiResponse.error(res, message, 500);
+    }
+  }
+
+  /**
+   * PATCH /api/v1/users/:id/reject
+   * Rejects a pending (unapproved) user registration and cleans up associated records. Admin only.
+   */
+  public static async rejectUser(req: Request, res: Response): Promise<void> {
+    try {
+      const callerId = (req as any).user?.userId;
+      const adminUniversityId = (req as any).user?.universityId;
+      const { id } = req.params;
+
+      if (!Types.ObjectId.isValid(id)) {
+        ApiResponse.badRequest(res, 'Invalid user ID format');
+        return;
+      }
+
+      if (callerId === id) {
+        ApiResponse.badRequest(res, 'You cannot reject your own administrator account.');
+        return;
+      }
+
+      const query: any = { _id: id };
+      if (adminUniversityId) {
+        query.universityId = adminUniversityId;
+      }
+
+      const targetUser = await User.findOne(query);
+      if (!targetUser) {
+        ApiResponse.notFound(res, 'User not found in this university');
+        return;
+      }
+
+      if (targetUser.isApproved) {
+        ApiResponse.badRequest(
+          res,
+          'Only pending (unapproved) users can be rejected. Use Remove to delete a verified user.'
+        );
+        return;
+      }
+
+      await Promise.all([
+        SupervisorProfile.deleteMany({ userId: targetUser._id }),
+        TeacherProfile.deleteMany({ userId: targetUser._id }),
+        ResearchExpertise.deleteMany({ userId: targetUser._id }),
+        ResearchPublication.deleteMany({ userId: targetUser._id }),
+        ResearchProject.deleteMany({ userId: targetUser._id }),
+        RefreshToken.deleteMany({ userId: targetUser._id }),
+        BlockedUser.deleteMany({
+          $or: [{ blockerId: targetUser._id }, { blockedId: targetUser._id }],
+        }),
+        FypChatReadState.deleteMany({ userId: targetUser._id }),
+      ]);
+
+      await User.deleteOne({ _id: targetUser._id });
+
+      logger.info(`Pending user ${targetUser.email} (${targetUser._id}) rejected by admin ${callerId}`);
+
+      ApiResponse.success(res, 'Pending registration rejected successfully', {
+        rejectedUserId: id,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to reject user';
       ApiResponse.error(res, message, 500);
     }
   }
@@ -264,7 +348,7 @@ export class UserController {
       }
 
       const students = await User.find(filter)
-        .select('firstName lastName email identifier')
+        .select('firstName lastName email identifier semesterLabel status')
         .sort({ firstName: 1, lastName: 1 })
         .limit(25)
         .lean();
@@ -319,17 +403,23 @@ export class UserController {
         });
       });
 
-      const formatted = students.map((s: any) => {
-        const idStr = s._id.toString();
-        return {
-          id: idStr,
-          firstName: s.firstName,
-          lastName: s.lastName,
-          email: s.email,
-          identifier: s.identifier,
-          isBusyInActiveFyp: busyStudentIds.has(idStr),
-        };
-      });
+      const formatted = await Promise.all(
+        students.map(async (s: any) => {
+          const idStr = s._id.toString();
+          const currentSemester = await resolveStudentCurrentSemesterNumber(s._id, uniObjId, s);
+          return {
+            id: idStr,
+            firstName: s.firstName,
+            lastName: s.lastName,
+            email: s.email,
+            identifier: s.identifier,
+            semesterLabel: s.semesterLabel || (currentSemester ? `Semester ${currentSemester}` : undefined),
+            currentSemester,
+            isEligibleSemester7: currentSemester === 7,
+            isBusyInActiveFyp: busyStudentIds.has(idStr),
+          };
+        })
+      );
 
       ApiResponse.success(res, 'Students retrieved successfully', { students: formatted });
     } catch (error) {

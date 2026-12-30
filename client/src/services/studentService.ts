@@ -1,17 +1,9 @@
 import { apiClient } from './apiClient.js';
 import { ApiResponse } from '../types/index.js';
-import { ForumCategory, ForumFlair } from '../types/forum.js';
+import { ProfileForumPostItem } from '../types/forum.js';
 import { User } from '../types/auth.js';
 
-export interface StudentProfilePostItem {
-  id: string;
-  title: string;
-  category: ForumCategory;
-  flair: ForumFlair;
-  score: number;
-  replyCount: number;
-  createdAt: string;
-}
+export type StudentProfilePostItem = ProfileForumPostItem;
 
 export interface PublicStudentProfile {
   id: string;

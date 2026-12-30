@@ -54,6 +54,14 @@ router.patch(
   UserController.approveUser
 );
 
+// PATCH /api/v1/users/:id/reject - Admin rejects pending user registration
+router.patch(
+  '/:id/reject',
+  authenticateToken,
+  requireRole([UserRole.ADMIN]),
+  UserController.rejectUser
+);
+
 // DELETE /api/v1/users/:id (and /api/v1/admin/users/:id) - Admin removes user account
 router.delete(
   '/:id',

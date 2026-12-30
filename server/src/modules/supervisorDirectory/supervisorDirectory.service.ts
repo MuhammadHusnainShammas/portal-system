@@ -83,7 +83,7 @@ export class SupervisorDirectoryService {
       $or: [{ _id: objectId }, { teacherProfileId: objectId }, { userId: objectId }],
       universityId: new Types.ObjectId(universityId),
     })
-      .populate('userId', 'firstName lastName email identifier')
+      .populate('userId', 'firstName lastName email identifier avatarUrl')
       .populate('departmentId', 'name code')
       .populate('teacherProfileId');
 
@@ -114,15 +114,22 @@ export class SupervisorDirectoryService {
       }
     }
 
-    if (callerRole === UserRole.STUDENT && teacher && teacher.profileVisibility === ProfileVisibility.PRIVATE) {
-      throw new AppError('This faculty profile is private', 403, 'PROFILE_PRIVATE');
-    }
+    const supervisorOwnerId = ((supervisor.userId as any)?._id || supervisor.userId)?.toString();
+    const isOwner = Boolean(callerUserId && supervisorOwnerId === callerUserId);
+    const normalizedVisibility =
+      teacher?.profileVisibility === ProfileVisibility.PRIVATE
+        ? ProfileVisibility.PRIVATE
+        : ProfileVisibility.PUBLIC;
+    const isPrivateRestricted =
+      normalizedVisibility === ProfileVisibility.PRIVATE &&
+      !isOwner &&
+      callerRole !== UserRole.ADMIN;
 
     // Fetch related verified publications, expertise, featured projects, and supervised FYP count
     const supervisorUserId = (supervisor.userId as any)?._id || supervisor.userId;
     const supervisorTeacherProfileId =
       (supervisor.teacherProfileId as any)?._id || supervisor.teacherProfileId;
-    const [expertise, publications, featuredProjects, workspaceCount] = await Promise.all([
+    const [expertise, publications, featuredProjects, workspaceCount, forumPosts] = await Promise.all([
       ResearchExpertise.find({ teacherProfileId: supervisorTeacherProfileId }),
       ResearchPublication.find({
         teacherProfileId: supervisorTeacherProfileId,
@@ -136,22 +143,46 @@ export class SupervisorDirectoryService {
         supervisorId: supervisorUserId,
         universityId: new Types.ObjectId(universityId),
       }),
+      isPrivateRestricted
+        ? Promise.resolve([])
+        : TeacherProfileService.fetchProfileForumPosts(
+            supervisorUserId,
+            universityId,
+            callerRole === UserRole.ADMIN || Boolean(isOwner)
+          ),
     ]);
 
     const ongoingProjects = featuredProjects.filter((p) => p.status === 'ONGOING');
     const result = supervisor.toJSON() as Record<string, any>;
 
-    if (callerRole === UserRole.STUDENT && result.teacherProfileId && typeof result.teacherProfileId === 'object') {
+    if (isPrivateRestricted && result.teacherProfileId && typeof result.teacherProfileId === 'object') {
+      result.teacherProfileId.profileVisibility = ProfileVisibility.PRIVATE;
+      delete result.teacherProfileId.professionalSummary;
+      delete result.teacherProfileId.contactEmail;
+      delete result.teacherProfileId.contactNumber;
+      delete result.teacherProfileId.officeLocation;
+      delete result.teacherProfileId.officeHours;
+      delete result.teacherProfileId.personalWebsite;
+      delete result.teacherProfileId.linkedInUrl;
+      delete result.teacherProfileId.googleScholarUrl;
+      delete result.teacherProfileId.githubUrl;
+      delete result.teacherProfileId.orcidId;
+      if (result.userId && typeof result.userId === 'object') {
+        delete result.userId.email;
+      }
+    } else if (callerRole === UserRole.STUDENT && result.teacherProfileId && typeof result.teacherProfileId === 'object') {
       delete result.teacherProfileId.contactNumber;
       delete result.teacherProfileId.officeLocation;
     }
 
     return {
       ...result,
+      isPrivateRestricted,
       expertise,
       publications,
       ongoingProjects,
       featuredProjects,
+      forumPosts,
       supervisedCount: Math.max(workspaceCount, supervisor.currentSupervisionLoad || 0),
       availableSlots: supervisor.isAvailableForSupervision
         ? Math.max(0, supervisor.maximumSupervisionCapacity - supervisor.currentSupervisionLoad)

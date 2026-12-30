@@ -1,4 +1,5 @@
 export type WorkspaceStatus = 'IN_PROGRESS' | 'COMPLETED' | 'ON_HOLD';
+export type FypPhase = 'FYP_1' | 'FYP_2';
 
 export type ProjectMilestoneStatus = 'COMPLETED' | 'PENDING' | 'OVERDUE';
 export type BoardTaskStatus = 'TODO' | 'IN_PROGRESS' | 'UNDER_REVIEW' | 'COMPLETED';
@@ -25,8 +26,11 @@ export interface IMilestoneTemplate {
   id: string;
   _id?: string;
   universityId: string;
+  phase: FypPhase;
   title: string;
   description?: string;
+  submitTo?: string;
+  templateRef?: string;
   dueDate: string;
   order: number;
   isActive: boolean;
@@ -38,9 +42,12 @@ export interface IProjectMilestoneItem {
   id: string;
   milestoneId: string;
   _id?: string;
+  phase: FypPhase;
   order: number;
   title: string;
   description: string;
+  submitTo?: string;
+  templateRef?: string;
   dueDate: string;
   isCompleted: boolean;
   completedAt?: string;
@@ -87,6 +94,9 @@ export interface IProjectWorkspace {
   technologies?: string[];
   projectMilestones?: IProjectMilestoneItem[];
   boardTasks?: IBoardTaskItem[];
+  currentPhase?: FypPhase;
+  fyp1CompletedByAdmin?: boolean;
+  fyp1ApprovedAt?: string;
   status: WorkspaceStatus;
   createdAt: string;
   updatedAt: string;

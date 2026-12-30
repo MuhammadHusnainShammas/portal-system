@@ -7,6 +7,7 @@ import {
   ForumVoteDirection,
 } from '../../types/forum.js';
 import { getStudentProfilePath } from '../../services/studentService.js';
+import { getTeacherProfilePath } from '../../services/facultyService.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 import { cn } from '../../utils/cn.js';
 
@@ -75,7 +76,9 @@ export const ForumAuthorDisplay: React.FC<{ author: ForumAuthor }> = ({ author }
   const profilePath =
     author.role === 'STUDENT' && author.profileId
       ? getStudentProfilePath(currentUser?.role, author.profileId, currentUser?.id)
-      : null;
+      : author.role === 'TEACHER' && author.profileId
+        ? getTeacherProfilePath(currentUser?.role, author.profileId, currentUser?.id)
+        : null;
 
   const avatar =
     author.avatarUrl && !imgErr ? (

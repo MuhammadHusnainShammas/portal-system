@@ -6,11 +6,51 @@ import { User } from '../../models/User.js';
 import { ResearchExpertise } from '../../models/ResearchExpertise.js';
 import { ResearchPublication } from '../../models/ResearchPublication.js';
 import { ResearchProject } from '../../models/ResearchProject.js';
+import { ForumPost } from '../../models/ForumPost.js';
 import { AppError } from '../../utils/AppError.js';
 import { VerificationStatus, ProfileVisibility } from '../../constants/teacher.js';
 import { AccountStatus, UserRole } from '../../constants/roles.js';
 
 export class TeacherProfileService {
+  public static async fetchProfileForumPosts(
+    userId: string | Types.ObjectId,
+    universityId: string | Types.ObjectId,
+    includePending: boolean
+  ) {
+    const filter: Record<string, any> = {
+      author: typeof userId === 'string' ? new Types.ObjectId(userId) : userId,
+      universityId:
+        typeof universityId === 'string' ? new Types.ObjectId(universityId) : universityId,
+      $or: includePending
+        ? [
+            { status: { $in: ['APPROVED', 'PENDING'] } },
+            { status: { $exists: false } },
+            { status: null },
+          ]
+        : [{ status: 'APPROVED' }, { status: { $exists: false } }, { status: null }],
+    };
+
+    const rawPosts = await ForumPost.find(filter).sort({ createdAt: -1 }).limit(10).lean();
+
+    return rawPosts.map((p: any) => {
+      const upvotes: any[] = Array.isArray(p.upvotes)
+        ? p.upvotes
+        : Array.isArray(p.likes)
+          ? p.likes
+          : [];
+      const downvotes: any[] = Array.isArray(p.downvotes) ? p.downvotes : [];
+      return {
+        id: p._id.toString(),
+        title: p.title,
+        category: p.category,
+        flair: p.flair,
+        score: upvotes.length - downvotes.length,
+        replyCount: p.replyCount ?? 0,
+        createdAt: new Date(p.createdAt).toISOString(),
+      };
+    });
+  }
+
   private static async resolveDefaultDepartment(universityObjId: Types.ObjectId) {
     let department = await Department.findOne({
       universityId: universityObjId,
@@ -47,23 +87,30 @@ export class TeacherProfileService {
     userId: Types.ObjectId,
     preferredIdentifier?: string
   ): Promise<string> {
-    const cleaned = preferredIdentifier?.trim().toUpperCase();
-    if (cleaned) {
+    const raw = preferredIdentifier?.trim() || '';
+    const fiveDigitMatch = raw.match(/(\d{5})$/);
+    if (fiveDigitMatch && (/^\d{5}$/.test(raw) || raw.includes('-'))) {
+      const candidate = fiveDigitMatch[1];
       const taken = await TeacherProfile.exists({
         universityId: universityObjId,
-        employeeId: cleaned,
+        employeeId: candidate,
       });
-      if (!taken) return cleaned;
+      if (!taken) return candidate;
     }
 
-    const base = `FAC-${userId.toString().slice(-6).toUpperCase()}`;
-    const baseTaken = await TeacherProfile.exists({
-      universityId: universityObjId,
-      employeeId: base,
-    });
-    if (!baseTaken) return base;
+    const seed = parseInt(userId.toString().slice(-6), 16);
+    const start = Number.isNaN(seed) ? 10000 : 10000 + (seed % 90000);
+    for (let offset = 0; offset < 25; offset++) {
+      const num = 10000 + ((start - 10000 + offset) % 90000);
+      const candidate = String(num).padStart(5, '0');
+      const taken = await TeacherProfile.exists({
+        universityId: universityObjId,
+        employeeId: candidate,
+      });
+      if (!taken) return candidate;
+    }
 
-    return `FAC-${userId.toString().slice(-8).toUpperCase()}`;
+    return String(Math.floor(10000 + Math.random() * 90000));
   }
 
   /**
@@ -133,7 +180,7 @@ export class TeacherProfileService {
           if (existing) {
             teacherProfile = existing;
           } else {
-            employeeId = `FAC-${userObjId.toString().slice(-6).toUpperCase()}-${Date.now().toString().slice(-4)}`;
+            employeeId = String(Math.floor(10000 + Math.random() * 90000));
             teacherProfile = await TeacherProfile.create({
               userId: userObjId,
               universityId: uniObjId,
@@ -207,11 +254,15 @@ export class TeacherProfileService {
     expertiseCount: number;
     publicationsCount: number;
     projectsCount: number;
+    forumPosts: any[];
   }> {
-    const profile = await TeacherProfile.findOne({
-      userId: new Types.ObjectId(userId),
-      universityId: new Types.ObjectId(universityId),
-    }).populate('departmentId', 'name code isActive');
+    const [profile, forumPosts] = await Promise.all([
+      TeacherProfile.findOne({
+        userId: new Types.ObjectId(userId),
+        universityId: new Types.ObjectId(universityId),
+      }).populate('departmentId', 'name code isActive'),
+      this.fetchProfileForumPosts(userId, universityId, true),
+    ]);
 
     if (!profile) {
       return {
@@ -220,6 +271,7 @@ export class TeacherProfileService {
         expertiseCount: 0,
         publicationsCount: 0,
         projectsCount: 0,
+        forumPosts,
       };
     }
 
@@ -240,6 +292,7 @@ export class TeacherProfileService {
       expertiseCount,
       publicationsCount,
       projectsCount,
+      forumPosts,
     };
   }
 
@@ -270,15 +323,19 @@ export class TeacherProfileService {
       throw new AppError('Selected department is inactive', 400, 'DEPT_INACTIVE');
     }
 
-    // Check Employee ID uniqueness within university
-    const employeeIdUpper = payload.employeeId.trim().toUpperCase();
+    // Check 5-digit Employee ID format & uniqueness within university
+    const employeeIdClean = (payload.employeeId || '').trim();
+    if (!/^\d{5}$/.test(employeeIdClean)) {
+      throw new AppError('Employee ID must be exactly 5 digits (e.g., 12345)', 400, 'INVALID_EMPLOYEE_ID');
+    }
+
     const duplicateEmpId = await TeacherProfile.findOne({
       universityId: new Types.ObjectId(universityId),
-      employeeId: employeeIdUpper,
+      employeeId: employeeIdClean,
     });
 
     if (duplicateEmpId) {
-      throw new AppError(`Employee ID "${employeeIdUpper}" is already in use at this university`, 409, 'DUPLICATE_EMPLOYEE_ID');
+      throw new AppError(`Employee ID "${employeeIdClean}" is already in use at this university`, 409, 'DUPLICATE_EMPLOYEE_ID');
     }
 
     const userRecord = await User.findById(userId).select('isApproved status').lean();
@@ -287,9 +344,15 @@ export class TeacherProfileService {
         ? VerificationStatus.VERIFIED
         : VerificationStatus.PENDING;
 
+    const normalizedVisibility =
+      payload.profileVisibility === ProfileVisibility.PRIVATE
+        ? ProfileVisibility.PRIVATE
+        : ProfileVisibility.PUBLIC;
+
     const profile = await TeacherProfile.create({
       ...payload,
-      employeeId: employeeIdUpper,
+      profileVisibility: normalizedVisibility,
+      employeeId: employeeIdClean,
       userId: new Types.ObjectId(userId),
       universityId: new Types.ObjectId(universityId),
       departmentId: department._id,
@@ -366,7 +429,8 @@ export class TeacherProfileService {
   public static async getProfileById(
     profileIdOrUserId: string,
     requestingUniversityId: string,
-    callerRole: string
+    callerRole: string,
+    callerUserId?: string
   ): Promise<any> {
     const isObjectId = Types.ObjectId.isValid(profileIdOrUserId);
     if (!isObjectId) {
@@ -374,19 +438,52 @@ export class TeacherProfileService {
     }
 
     const objectId = new Types.ObjectId(profileIdOrUserId);
-    const profile = await TeacherProfile.findOne({
+    const uniObjId = new Types.ObjectId(requestingUniversityId);
+
+    let profile = await TeacherProfile.findOne({
       $or: [{ _id: objectId }, { userId: objectId }],
-      universityId: new Types.ObjectId(requestingUniversityId),
+      universityId: uniObjId,
     })
-      .populate('userId', 'firstName lastName email identifier')
+      .populate('userId', 'firstName lastName email identifier avatarUrl')
       .populate('departmentId', 'name code isActive');
+
+    if (!profile) {
+      const teacherUser = await User.findOne({
+        _id: objectId,
+        universityId: uniObjId,
+        role: UserRole.TEACHER,
+        isApproved: true,
+        status: AccountStatus.ACTIVE,
+      }).lean();
+
+      if (teacherUser) {
+        await this.ensureProfilesForApprovedTeacher(teacherUser);
+        profile = await TeacherProfile.findOne({
+          $or: [{ _id: objectId }, { userId: objectId }],
+          universityId: uniObjId,
+        })
+          .populate('userId', 'firstName lastName email identifier avatarUrl')
+          .populate('departmentId', 'name code isActive');
+      }
+    }
 
     if (!profile) {
       throw new AppError('Teacher profile not found or does not belong to your university', 404, 'PROFILE_NOT_FOUND');
     }
 
+    const targetUserId = (profile.userId as any)?._id || profile.userId;
+    const isOwner = Boolean(callerUserId && targetUserId?.toString() === callerUserId);
+    const normalizedVisibility =
+      profile.profileVisibility === ProfileVisibility.PRIVATE
+        ? ProfileVisibility.PRIVATE
+        : ProfileVisibility.PUBLIC;
+    const isPrivateRestricted =
+      normalizedVisibility === ProfileVisibility.PRIVATE &&
+      !isOwner &&
+      callerRole !== UserRole.ADMIN;
+
     // Fetch related records
-    const [expertise, publications, projects, supervisor] = await Promise.all([
+    const [expertise, publications, projects, supervisor, forumPosts] = await Promise.all([
       ResearchExpertise.find({ teacherProfileId: profile._id }),
       ResearchPublication.find({
         teacherProfileId: profile._id,
@@ -394,25 +491,44 @@ export class TeacherProfileService {
       }).sort({ publicationYear: -1 }),
       ResearchProject.find({ teacherProfileId: profile._id }).sort({ startDate: -1 }),
       SupervisorProfile.findOne({ teacherProfileId: profile._id }),
+      isPrivateRestricted
+        ? Promise.resolve([])
+        : this.fetchProfileForumPosts(targetUserId, requestingUniversityId, callerRole === UserRole.ADMIN || isOwner),
     ]);
 
-    const result = profile.toJSON();
+    const result = profile.toJSON() as Record<string, any>;
+    result.profileVisibility = normalizedVisibility;
 
-    // Privacy Guard: If viewed by student, protect private contact details
-    if (callerRole === UserRole.STUDENT) {
-      if (profile.profileVisibility === ProfileVisibility.PRIVATE) {
-        throw new AppError('This faculty profile is private', 403, 'PROFILE_PRIVATE');
+    if (isPrivateRestricted) {
+      // HIDE: Bio / Professional Research Summary, Contact Info & Social Links, Forum Posts
+      // KEEP VISIBLE: Academic Qualifications, Research interests/publications, Department, Designation, Experience, Supervision info
+      delete result.professionalSummary;
+      delete result.contactEmail;
+      delete result.contactNumber;
+      delete result.officeLocation;
+      delete result.officeHours;
+      delete result.personalWebsite;
+      delete result.linkedInUrl;
+      delete result.googleScholarUrl;
+      delete result.githubUrl;
+      delete result.orcidId;
+      if (result.userId && typeof result.userId === 'object') {
+        delete result.userId.email;
       }
+    } else if (callerRole === UserRole.STUDENT) {
       delete result.contactNumber;
       delete result.officeLocation;
     }
 
     return {
       ...result,
+      isOwnProfile: isOwner,
+      isPrivateRestricted,
       expertise,
       publications,
       projects,
       supervisor,
+      forumPosts,
     };
   }
 

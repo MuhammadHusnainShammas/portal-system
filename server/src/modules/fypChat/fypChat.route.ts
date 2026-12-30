@@ -2,9 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import multer from 'multer';
+import rateLimit from 'express-rate-limit';
 import { Router, Request, Response, NextFunction } from 'express';
 import { authenticateToken, requireRole } from '../../middleware/auth.js';
 import { validateRequest } from '../../middleware/requestValidator.js';
+import { ApiResponse } from '../../utils/apiResponse.js';
 import { UserRole } from '../../constants/roles.js';
 import { AppError } from '../../utils/AppError.js';
 import { FypChatController } from './fypChat.controller.js';
@@ -13,6 +15,7 @@ import {
   FYP_CHAT_MAX_FILES_PER_MESSAGE,
   FYP_CHAT_MAX_FILE_SIZE_BYTES,
   FYP_CHAT_UPLOAD_ROOT,
+  cleanupDiskFiles,
   isAllowedChatUpload,
 } from './fypChat.service.js';
 import {
@@ -118,6 +121,35 @@ const handleAttachmentUpload = (req: Request, res: Response, next: NextFunction)
   });
 };
 
+const sendMessageRateLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute window
+  max: 30, // max 30 messages/minute per authenticated user
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => req.user?.userId || req.ip || 'anonymous',
+  handler: (_req: Request, res: Response) => {
+    ApiResponse.error(
+      res,
+      'You are sending messages too quickly. Please wait a moment before trying again.',
+      429,
+      undefined,
+      'CHAT_RATE_LIMIT_EXCEEDED'
+    );
+  },
+});
+
+const cleanupUploadedFilesOnFailure = (req: Request, res: Response, next: NextFunction): void => {
+  res.on('finish', () => {
+    if (res.statusCode >= 400) {
+      const files = (req.files as Express.Multer.File[]) || [];
+      if (files.length > 0) {
+        void cleanupDiskFiles(files);
+      }
+    }
+  });
+  next();
+};
+
 router.use(authenticateToken, requireRole(allowedChatRoles));
 
 router.get(
@@ -135,7 +167,9 @@ router.get(
 router.post(
   '/conversations/:id/messages',
   ensureCanSendMessage,
+  sendMessageRateLimiter,
   handleAttachmentUpload,
+  cleanupUploadedFilesOnFailure,
   validateRequest(sendMessageBodySchema),
   FypChatController.sendMessage
 );

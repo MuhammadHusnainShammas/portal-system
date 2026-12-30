@@ -1,5 +1,12 @@
 import { Types } from 'mongoose';
-import { CalendarEvent, ICalendarEvent, CalendarEventType } from '../../models/CalendarEvent.js';
+import {
+  CalendarEvent,
+  ICalendarEvent,
+  CalendarEventType,
+  CalendarAudience,
+} from '../../models/CalendarEvent.js';
+import { UserRole } from '../../constants/roles.js';
+import { AppError } from '../../utils/AppError.js';
 import { Exam } from '../../models/Exam.js';
 import { Meeting } from '../../models/Meeting.js';
 import { Milestone } from '../../models/Milestone.js';
@@ -18,6 +25,8 @@ export interface UnifiedCalendarItem {
   eventDate: Date;
   endTime?: Date;
   eventType: CalendarEventType;
+  audience?: CalendarAudience;
+  isAdminIssued?: boolean;
   isCompleted: boolean;
   isAutoSynced?: boolean;
   sourceModel?: 'CalendarEvent' | 'Exam' | 'Meeting' | 'Milestone';
@@ -27,14 +36,76 @@ export interface UnifiedCalendarItem {
 }
 
 export class CalendarService {
+  private static buildAudienceVisibilityFilter(
+    userId: string,
+    userRole: string,
+    requestedAudience?: CalendarAudience
+  ): Record<string, any> {
+    const userObjId = new Types.ObjectId(userId);
+
+    if (userRole === UserRole.ADMIN) {
+      const targetAudience = requestedAudience || CalendarAudience.ADMIN;
+      if (targetAudience === CalendarAudience.STUDENTS) {
+        return { audience: { $in: [CalendarAudience.STUDENTS, CalendarAudience.BOTH] } };
+      }
+      if (targetAudience === CalendarAudience.TEACHERS) {
+        return { audience: { $in: [CalendarAudience.TEACHERS, CalendarAudience.BOTH] } };
+      }
+      if (targetAudience === CalendarAudience.BOTH) {
+        return { audience: CalendarAudience.BOTH };
+      }
+      // Default Admin Only: personal admin events owned by this admin
+      return {
+        userId: userObjId,
+        $or: [
+          { audience: CalendarAudience.ADMIN },
+          { audience: { $exists: false } },
+          { audience: null },
+        ],
+      };
+    }
+
+    if (userRole === UserRole.STUDENT) {
+      return {
+        $or: [
+          { userId: userObjId },
+          { audience: { $in: [CalendarAudience.STUDENTS, CalendarAudience.BOTH] } },
+        ],
+      };
+    }
+
+    if (userRole === UserRole.TEACHER) {
+      return {
+        $or: [
+          { userId: userObjId },
+          { audience: { $in: [CalendarAudience.TEACHERS, CalendarAudience.BOTH] } },
+        ],
+      };
+    }
+
+    return { userId: userObjId };
+  }
+
   /**
-   * Create a new personal calendar event or to-do
+   * Create a new personal calendar event or (for Admins) role-targeted deadline/event
    */
   static async createEvent(
     universityId: string,
     userId: string,
+    userRole: string,
     input: CreateCalendarEventInput
   ): Promise<ICalendarEvent> {
+    const requestedAudience = input.audience || CalendarAudience.ADMIN;
+    if (userRole !== UserRole.ADMIN && requestedAudience !== CalendarAudience.ADMIN) {
+      throw new AppError(
+        'Only administrators can broadcast calendar events to students or teachers',
+        403,
+        'FORBIDDEN'
+      );
+    }
+
+    const audience = userRole === UserRole.ADMIN ? requestedAudience : CalendarAudience.ADMIN;
+
     const event = await CalendarEvent.create({
       userId: new Types.ObjectId(userId),
       universityId: new Types.ObjectId(universityId),
@@ -43,6 +114,7 @@ export class CalendarService {
       eventDate: new Date(input.eventDate),
       endTime: input.endTime ? new Date(input.endTime) : undefined,
       eventType: input.eventType,
+      audience,
       isCompleted: input.isCompleted || false,
       relatedCourseId: input.relatedCourseId ? new Types.ObjectId(input.relatedCourseId) : undefined,
       relatedWorkspaceId: input.relatedWorkspaceId
@@ -54,80 +126,101 @@ export class CalendarService {
   }
 
   /**
-   * Fetch calendar events for a user with optional query filters
+   * Fetch calendar events visible to the caller with optional query filters
    */
   static async getEvents(
     universityId: string,
     userId: string,
+    userRole: string,
     query: QueryCalendarEventsInput
   ): Promise<ICalendarEvent[]> {
-    const filter: any = {
-      userId: new Types.ObjectId(userId),
-      universityId: new Types.ObjectId(universityId),
-    };
+    const andConditions: Record<string, any>[] = [
+      { universityId: new Types.ObjectId(universityId) },
+      this.buildAudienceVisibilityFilter(userId, userRole, query.audience),
+    ];
 
     if (query.eventType) {
-      filter.eventType = query.eventType;
+      andConditions.push({ eventType: query.eventType });
     }
 
     if (query.isCompleted !== undefined) {
-      filter.isCompleted = query.isCompleted;
+      andConditions.push({ isCompleted: query.isCompleted });
     }
 
     if (query.startDate || query.endDate) {
-      filter.eventDate = {};
+      const dateRange: Record<string, Date> = {};
       if (query.startDate) {
-        filter.eventDate.$gte = new Date(query.startDate);
+        dateRange.$gte = new Date(query.startDate);
       }
       if (query.endDate) {
-        filter.eventDate.$lte = new Date(query.endDate);
+        dateRange.$lte = new Date(query.endDate);
       }
+      andConditions.push({ eventDate: dateRange });
     }
 
     if (query.search) {
       const searchRegex = new RegExp(query.search, 'i');
-      filter.$or = [{ title: searchRegex }, { description: searchRegex }];
+      andConditions.push({ $or: [{ title: searchRegex }, { description: searchRegex }] });
     }
 
-    return CalendarEvent.find(filter).sort({ eventDate: 1 });
+    return CalendarEvent.find({ $and: andConditions }).sort({ eventDate: 1 });
   }
 
   /**
-   * Fetch month events with unified auto-sync of exams, meetings, and milestone deadlines
+   * Fetch month events with role-based audience visibility and unified auto-sync
    */
   static async getEventsForMonth(
     universityId: string,
     userId: string,
     userRole: string,
     year: number,
-    month: number
+    month: number,
+    audienceFilter?: CalendarAudience
   ): Promise<UnifiedCalendarItem[]> {
     const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
     const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
 
-    // 1. Fetch personal calendar events in month range
-    const personalEvents = await CalendarEvent.find({
-      userId: new Types.ObjectId(userId),
-      universityId: new Types.ObjectId(universityId),
-      eventDate: { $gte: startDate, $lte: endDate },
+    const effectiveAdminFilter = audienceFilter || CalendarAudience.ADMIN;
+    const visibilityFilter = this.buildAudienceVisibilityFilter(userId, userRole, audienceFilter);
+
+    // 1. Fetch CalendarEvent records visible to the caller in month range
+    const calendarEvents = await CalendarEvent.find({
+      $and: [
+        { universityId: new Types.ObjectId(universityId) },
+        { eventDate: { $gte: startDate, $lte: endDate } },
+        visibilityFilter,
+      ],
     }).lean();
 
-    const unifiedItems: UnifiedCalendarItem[] = personalEvents.map((e) => ({
-      id: e._id.toString(),
-      title: e.title,
-      description: e.description,
-      eventDate: e.eventDate,
-      endTime: e.endTime,
-      eventType: e.eventType as CalendarEventType,
-      isCompleted: e.isCompleted,
-      isAutoSynced: false,
-      sourceModel: 'CalendarEvent',
-      relatedCourseId: e.relatedCourseId?.toString(),
-      relatedWorkspaceId: e.relatedWorkspaceId?.toString(),
-    }));
+    const unifiedItems: UnifiedCalendarItem[] = calendarEvents.map((e) => {
+      const audience: CalendarAudience = (e.audience as CalendarAudience) || CalendarAudience.ADMIN;
+      const isAdminIssued =
+        audience !== CalendarAudience.ADMIN && e.userId?.toString() !== userId;
 
-    try {
+      return {
+        id: e._id.toString(),
+        title: e.title,
+        description: e.description,
+        eventDate: e.eventDate,
+        endTime: e.endTime,
+        eventType: e.eventType as CalendarEventType,
+        audience,
+        isAdminIssued,
+        isCompleted: e.isCompleted,
+        isAutoSynced: false,
+        sourceModel: 'CalendarEvent',
+        relatedCourseId: e.relatedCourseId?.toString(),
+        relatedWorkspaceId: e.relatedWorkspaceId?.toString(),
+      };
+    });
+
+    // When Admin views Students/Teachers/Both filters, return strictly admin-issued targeted events
+    const includeAutoSynced =
+      userRole !== UserRole.ADMIN || effectiveAdminFilter === CalendarAudience.ADMIN;
+
+    if (includeAutoSynced) {
       // 2. Auto-sync Meetings
+      try {
       const meetings = await Meeting.find({
         universityId: new Types.ObjectId(universityId),
         $or: [
@@ -234,6 +327,7 @@ export class CalendarService {
     } catch {
       // In offline test environments or if related collections aren't connected, fallback to personal events
     }
+    }
 
     // Sort all events by date ascending
     unifiedItems.sort(
@@ -273,6 +367,7 @@ export class CalendarService {
   static async updateEvent(
     universityId: string,
     userId: string,
+    userRole: string,
     eventId: string,
     input: UpdateCalendarEventInput
   ): Promise<ICalendarEvent> {
@@ -289,11 +384,26 @@ export class CalendarService {
       throw error;
     }
 
+    if (
+      input.audience !== undefined &&
+      userRole !== UserRole.ADMIN &&
+      input.audience !== CalendarAudience.ADMIN
+    ) {
+      throw new AppError(
+        'Only administrators can set shared calendar audience visibility',
+        403,
+        'FORBIDDEN'
+      );
+    }
+
     if (input.title !== undefined) event.title = input.title;
     if (input.description !== undefined) event.description = input.description;
     if (input.eventDate !== undefined) event.eventDate = new Date(input.eventDate);
     if (input.endTime !== undefined) event.endTime = input.endTime ? new Date(input.endTime) : undefined;
     if (input.eventType !== undefined) event.eventType = input.eventType;
+    if (input.audience !== undefined && userRole === UserRole.ADMIN) {
+      event.audience = input.audience;
+    }
     if (input.isCompleted !== undefined) event.isCompleted = input.isCompleted;
     if (input.relatedCourseId !== undefined) {
       event.relatedCourseId = input.relatedCourseId

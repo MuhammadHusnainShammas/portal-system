@@ -182,7 +182,7 @@ export const SemesterManagementPage: React.FC = () => {
             Schedule university terms, registration timelines, and enforce single active semester policies
           </p>
         </div>
-        <Button onClick={handleOpenCreate} className="flex items-center gap-1.5 shadow-sm bg-emerald-600 hover:bg-emerald-700">
+        <Button onClick={handleOpenCreate} className="flex items-center gap-1.5 shadow-sm bg-blue-600 hover:bg-blue-700 text-white">
           <Plus className="h-4 w-4" />
           <span>Add Semester</span>
         </Button>

@@ -77,6 +77,9 @@ export interface IFYPProposal {
   reviewedAt?: string;
   reviewedBy?: string;
   isStudentBlocked?: boolean;
+  workspaceId?: string;
+  workspacePhase?: 'FYP_1' | 'FYP_2';
+  workspaceStatus?: string;
   createdAt: string;
   updatedAt: string;
 }

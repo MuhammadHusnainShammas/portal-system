@@ -9,6 +9,7 @@ import { RefreshToken } from '../../models/RefreshToken.js';
 import { TokenUtil } from '../../utils/token.js';
 import { getClientAppUrl, sendPasswordResetEmail } from '../../utils/sendEmail.js';
 import { SystemLogService } from '../adminLogs/systemLog.service.js';
+import { NotificationService } from '../notifications/notification.service.js';
 import {
   RegisterInput,
   LoginInput,
@@ -16,6 +17,7 @@ import {
   ResetPasswordInput,
 } from './auth.validator.js';
 import { AccountStatus, UserRole } from '../../constants/roles.js';
+import { resolveStudentCurrentSemesterNumber } from '../../utils/studentAcademicValidation.js';
 import { ApiError } from '../../utils/AppError.js';
 import { logger } from '../../utils/logger.js';
 
@@ -33,6 +35,7 @@ export interface AuthUser {
   departmentName?: string;
   programName?: string;
   semesterLabel?: string;
+  currentSemester?: number | null;
   startingYear?: number;
   skills?: string[];
   isProfilePublic?: boolean;
@@ -95,6 +98,12 @@ export class AuthService {
 
   private static async formatAuthUser(user: IUser): Promise<AuthUser> {
     const profileCompleted = await this.isTeacherProfileCompleted(user);
+    const currentSemester =
+      user.role === UserRole.STUDENT
+        ? await resolveStudentCurrentSemesterNumber(user._id, user.universityId, user)
+        : undefined;
+    const resolvedSemesterLabel =
+      user.semesterLabel || (currentSemester ? `Semester ${currentSemester}` : undefined);
 
     return {
       id: user._id.toString(),
@@ -109,7 +118,8 @@ export class AuthService {
       bio: user.bio,
       departmentName: user.departmentName,
       programName: user.programName,
-      semesterLabel: user.semesterLabel,
+      semesterLabel: resolvedSemesterLabel,
+      currentSemester: currentSemester ?? null,
       startingYear: user.startingYear,
       skills: user.skills || [],
       isProfilePublic: user.isProfilePublic !== false,
@@ -155,6 +165,42 @@ export class AuthService {
         : input.identifier?.trim() ||
           (!isExplicitUniObjectId && input.universityId ? input.universityId.trim() : undefined);
 
+    if (input.role === UserRole.STUDENT) {
+      if (!resolvedIdentifier || !/^\d{5}$/.test(resolvedIdentifier)) {
+        throw new Error('Student roll number must be exactly 5 digits (e.g., 27194)');
+      }
+      const duplicateRoll = await User.findOne({
+        universityId: university._id,
+        role: UserRole.STUDENT,
+        identifier: { $regex: new RegExp(`(^|-)${resolvedIdentifier}$`) },
+      })
+        .select('_id')
+        .lean();
+      if (duplicateRoll) {
+        throw new Error(
+          `The 5-digit roll number ${resolvedIdentifier} is already registered for this university`
+        );
+      }
+    }
+
+    if (input.role === UserRole.TEACHER) {
+      if (!resolvedIdentifier || !/^\d{5}$/.test(resolvedIdentifier)) {
+        throw new Error('Employee ID must be exactly 5 digits (e.g., 12345)');
+      }
+      const duplicateEmp = await User.findOne({
+        universityId: university._id,
+        role: UserRole.TEACHER,
+        identifier: { $regex: new RegExp(`(^|-)${resolvedIdentifier}$`) },
+      })
+        .select('_id')
+        .lean();
+      if (duplicateEmp) {
+        throw new Error(
+          `The 5-digit Employee ID ${resolvedIdentifier} is already registered for this university`
+        );
+      }
+    }
+
     const resolvedSemesterLabel =
       input.role === UserRole.STUDENT && input.currentSemester !== undefined
         ? String(input.currentSemester).toLowerCase().includes('semester')
@@ -183,6 +229,17 @@ export class AuthService {
     logger.info(
       `New user registered (pending admin approval): ${user.email} (${user.role}) for University: ${university.name}`
     );
+
+    void NotificationService.notifyAdmins({
+      universityId: university._id,
+      actorId: user._id,
+      type: 'ADMIN_APPROVAL',
+      title: 'New Account Pending Approval',
+      message: `${user.firstName} ${user.lastName} (${user.role}) registered and requires admin approval.`,
+      link: '/admin/user-approvals',
+      entityType: 'User',
+      entityId: user._id.toString(),
+    });
 
     // Self-registration requirement: Do NOT log them in automatically.
     return {

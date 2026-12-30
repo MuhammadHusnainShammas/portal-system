@@ -5,6 +5,9 @@ import { FormModal } from '../shared/FormModal.js';
 import { UserAvatar } from '../shared/UserAvatar.js';
 import { FypConversation } from '../../types/fypChat.js';
 import { UserRole } from '../../types/auth.js';
+import { useAuthStore } from '../../store/useAuthStore.js';
+import { getTeacherProfilePath } from '../../services/facultyService.js';
+import { getStudentProfilePath } from '../../services/studentService.js';
 
 interface FypGroupInfoModalProps {
   isOpen: boolean;
@@ -19,6 +22,7 @@ export const FypGroupInfoModal: React.FC<FypGroupInfoModalProps> = ({
   conversation,
   viewerRole,
 }) => {
+  const currentUser = useAuthStore((state) => state.user);
   if (!conversation) return null;
 
   const isProject = conversation.conversationType === 'PROJECT';
@@ -60,12 +64,9 @@ export const FypGroupInfoModal: React.FC<FypGroupInfoModalProps> = ({
                   : 'Member';
 
               const profileHref = isSupervisor
-                ? viewerRole === 'STUDENT'
-                  ? `/student/teachers/${member.id}`
-                  : null
-                : viewerRole === 'TEACHER'
-                  ? `/teacher/students/${member.id}`
-                  : `/students/${member.id}`;
+                ? getTeacherProfilePath(viewerRole, member.id, currentUser?.id)
+                : getStudentProfilePath(viewerRole, member.id, currentUser?.id);
+              const metaLine = [member.identifier, member.email].filter(Boolean).join(' • ');
 
               return (
                 <div
@@ -92,10 +93,9 @@ export const FypGroupInfoModal: React.FC<FypGroupInfoModalProps> = ({
                       ) : (
                         <p className="truncate text-xs font-bold text-heading">{member.fullName}</p>
                       )}
-                      <p className="truncate text-[11px] text-text">
-                        {member.identifier ? `${member.identifier} • ` : ''}
-                        {member.email}
-                      </p>
+                      {metaLine && (
+                        <p className="truncate text-[11px] text-text">{metaLine}</p>
+                      )}
                     </div>
                   </div>
 

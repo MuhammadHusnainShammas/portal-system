@@ -4,6 +4,7 @@ import { TeacherProfile } from '../../models/TeacherProfile.js';
 import { AppError } from '../../utils/AppError.js';
 import { VerificationStatus } from '../../constants/teacher.js';
 import { UserRole } from '../../constants/roles.js';
+import { NotificationService } from '../notifications/notification.service.js';
 
 export class ResearchPublicationService {
   public static async createPublication(
@@ -123,6 +124,17 @@ export class ResearchPublicationService {
     publication.verificationNotes = 'Submitted by faculty member for administrator verification';
     await publication.save();
 
+    void NotificationService.notifyAdmins({
+      universityId,
+      actorId: userId,
+      type: 'PUBLICATION_UPDATE',
+      title: 'Publication Verification Requested',
+      message: `A faculty member submitted "${publication.title}" for publication verification.`,
+      link: '/admin/supervisors',
+      entityType: 'ResearchPublication',
+      entityId: publication._id.toString(),
+    });
+
     return publication;
   }
 
@@ -148,6 +160,19 @@ export class ResearchPublicationService {
     publication.verifiedAt = new Date();
 
     await publication.save();
+
+    void NotificationService.notifyUsers({
+      universityId: adminUniversityId,
+      recipientIds: [publication.userId],
+      actorId: adminUserId,
+      type: 'PUBLICATION_UPDATE',
+      title: `Publication ${verificationStatus === VerificationStatus.VERIFIED ? 'Verified' : 'Updated'}`,
+      message: `"${publication.title}" verification status was updated to ${verificationStatus}.`,
+      link: '/teacher/profile',
+      entityType: 'ResearchPublication',
+      entityId: publication._id.toString(),
+    });
+
     return publication;
   }
 

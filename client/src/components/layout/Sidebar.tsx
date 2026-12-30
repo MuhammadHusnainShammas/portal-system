@@ -68,11 +68,10 @@ export const Sidebar: React.FC = () => {
       title: 'Faculty Portal',
       items: [
         { name: 'Dashboard', href: '/teacher/dashboard', icon: UserCheck },
-        { name: 'Update Profile', href: '/teacher/profile', icon: GraduationCap },
         { name: 'Research', href: '/teacher/research', icon: BrainCircuit },
-        { name: 'Supervisor Intake', href: '/teacher/supervisor-intake', icon: Users },
         { name: 'Proposals', href: '/teacher/proposals', icon: BrainCircuit },
         { name: 'Projects', href: '/teacher/projects', icon: FolderGit2 },
+        { name: 'Forum', href: '/teacher/forum', icon: MessageSquare },
         { name: 'Schedule', href: '/teacher/schedule', icon: Calendar },
         { name: 'Chatbot', href: '/teacher/chatbot', icon: LifeBuoy },
       ],

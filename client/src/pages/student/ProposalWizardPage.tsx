@@ -18,6 +18,9 @@ import {
 import { proposalService } from '../../services/proposalService.js';
 import { facultyService } from '../../services/facultyService.js';
 import { InviteStudentOption, userService } from '../../services/userService.js';
+import { useAuthStore } from '../../store/useAuthStore.js';
+import { getStudentSemesterNumber } from '../../utils/studentSemester.js';
+import { SemesterEligibilityBanner } from '../../components/student/SemesterEligibilityBanner.js';
 import { UserAvatar } from '../../components/shared/UserAvatar.js';
 import { SearchInput } from '../../components/shared/SearchInput.js';
 import {
@@ -105,6 +108,9 @@ export const ProposalWizardPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const { user: currentUser } = useAuthStore();
+  const studentSemesterNumber = getStudentSemesterNumber(currentUser);
+  const isSemester7 = studentSemesterNumber === 7;
 
   const preselectedSupervisorId =
     (location.state as { supervisorId?: string } | null)?.supervisorId || '';
@@ -573,6 +579,7 @@ export const ProposalWizardPage: React.FC = () => {
     if (step < 5) {
       const nextStep = step + 1;
       const canAutoSave =
+        isSemester7 &&
         (!loadedProposalStatus || loadedProposalStatus === 'DRAFT') &&
         activeBlockingProposal?.status !== 'ACCEPTED';
 
@@ -596,6 +603,7 @@ export const ProposalWizardPage: React.FC = () => {
     if (targetIdx === activeProposalIdx) return;
     setFormError(null);
     const canAutoSave =
+      isSemester7 &&
       !isSingleRevisionMode &&
       (!loadedProposalStatus || loadedProposalStatus === 'DRAFT') &&
       activeBlockingProposal?.status !== 'ACCEPTED';
@@ -621,6 +629,23 @@ export const ProposalWizardPage: React.FC = () => {
       <div className="mx-auto max-w-5xl space-y-6">
         <div className="h-24 animate-pulse rounded-xl border border-border bg-card" />
         <div className="h-96 animate-pulse rounded-xl border-2 border-border bg-card" />
+      </div>
+    );
+  }
+
+  if (!isSemester7) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-5 pb-10">
+        <SemesterEligibilityBanner semesterNumber={studentSemesterNumber} />
+        <div>
+          <button
+            type="button"
+            onClick={() => navigate('/student/proposals')}
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-4 text-xs font-semibold text-heading hover:bg-bg cursor-pointer"
+          >
+            Back to My Proposals
+          </button>
+        </div>
       </div>
     );
   }
@@ -1302,6 +1327,10 @@ export const ProposalWizardPage: React.FC = () => {
                         {st.isBusyInActiveFyp ? (
                           <span className="shrink-0 rounded-full bg-pending/10 px-2.5 py-0.5 text-[10px] font-semibold text-pending">
                             In active FYP
+                          </span>
+                        ) : st.isEligibleSemester7 === false ? (
+                          <span className="shrink-0 rounded-full bg-bg px-2.5 py-0.5 text-[10px] font-semibold text-text">
+                            {st.semesterLabel || 'Not Sem 7'}
                           </span>
                         ) : (
                           <button

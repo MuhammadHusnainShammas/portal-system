@@ -1,5 +1,5 @@
 export type UserRole = 'ADMIN' | 'TEACHER' | 'STUDENT';
-export type AccountStatus = 'ACTIVE' | 'PENDING' | 'SUSPENDED';
+export type AccountStatus = 'ACTIVE' | 'PENDING' | 'SUSPENDED' | 'GRADUATED';
 
 export interface User {
   id: string;
@@ -15,6 +15,7 @@ export interface User {
   departmentName?: string;
   programName?: string;
   semesterLabel?: string;
+  currentSemester?: number | null;
   startingYear?: number;
   skills?: string[];
   isProfilePublic?: boolean;

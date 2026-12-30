@@ -11,9 +11,11 @@ import { Department } from '../../models/Department.js';
 import { BlockedUser } from '../../models/BlockedUser.js';
 import { AIService } from '../../services/ai/ai.service.js';
 import { FypChatService } from '../fypChat/fypChat.service.js';
+import { NotificationService } from '../notifications/notification.service.js';
 import { AppError } from '../../utils/AppError.js';
 import { UserRole } from '../../constants/roles.js';
 import { VerificationStatus } from '../../constants/teacher.js';
+import { resolveStudentCurrentSemesterNumber } from '../../utils/studentAcademicValidation.js';
 import {
   SubmitProposalInput,
   UpdateProposalInput,
@@ -138,6 +140,20 @@ export class ProposalService {
   }
 
   /**
+   * Ensures only 7th Semester students can create/save drafts, submit proposals, or form FYP teams.
+   */
+  private static async assertStudentInSemester7(
+    studentObjId: Types.ObjectId,
+    universityId: Types.ObjectId,
+    customMessage = 'FYP proposals are only open to 7th Semester students.'
+  ): Promise<void> {
+    const currentSemester = await resolveStudentCurrentSemesterNumber(studentObjId, universityId);
+    if (currentSemester !== 7) {
+      throw new AppError(customMessage, 403, 'SEMESTER_7_REQUIRED');
+    }
+  }
+
+  /**
    * Validates invited student IDs (same university, not self, not blocked, not already in active FYP).
    */
   private static async validateInvitedStudents(
@@ -157,13 +173,31 @@ export class ProposalService {
       universityId,
       role: UserRole.STUDENT,
       isApproved: true,
-    }).select('_id firstName lastName');
+    }).select('_id firstName lastName semesterLabel status');
 
     if (students.length !== objectIds.length) {
       throw new AppError(
         'One or more invited teammates are invalid or unapproved students in your university',
         400,
         'INVALID_TEAMMATE'
+      );
+    }
+
+    const invitedSemesters = await Promise.all(
+      students.map(async (st) => ({
+        student: st,
+        semester: await resolveStudentCurrentSemesterNumber(st._id, universityId, st),
+      }))
+    );
+    const nonSem7Teammates = invitedSemesters.filter((entry) => entry.semester !== 7);
+    if (nonSem7Teammates.length > 0) {
+      const names = nonSem7Teammates
+        .map((entry) => `${entry.student.firstName} ${entry.student.lastName}`.trim())
+        .join(', ');
+      throw new AppError(
+        `Only 7th Semester students can be invited as FYP teammates (ineligible: ${names}).`,
+        403,
+        'SEMESTER_7_REQUIRED'
       );
     }
 
@@ -378,10 +412,9 @@ export class ProposalService {
     const studentObjId = new Types.ObjectId(studentUserId);
     const universityObjId = new Types.ObjectId(universityId);
 
+    await this.assertStudentInSemester7(studentObjId, universityObjId);
     await this.assertStudentNotLockedByAcceptedProject(studentObjId, universityObjId);
     const targetStatus = input.status || ProposalStatus.PENDING;
-
-    await this.assertStudentNotLockedByAcceptedProject(studentObjId, universityObjId);
 
     const cleanSummary = (input.summary || input.abstract || '').trim();
     const cleanAbstract = (input.abstract || input.summary || '').trim();
@@ -537,6 +570,33 @@ export class ProposalService {
             .map((i) => i.studentId),
           status: 'PROPOSAL_SENT',
         });
+
+        void NotificationService.notifyUsers({
+          universityId: universityObjId,
+          recipientIds: [teacherObjId],
+          actorId: studentObjId,
+          type: 'PROPOSAL_SUBMITTED',
+          title: 'New FYP Proposal Submitted',
+          message: `A new FYP proposal "${proposal.title}" has been submitted for your supervision review.`,
+          link: '/teacher/proposals',
+          entityType: 'FYPProposal',
+          entityId: proposal._id.toString(),
+        });
+      } else if (resolvedStatus === ProposalStatus.AWAITING_TEAM_APPROVAL) {
+        const pendingInviteIds = (proposal.invitedStudents || [])
+          .filter((i) => i.status === 'PENDING')
+          .map((i) => i.studentId);
+        void NotificationService.notifyUsers({
+          universityId: universityObjId,
+          recipientIds: pendingInviteIds,
+          actorId: studentObjId,
+          type: 'TEAM_INVITE',
+          title: 'FYP Team Invitation',
+          message: `You were invited to join the FYP group for "${proposal.title}".`,
+          link: '/student/proposals',
+          entityType: 'FYPProposal',
+          entityId: proposal._id.toString(),
+        });
       }
 
       return this.populateProposalQuery(FYPProposal.findById(proposal._id));
@@ -568,6 +628,7 @@ export class ProposalService {
     const studentObjId = new Types.ObjectId(studentUserId);
     const universityObjId = new Types.ObjectId(universityId);
 
+    await this.assertStudentInSemester7(studentObjId, universityObjId);
     await this.assertStudentNotLockedByAcceptedProject(studentObjId, universityObjId);
 
     const proposal = await FYPProposal.findOne({
@@ -749,6 +810,33 @@ export class ProposalService {
           .map((i) => i.studentId),
         status: 'PROPOSAL_SENT',
       });
+
+      void NotificationService.notifyUsers({
+        universityId: proposal.universityId,
+        recipientIds: [proposal.targetTeacherId],
+        actorId: proposal.studentId,
+        type: 'PROPOSAL_SUBMITTED',
+        title: 'FYP Proposal Submitted',
+        message: `Proposal "${proposal.title}" is ready for your supervision review.`,
+        link: '/teacher/proposals',
+        entityType: 'FYPProposal',
+        entityId: proposal._id.toString(),
+      });
+    } else if (proposal.status === ProposalStatus.AWAITING_TEAM_APPROVAL) {
+      const pendingInviteIds = (proposal.invitedStudents || [])
+        .filter((i) => i.status === 'PENDING')
+        .map((i) => i.studentId);
+      void NotificationService.notifyUsers({
+        universityId: proposal.universityId,
+        recipientIds: pendingInviteIds,
+        actorId: proposal.studentId,
+        type: 'TEAM_INVITE',
+        title: 'FYP Team Invitation',
+        message: `You have a pending FYP team invitation for "${proposal.title}".`,
+        link: '/student/proposals',
+        entityType: 'FYPProposal',
+        entityId: proposal._id.toString(),
+      });
     }
 
     return this.populateProposalQuery(FYPProposal.findById(proposal._id));
@@ -769,6 +857,7 @@ export class ProposalService {
     const studentObjId = new Types.ObjectId(studentUserId);
     const universityObjId = new Types.ObjectId(universityId);
 
+    await this.assertStudentInSemester7(studentObjId, universityObjId);
     await this.assertStudentNotLockedByAcceptedProject(studentObjId, universityObjId);
 
     const proposal = await FYPProposal.findOne({
@@ -909,6 +998,21 @@ export class ProposalService {
             ? `Proposal batch (${targets.length} proposals) submitted to supervisor.`
             : 'Proposal submitted to supervisor.',
       });
+
+      void NotificationService.notifyUsers({
+        universityId: proposal.universityId,
+        recipientIds: [leadTarget.targetTeacherId || proposal.targetTeacherId],
+        actorId: proposal.studentId,
+        type: 'PROPOSAL_SUBMITTED',
+        title:
+          targets.length > 1
+            ? `New Proposal Batch (${targets.length})`
+            : 'New FYP Proposal Submitted',
+        message: `Submitted "${leadTarget.title || proposal.title}" for your supervision review.`,
+        link: '/teacher/proposals',
+        entityType: 'FYPProposal',
+        entityId: leadTarget._id.toString(),
+      });
     }
 
     return this.populateProposalQuery(FYPProposal.findById(proposal._id));
@@ -928,6 +1032,7 @@ export class ProposalService {
     const studentObjId = new Types.ObjectId(studentUserId);
     const universityObjId = new Types.ObjectId(universityId);
 
+    await this.assertStudentInSemester7(studentObjId, universityObjId);
     await this.assertStudentNotLockedByAcceptedProject(studentObjId, universityObjId);
 
     const groupId = (submissionGroupIdParam || '').trim() || new Types.ObjectId().toString();
@@ -1243,6 +1348,36 @@ export class ProposalService {
             ? `Proposal batch (${savedIds.length} proposals) submitted to supervisor.`
             : 'Proposal submitted to supervisor.',
       });
+
+      void NotificationService.notifyUsers({
+        universityId: universityObjId,
+        recipientIds: [teacherObjId],
+        actorId: studentObjId,
+        type: 'PROPOSAL_SUBMITTED',
+        title:
+          savedIds.length > 1
+            ? `New Proposal Batch (${savedIds.length})`
+            : 'New FYP Proposal Submitted',
+        message: `Submitted "${preparedItems[0]?.title || 'FYP Proposal Batch'}" for your review.`,
+        link: '/teacher/proposals',
+        entityType: 'FYPProposal',
+        entityId: savedIds[0].toString(),
+      });
+    } else if (input.action === 'SEND' && hasPendingOrRejectedTeammates && savedIds.length > 0) {
+      const pendingInviteIds = invitedSubdocs
+        .filter((i) => i.status === 'PENDING')
+        .map((i) => i.studentId);
+      void NotificationService.notifyUsers({
+        universityId: universityObjId,
+        recipientIds: pendingInviteIds,
+        actorId: studentObjId,
+        type: 'TEAM_INVITE',
+        title: 'FYP Team Invitation',
+        message: `You were invited to join "${preparedItems[0]?.title || 'an FYP team'}".`,
+        link: '/student/proposals',
+        entityType: 'FYPProposal',
+        entityId: savedIds[0].toString(),
+      });
     }
 
     return {
@@ -1411,6 +1546,10 @@ export class ProposalService {
       throw new AppError('Unauthorized to duplicate this proposal', 403, 'FORBIDDEN');
     }
 
+    await this.assertStudentInSemester7(
+      new Types.ObjectId(studentUserId),
+      new Types.ObjectId(universityId)
+    );
     await this.assertStudentNotLockedByAcceptedProject(
       new Types.ObjectId(studentUserId),
       new Types.ObjectId(universityId)
@@ -1475,6 +1614,7 @@ export class ProposalService {
       throw new AppError('Unauthorized to duplicate this proposal batch', 403, 'FORBIDDEN');
     }
 
+    await this.assertStudentInSemester7(studentObjId, universityObjId);
     await this.assertStudentNotLockedByAcceptedProject(studentObjId, universityObjId);
 
     const newGroupId = new Types.ObjectId().toString();
@@ -1635,6 +1775,11 @@ export class ProposalService {
     }
 
     if (decision === 'ACCEPT') {
+      await this.assertStudentInSemester7(
+        studentObjId,
+        universityObjId,
+        'Only 7th Semester students can accept FYP team invitations.'
+      );
       // Ensure responder does not already belong to another active FYP or active proposal
       const [existingActiveProposal, existingWorkspace] = await Promise.all([
         FYPProposal.findOne({
@@ -1693,6 +1838,63 @@ export class ProposalService {
           },
         }
       );
+    }
+
+    if (decision === 'ACCEPT' && proposal.targetTeacherId) {
+      const acceptedStudentIds = (proposal.invitedStudents || [])
+        .filter((i) => i.status === 'ACCEPTED')
+        .map((i) => i.studentId);
+
+      if (
+        proposal.status === ProposalStatus.PENDING ||
+        proposal.status === ProposalStatus.REVISION_REQUESTED
+      ) {
+        await FypChatService.ensureProposalConversation({
+          universityId: proposal.universityId,
+          submissionGroupId: proposal.submissionGroupId,
+          proposalIds: [proposal._id],
+          title: proposal.title,
+          supervisorId: proposal.targetTeacherId,
+          teamLeaderId: proposal.studentId,
+          studentIds: acceptedStudentIds,
+          status:
+            proposal.status === ProposalStatus.REVISION_REQUESTED
+              ? 'REVISION_REQUESTED'
+              : 'PROPOSAL_SENT',
+        });
+      } else if (proposal.status === ProposalStatus.ACCEPTED) {
+        const ws = await ProjectWorkspace.findOne({ proposalId: proposal._id });
+        if (ws) {
+          await FypChatService.convertProposalToProjectConversation({
+            universityId: proposal.universityId,
+            submissionGroupId: proposal.submissionGroupId,
+            proposalId: proposal._id,
+            projectId: ws._id,
+            title: ws.title || proposal.title,
+            supervisorId: ws.supervisorId || proposal.targetTeacherId,
+            teamLeaderId: ws.studentId || proposal.studentId,
+            studentIds: acceptedStudentIds,
+          });
+        }
+      }
+    }
+
+    if (
+      decision === 'ACCEPT' &&
+      proposal.status === ProposalStatus.AWAITING_TEAM_APPROVAL &&
+      (proposal.invitedStudents || []).every((i) => i.status === 'ACCEPTED')
+    ) {
+      void NotificationService.notifyUsers({
+        universityId: proposal.universityId,
+        recipientIds: [proposal.studentId],
+        actorId: studentObjId,
+        type: 'TEAM_INVITE',
+        title: 'All Teammates Accepted!',
+        message: `All invited teammates accepted "${proposal.title}". You can now send it to your supervisor.`,
+        link: '/student/proposals',
+        entityType: 'FYPProposal',
+        entityId: proposal._id.toString(),
+      });
     }
 
     return this.populateProposalQuery(FYPProposal.findById(proposal._id));
@@ -2057,17 +2259,31 @@ export class ProposalService {
       });
     }
 
+    const acceptedTeamIds = (proposal.invitedStudents || [])
+      .filter((i) => i.status === 'ACCEPTED')
+      .map((i) => i.studentId);
+
     await FypChatService.convertProposalToProjectConversation({
       universityId,
       submissionGroupId: proposal.submissionGroupId,
       proposalId: proposal._id,
       projectId: workspaceDoc._id,
-      title: proposal.title,
+      title: workspaceDoc.title || proposal.title,
       supervisorId: reviewerObjId,
       teamLeaderId: proposal.studentId,
-      studentIds: (proposal.invitedStudents || [])
-        .filter((i) => i.status === 'ACCEPTED')
-        .map((i) => i.studentId),
+      studentIds: acceptedTeamIds,
+    });
+
+    void NotificationService.notifyUsers({
+      universityId,
+      recipientIds: [proposal.studentId, ...acceptedTeamIds],
+      actorId: reviewerObjId,
+      type: 'PROPOSAL_DECISION',
+      title: 'Proposal Accepted — Workspace Ready',
+      message: `Your proposal "${proposal.title}" was accepted! Your shared FYP workspace is now active.`,
+      link: '/student/project',
+      entityType: 'ProjectWorkspace',
+      entityId: workspaceDoc._id.toString(),
     });
 
     const populated = await this.populateProposalQuery(FYPProposal.findById(proposal._id));
@@ -2143,6 +2359,21 @@ export class ProposalService {
       });
     }
 
+    const revStudentIds = (proposal.invitedStudents || [])
+      .filter((i) => i.status === 'ACCEPTED')
+      .map((i) => i.studentId);
+    void NotificationService.notifyUsers({
+      universityId,
+      recipientIds: [proposal.studentId, ...revStudentIds],
+      actorId: teacherUserId,
+      type: 'PROPOSAL_DECISION',
+      title: 'Proposal Revision Requested',
+      message: `Your supervisor requested revisions on "${proposal.title}".`,
+      link: '/student/proposals',
+      entityType: 'FYPProposal',
+      entityId: proposal._id.toString(),
+    });
+
     return this.populateProposalQuery(FYPProposal.findById(proposal._id));
   }
 
@@ -2215,6 +2446,19 @@ export class ProposalService {
       universityId,
       submissionGroupId,
       proposalIds: docs.map((d) => d._id),
+    });
+
+    const batchLeaderIds = Array.from(new Set(docs.map((d) => d.studentId.toString())));
+    void NotificationService.notifyUsers({
+      universityId,
+      recipientIds: batchLeaderIds,
+      actorId: teacherUserId,
+      type: 'PROPOSAL_DECISION',
+      title: 'Proposal Batch Rejected',
+      message: `Your supervisor declined the proposal batch "${docs[0]?.title || 'FYP Proposal'}".`,
+      link: '/student/proposals',
+      entityType: 'FYPProposal',
+      entityId: docs[0]?._id?.toString(),
     });
 
     return this.populateProposalQuery(
@@ -2332,6 +2576,21 @@ export class ProposalService {
           proposalIds: [proposal._id],
         });
       }
+
+      const rejStudentIds = (proposal.invitedStudents || [])
+        .filter((i) => i.status === 'ACCEPTED')
+        .map((i) => i.studentId);
+      void NotificationService.notifyUsers({
+        universityId,
+        recipientIds: [proposal.studentId, ...rejStudentIds],
+        actorId: teacherUserId,
+        type: 'PROPOSAL_DECISION',
+        title: 'Proposal Rejected',
+        message: `Your proposal "${proposal.title}" was declined by the supervisor.`,
+        link: '/student/proposals',
+        entityType: 'FYPProposal',
+        entityId: proposal._id.toString(),
+      });
 
       return this.populateProposalQuery(FYPProposal.findById(proposal._id));
     }
@@ -2483,11 +2742,49 @@ export class ProposalService {
     proposal.status = ProposalStatus.COMPLETED;
     await proposal.save();
 
+    await ProjectWorkspace.updateOne(
+      {
+        proposalId: proposal._id,
+        universityId: proposal.universityId,
+      },
+      {
+        $set: { status: WorkspaceStatus.COMPLETED },
+      }
+    );
+
     await FypChatService.syncWorkspaceCompletionStatus({
       universityId,
       proposalId: proposal._id,
       isCompleted: true,
     });
+
+    const acceptedTeammates = (proposal.invitedStudents || [])
+      .filter((i) => i.status === 'ACCEPTED')
+      .map((i) => i.studentId);
+    void NotificationService.notifyUsers({
+      universityId,
+      recipientIds: [proposal.studentId, ...acceptedTeammates],
+      actorId: callerUserId,
+      type: 'PROJECT_COMPLETED',
+      title: 'FYP Project Marked Completed',
+      message: `Congratulations! "${proposal.title}" has been marked COMPLETED.`,
+      link: '/student/project',
+      entityType: 'FYPProposal',
+      entityId: proposal._id.toString(),
+    });
+    if (proposal.targetTeacherId) {
+      void NotificationService.notifyUsers({
+        universityId,
+        recipientIds: [proposal.targetTeacherId],
+        actorId: callerUserId,
+        type: 'PROJECT_COMPLETED',
+        title: 'Supervised FYP Completed',
+        message: `Project "${proposal.title}" was marked COMPLETED and your capacity slot is released.`,
+        link: '/teacher/projects',
+        entityType: 'FYPProposal',
+        entityId: proposal._id.toString(),
+      });
+    }
 
     return this.populateProposalQuery(FYPProposal.findById(proposal._id));
   }
@@ -2536,8 +2833,42 @@ export class ProposalService {
       FYPProposal.countDocuments(filter),
     ]);
 
+    const proposalIds = proposals.map((p: IFYPProposal) => p._id);
+    const workspaces =
+      proposalIds.length > 0
+        ? await ProjectWorkspace.find({
+            proposalId: { $in: proposalIds },
+            universityId: new Types.ObjectId(universityId),
+          })
+            .select('_id proposalId currentPhase status')
+            .lean()
+        : [];
+
+    const workspaceByProposalId = new Map<
+      string,
+      { workspaceId: string; workspacePhase: string; workspaceStatus: string }
+    >();
+    workspaces.forEach((ws: any) => {
+      workspaceByProposalId.set(ws.proposalId.toString(), {
+        workspaceId: ws._id.toString(),
+        workspacePhase: ws.currentPhase || 'FYP_1',
+        workspaceStatus: ws.status,
+      });
+    });
+
+    const enrichedProposals = proposals.map((p: any) => {
+      const json = typeof p.toJSON === 'function' ? p.toJSON() : { ...p };
+      const wsInfo = workspaceByProposalId.get((p._id || json.id).toString());
+      if (wsInfo) {
+        json.workspaceId = wsInfo.workspaceId;
+        json.workspacePhase = wsInfo.workspacePhase;
+        json.workspaceStatus = wsInfo.workspaceStatus;
+      }
+      return json;
+    });
+
     return {
-      proposals,
+      proposals: enrichedProposals,
       total,
       page,
       limit,

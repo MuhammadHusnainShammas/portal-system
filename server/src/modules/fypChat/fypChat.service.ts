@@ -9,10 +9,28 @@ import {
 import { FypMessage, FypMessageSenderRole, IFypMessage } from '../../models/FypMessage.js';
 import { FypChatReadState } from '../../models/FypChatReadState.js';
 import { User } from '../../models/User.js';
+import { TeacherProfile } from '../../models/TeacherProfile.js';
 import { UserRole } from '../../constants/roles.js';
+import { ProfileVisibility } from '../../constants/teacher.js';
 import { AppError } from '../../utils/AppError.js';
 import { logger } from '../../utils/logger.js';
-import { emitToConversation, emitToParticipants } from '../../services/socket/fypChatSocket.js';
+import {
+  emitToConversation,
+  emitToParticipants,
+  joinUsersToConversation,
+  evictUsersFromConversation,
+} from '../../services/socket/fypChatSocket.js';
+import {
+  encryptChatText,
+  decryptChatText,
+  encryptAttachmentBuffer,
+  decryptAttachmentBuffer,
+} from '../../utils/chatCrypto.js';
+import {
+  sanitizeOriginalFilename,
+  validateChatFileSignature,
+} from '../../utils/chatFileValidation.js';
+import { NotificationService } from '../notifications/notification.service.js';
 
 export const FYP_CHAT_UPLOAD_ROOT = path.resolve(process.cwd(), 'uploads', 'fyp-chat');
 export const FYP_CHAT_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -70,6 +88,7 @@ interface ParticipantUserDoc {
   avatarUrl?: string;
   role: UserRole;
   departmentName?: string;
+  isProfilePublic?: boolean;
 }
 
 const getInitials = (firstName?: string, lastName?: string): string => {
@@ -78,18 +97,40 @@ const getInitials = (firstName?: string, lastName?: string): string => {
   return `${f}${l}` || 'U';
 };
 
-const serializeParticipant = (user: any) => {
+const getTeacherVisibilityMap = async (
+  teacherUserIds: Array<string | Types.ObjectId | undefined | null>
+): Promise<Map<string, string>> => {
+  const ids = uniqueObjectIds(teacherUserIds);
+  const map = new Map<string, string>();
+  if (ids.length === 0) return map;
+
+  const profiles = await TeacherProfile.find({ userId: { $in: ids } })
+    .select('userId profileVisibility')
+    .lean();
+
+  for (const profile of profiles) {
+    map.set(profile.userId.toString(), profile.profileVisibility);
+  }
+  return map;
+};
+
+const serializeParticipant = (user: any, teacherVisibilityMap?: Map<string, string>) => {
   if (!user) return null;
   const id = (user._id || user.id || user).toString();
   const firstName = user.firstName || '';
   const lastName = user.lastName || '';
-  const fullName = `${firstName} ${lastName}`.trim() || user.email || 'Member';
+  const isPrivateStudent = user.role === UserRole.STUDENT && user.isProfilePublic === false;
+  const isPrivateTeacher =
+    user.role === UserRole.TEACHER &&
+    teacherVisibilityMap?.get(id) === ProfileVisibility.PRIVATE;
+  const hideEmail = isPrivateStudent || isPrivateTeacher;
+  const fullName = `${firstName} ${lastName}`.trim() || (hideEmail ? 'Member' : user.email) || 'Member';
   return {
     id,
     firstName,
     lastName,
     fullName,
-    email: user.email || '',
+    email: hideEmail ? '' : user.email || '',
     identifier: user.identifier || '',
     avatarUrl: user.avatarUrl || '',
     role: user.role || '',
@@ -137,14 +178,28 @@ export class FypChatService {
     viewerUserId?: string
   ) {
     const populated = await FypConversation.findById(conversation._id)
-      .populate('supervisorId', 'firstName lastName email identifier avatarUrl role departmentName')
-      .populate('teamLeaderId', 'firstName lastName email identifier avatarUrl role departmentName')
-      .populate('studentIds', 'firstName lastName email identifier avatarUrl role departmentName')
+      .populate(
+        'supervisorId',
+        'firstName lastName email identifier avatarUrl role departmentName isProfilePublic'
+      )
+      .populate(
+        'teamLeaderId',
+        'firstName lastName email identifier avatarUrl role departmentName isProfilePublic'
+      )
+      .populate(
+        'studentIds',
+        'firstName lastName email identifier avatarUrl role departmentName isProfilePublic'
+      )
       .lean();
 
     if (!populated) return null;
 
-    const readStates = await FypChatReadState.find({ conversationId: populated._id }).lean();
+    const [readStates, teacherVisibilityMap] = await Promise.all([
+      FypChatReadState.find({ conversationId: populated._id }).lean(),
+      getTeacherVisibilityMap([
+        (populated.supervisorId as any)?._id || (populated.supervisorId as any),
+      ]),
+    ]);
 
     const unreadCountsByUser = new Map<string, number>();
     if (viewerUserId) {
@@ -159,10 +214,10 @@ export class FypChatService {
       unreadCountsByUser.set(viewerUserId, unreadCount);
     }
 
-    const supervisor = serializeParticipant(populated.supervisorId);
-    const teamLeader = serializeParticipant(populated.teamLeaderId);
+    const supervisor = serializeParticipant(populated.supervisorId, teacherVisibilityMap);
+    const teamLeader = serializeParticipant(populated.teamLeaderId, teacherVisibilityMap);
     const students = ((populated.studentIds as any[]) || [])
-      .map(serializeParticipant)
+      .map((studentDoc) => serializeParticipant(studentDoc, teacherVisibilityMap))
       .filter((p): p is NonNullable<typeof p> => Boolean(p));
 
     const participantsMap = new Map<string, NonNullable<ReturnType<typeof serializeParticipant>>>();
@@ -187,7 +242,7 @@ export class FypChatService {
       students,
       participants,
       memberCount: participants.length,
-      lastMessageText: populated.lastMessageText || null,
+      lastMessageText: populated.lastMessageText ? decryptChatText(populated.lastMessageText) : null,
       lastMessageSenderId: populated.lastMessageSenderId
         ? populated.lastMessageSenderId.toString()
         : null,
@@ -248,10 +303,10 @@ export class FypChatService {
       senderInitials,
       senderAvatarUrl: populatedSender?.avatarUrl || null,
       messageType: msg.messageType,
-      body: msg.body || '',
+      body: msg.body ? decryptChatText(msg.body) : '',
       attachments: (msg.attachments || []).map((att: any) => ({
         id: (att._id || att.id).toString(),
-        originalName: att.originalName,
+        originalName: sanitizeOriginalFilename(att.originalName),
         mimeType: att.mimeType,
         extension: att.extension,
         sizeBytes: att.sizeBytes,
@@ -267,17 +322,18 @@ export class FypChatService {
     conversation: IFypConversation,
     text: string
   ): Promise<ReturnType<typeof FypChatService.serializeMessage>> {
+    const encryptedText = encryptChatText(text);
     const sysMsg = await FypMessage.create({
       conversationId: conversation._id,
       universityId: conversation.universityId,
       senderRole: 'SYSTEM',
       senderName: 'System',
       messageType: 'SYSTEM',
-      body: text,
+      body: encryptedText,
       attachments: [],
     });
 
-    conversation.lastMessageText = text;
+    conversation.lastMessageText = encryptedText;
     conversation.lastMessageSenderId = undefined;
     conversation.lastMessageSenderName = 'System';
     conversation.lastMessageType = 'SYSTEM';
@@ -367,7 +423,7 @@ export class FypChatService {
 
     const [users, readStates] = await Promise.all([
       User.find({ _id: { $in: allParticipantIds } })
-        .select('firstName lastName email identifier avatarUrl role departmentName')
+        .select('firstName lastName email identifier avatarUrl role departmentName isProfilePublic')
         .lean(),
       FypChatReadState.find({
         conversationId: { $in: convIds },
@@ -375,9 +431,15 @@ export class FypChatService {
     ]);
 
     const userMap = new Map<string, any>();
+    const teacherIds: Types.ObjectId[] = [];
     for (const u of users) {
       userMap.set(u._id.toString(), u);
+      if (u.role === UserRole.TEACHER) {
+        teacherIds.push(u._id as Types.ObjectId);
+      }
     }
+
+    const teacherVisibilityMap = await getTeacherVisibilityMap(teacherIds);
 
     const readStatesByConv = new Map<string, any[]>();
     for (const rs of readStates) {
@@ -404,10 +466,16 @@ export class FypChatService {
     const unreadMap = new Map(unreadCounts.map((item) => [item.id, item.count]));
 
     const serialized = targetList.map((conv) => {
-      const supervisor = serializeParticipant(userMap.get(conv.supervisorId.toString()));
-      const teamLeader = serializeParticipant(userMap.get(conv.teamLeaderId.toString()));
+      const supervisor = serializeParticipant(
+        userMap.get(conv.supervisorId.toString()),
+        teacherVisibilityMap
+      );
+      const teamLeader = serializeParticipant(
+        userMap.get(conv.teamLeaderId.toString()),
+        teacherVisibilityMap
+      );
       const students = (conv.studentIds || [])
-        .map((id) => serializeParticipant(userMap.get(id.toString())))
+        .map((id) => serializeParticipant(userMap.get(id.toString()), teacherVisibilityMap))
         .filter((p): p is NonNullable<typeof p> => Boolean(p));
 
       const participantsMap = new Map<string, NonNullable<ReturnType<typeof serializeParticipant>>>();
@@ -431,7 +499,7 @@ export class FypChatService {
         students,
         participants,
         memberCount: participants.length,
-        lastMessageText: conv.lastMessageText || null,
+        lastMessageText: conv.lastMessageText ? decryptChatText(conv.lastMessageText) : null,
         lastMessageSenderId: conv.lastMessageSenderId ? conv.lastMessageSenderId.toString() : null,
         lastMessageSenderName: conv.lastMessageSenderName || null,
         lastMessageType: conv.lastMessageType || null,
@@ -555,6 +623,7 @@ export class FypChatService {
     }
 
     if (files.length > FYP_CHAT_MAX_FILES_PER_MESSAGE) {
+      await cleanupDiskFiles(files);
       throw new AppError(
         `Maximum ${FYP_CHAT_MAX_FILES_PER_MESSAGE} attachments allowed per message`,
         400,
@@ -562,26 +631,49 @@ export class FypChatService {
       );
     }
 
+    for (const file of files) {
+      const validSignature = await validateChatFileSignature(
+        file.path,
+        file.originalname || file.filename
+      );
+      if (!validSignature) {
+        await cleanupDiskFiles(files);
+        throw new AppError(
+          'Uploaded attachment failed file content verification',
+          400,
+          'INVALID_FILE_SIGNATURE'
+        );
+      }
+    }
+
     const sender = await User.findById(userId).select(
       'firstName lastName email identifier avatarUrl role'
     );
     if (!sender) {
+      await cleanupDiskFiles(files);
       throw new AppError('Sender account not found', 404, 'USER_NOT_FOUND');
     }
 
     const senderName = `${sender.firstName} ${sender.lastName}`.trim() || sender.email;
     const senderRole: FypMessageSenderRole = role === UserRole.TEACHER ? 'TEACHER' : 'STUDENT';
 
-    const attachments = files.map((file) => {
-      const ext = path.extname(file.originalname || '').toLowerCase();
-      return {
-        originalName: file.originalname || file.filename,
-        storedName: file.filename,
-        mimeType: file.mimetype || 'application/octet-stream',
-        extension: ext.replace(/^\./, '').toUpperCase() || 'FILE',
-        sizeBytes: file.size,
-      };
-    });
+    const attachments = await Promise.all(
+      files.map(async (file) => {
+        const cleanName = sanitizeOriginalFilename(file.originalname || file.filename);
+        const ext = path.extname(cleanName).toLowerCase();
+        const plainBuffer = await fs.readFile(file.path);
+        const encryptedBuffer = encryptAttachmentBuffer(plainBuffer);
+        await fs.writeFile(file.path, encryptedBuffer);
+
+        return {
+          originalName: cleanName,
+          storedName: file.filename,
+          mimeType: file.mimetype || 'application/octet-stream',
+          extension: ext.replace(/^\./, '').toUpperCase() || 'FILE',
+          sizeBytes: file.size,
+        };
+      })
+    );
 
     const messageType = files.length > 0 && !trimmedBody ? 'FILE' : 'TEXT';
     const created = await FypMessage.create({
@@ -591,7 +683,7 @@ export class FypChatService {
       senderRole,
       senderName,
       messageType,
-      body: trimmedBody,
+      body: trimmedBody ? encryptChatText(trimmedBody) : '',
       attachments,
     });
 
@@ -601,7 +693,7 @@ export class FypChatService {
         ? `Sent attachment: ${attachments[0].originalName}`
         : `Sent ${attachments.length} attachments`;
 
-    conversation.lastMessageText = previewText;
+    conversation.lastMessageText = encryptChatText(previewText);
     conversation.lastMessageSenderId = sender._id;
     conversation.lastMessageSenderName = senderName;
     conversation.lastMessageType = messageType;
@@ -656,6 +748,32 @@ export class FypChatService {
         });
       }
     }
+
+    const msgSnippet = trimmedBody
+      ? `${senderName}: ${trimmedBody.slice(0, 90)}`
+      : `${senderName} sent an attachment`;
+    void NotificationService.notifyUsers({
+      universityId: conversation.universityId,
+      recipientIds: [conversation.supervisorId],
+      actorId: userId,
+      type: 'CHAT_MESSAGE',
+      title: `New message in ${conversation.title}`,
+      message: msgSnippet,
+      link: '/teacher/fyp-chats',
+      entityType: 'FypConversation',
+      entityId: conversation._id.toString(),
+    });
+    void NotificationService.notifyUsers({
+      universityId: conversation.universityId,
+      recipientIds: [conversation.teamLeaderId, ...(conversation.studentIds || [])],
+      actorId: userId,
+      type: 'CHAT_MESSAGE',
+      title: `New message in ${conversation.title}`,
+      message: msgSnippet,
+      link: '/student/fyp-chats',
+      entityType: 'FypConversation',
+      entityId: conversation._id.toString(),
+    });
 
     return serializedMessage;
   }
@@ -746,15 +864,23 @@ export class FypChatService {
       throw new AppError('Forbidden attachment path', 403, 'FORBIDDEN');
     }
 
+    let storedBuffer: Buffer;
     try {
-      await fs.access(fullPath);
+      storedBuffer = await fs.readFile(fullPath);
     } catch {
       throw new AppError('Attachment file is missing on server', 404, 'FILE_NOT_FOUND');
     }
 
+    let decryptedBuffer: Buffer;
+    try {
+      decryptedBuffer = decryptAttachmentBuffer(storedBuffer);
+    } catch {
+      throw new AppError('Failed to decrypt attachment', 500, 'ATTACHMENT_DECRYPT_FAILED');
+    }
+
     return {
-      filePath: fullPath,
-      originalName: attachment.originalName,
+      buffer: decryptedBuffer,
+      originalName: sanitizeOriginalFilename(attachment.originalName),
       mimeType: attachment.mimeType,
     };
   }
@@ -818,6 +944,7 @@ export class FypChatService {
               : 'Proposal submitted to supervisor.')
         );
 
+        joinUsersToConversation(created.participantIds, created._id);
         const payload = await this.buildConversationPayload(created);
         if (payload) {
           emitToParticipants(created.participantIds, 'fyp_chat:conversation_updated', {
@@ -828,6 +955,7 @@ export class FypChatService {
       }
 
       const previousStatus = existing.status;
+      const previousParticipantIds = (existing.participantIds || []).map((id) => id.toString());
       existing.proposalIds = proposalObjIds.length > 0 ? proposalObjIds : existing.proposalIds;
       existing.title = input.title || existing.title;
       existing.supervisorId = supervisorObjId;
@@ -853,6 +981,12 @@ export class FypChatService {
 
       await existing.save();
 
+      const nextIds = new Set(participantObjIds.map((id) => id.toString()));
+      const removedIds = previousParticipantIds.filter((id) => !nextIds.has(id));
+      if (removedIds.length > 0) {
+        evictUsersFromConversation(removedIds, existing._id);
+      }
+
       if (postedResubmitMessage) {
         await this.createSystemMessage(
           existing,
@@ -860,6 +994,7 @@ export class FypChatService {
         );
       }
 
+      joinUsersToConversation(existing.participantIds, existing._id);
       const payload = await this.buildConversationPayload(existing);
       if (payload) {
         emitToParticipants(existing.participantIds, 'fyp_chat:conversation_updated', {
@@ -966,6 +1101,7 @@ export class FypChatService {
         });
       } else {
         const alreadyProject = existing.conversationType === 'PROJECT' && existing.projectId?.equals(projectObjId);
+        const previousParticipantIds = (existing.participantIds || []).map((id) => id.toString());
         existing.conversationType = 'PROJECT';
         existing.status = 'ACTIVE_PROJECT';
         existing.projectId = projectObjId;
@@ -977,6 +1113,13 @@ export class FypChatService {
         existing.participantIds = participantObjIds;
         await existing.save();
 
+        const nextIds = new Set(participantObjIds.map((id) => id.toString()));
+        const removedIds = previousParticipantIds.filter((id) => !nextIds.has(id));
+        if (removedIds.length > 0) {
+          evictUsersFromConversation(removedIds, existing._id);
+        }
+
+        joinUsersToConversation(existing.participantIds, existing._id);
         if (alreadyProject) {
           const payload = await this.buildConversationPayload(existing);
           if (payload) {
@@ -993,6 +1136,7 @@ export class FypChatService {
         'Proposal accepted — Project group chat is now active.'
       );
 
+      joinUsersToConversation(existing.participantIds, existing._id);
       const payload = await this.buildConversationPayload(existing);
       if (payload) {
         emitToParticipants(existing.participantIds, 'fyp_chat:conversation_updated', {
@@ -1133,6 +1277,7 @@ export class FypChatService {
         emitToParticipants(conv.participantIds, 'fyp_chat:conversation_deleted', {
           conversationId: conv._id.toString(),
         });
+        evictUsersFromConversation(conv.participantIds, conv._id);
       }
     } catch (error) {
       logger.error('[FypChatService] deleteProposalConversation failed', { error });

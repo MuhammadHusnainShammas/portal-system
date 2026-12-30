@@ -3,13 +3,22 @@ import { WorkspaceStatus } from '../../models/ProjectWorkspace.js';
 import { MilestoneStatus } from '../../models/Milestone.js';
 import { MeetingStatus } from '../../models/Meeting.js';
 
+export const fypPhaseSchema = z.enum(['FYP_1', 'FYP_2']);
+
 export const updateWorkspaceStatusSchema = z.object({
   status: z.nativeEnum(WorkspaceStatus),
 });
 
+export const updateWorkspacePhaseSchema = z.object({
+  phase: fypPhaseSchema,
+});
+
 export const createMilestoneTemplateSchema = z.object({
+  phase: fypPhaseSchema.optional().default('FYP_1'),
   title: z.string().trim().min(2, 'Milestone title must be at least 2 characters').max(180),
   description: z.string().trim().max(1000).optional().default(''),
+  submitTo: z.string().trim().max(180).optional().default(''),
+  templateRef: z.string().trim().max(120).optional().default(''),
   dueDate: z.string().or(z.date()).transform((val) => new Date(val)),
   order: z.number().int().min(1).optional(),
   isActive: z.boolean().optional().default(true),
@@ -19,6 +28,7 @@ export const updateMilestoneTemplateSchema = createMilestoneTemplateSchema.parti
 
 export const reorderMilestoneTemplatesSchema = z.object({
   orderedIds: z.array(z.string().trim().min(1)).min(1, 'At least one milestone ID is required'),
+  phase: fypPhaseSchema.optional(),
 });
 
 export const toggleWorkspaceMilestoneSchema = z.object({

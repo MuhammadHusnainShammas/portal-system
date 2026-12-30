@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { proposalService } from '../../services/proposalService.js';
+import { workspaceService } from '../../services/workspaceService.js';
 import { IFYPProposal, ProposalStatus } from '../../types/proposal.js';
 import { AdminMilestonesManager } from '../../components/admin/AdminMilestonesManager.js';
 import { Card, CardContent } from '../../components/ui/card.js';
@@ -13,11 +14,11 @@ import {
   CheckCircle2,
   XCircle,
   Clock,
-  Sparkles,
   Eye,
   X,
   FileCheck,
   Flag,
+  Unlock,
 } from 'lucide-react';
 import { SearchInput } from '../../components/shared/SearchInput.js';
 import { PaginationBar } from '../../components/shared/PaginationBar.js';
@@ -43,7 +44,9 @@ export const AdminProposalsPage: React.FC = () => {
   const [page, setPage] = useState<number>(1);
   const [selectedProposal, setSelectedProposal] = useState<IFYPProposal | null>(null);
   const [completeModalOpen, setCompleteModalOpen] = useState<boolean>(false);
+  const [unlockTarget, setUnlockTarget] = useState<IFYPProposal | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['adminProposals', statusFilter, searchTerm, page],
@@ -64,12 +67,33 @@ export const AdminProposalsPage: React.FC = () => {
     mutationFn: (id: string) => proposalService.completeProposal(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['adminProposals'] });
+      queryClient.invalidateQueries({ queryKey: ['myStudentWorkspace'] });
+      queryClient.invalidateQueries({ queryKey: ['supervisorWorkspaces'] });
+      queryClient.invalidateQueries({ queryKey: ['workspaceDetail'] });
       setCompleteModalOpen(false);
       setSelectedProposal(null);
       setActionError(null);
+      setActionSuccess('Project marked as COMPLETED and workspace locked.');
     },
     onError: (err: any) => {
       setActionError(err.response?.data?.message || 'Failed to complete proposal');
+    },
+  });
+
+  const unlockFyp2Mutation = useMutation({
+    mutationFn: (workspaceId: string) => workspaceService.updateWorkspacePhase(workspaceId, 'FYP_2'),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['adminProposals'] });
+      queryClient.invalidateQueries({ queryKey: ['myStudentWorkspace'] });
+      queryClient.invalidateQueries({ queryKey: ['supervisorWorkspaces'] });
+      queryClient.invalidateQueries({ queryKey: ['workspaceDetail'] });
+      setUnlockTarget(null);
+      setActionError(null);
+      setActionSuccess('FYP I completion approved — FYP II (8th Semester) is now unlocked for this project.');
+    },
+    onError: (err: any) => {
+      setActionError(err.response?.data?.message || 'Failed to unlock FYP II for this workspace.');
+      setUnlockTarget(null);
     },
   });
 
@@ -193,10 +217,15 @@ export const AdminProposalsPage: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Error alert */}
+      {/* Alerts */}
       {actionError && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700 dark:border-red-500/25 dark:bg-red-500/15 dark:text-red-300">
           {actionError}
+        </div>
+      )}
+      {actionSuccess && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-medium text-emerald-800 dark:border-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-300">
+          {actionSuccess}
         </div>
       )}
 
@@ -259,7 +288,22 @@ export const AdminProposalsPage: React.FC = () => {
                           {score}% Match
                         </Badge>
                       </td>
-                      <td className="px-4 py-3.5">{getStatusBadge(p.status)}</td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {getStatusBadge(p.status)}
+                          {(p.status === 'ACCEPTED' || p.status === 'COMPLETED') && p.workspaceId && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                p.workspacePhase === 'FYP_2'
+                                  ? 'bg-main/15 text-main'
+                                  : 'bg-bg text-text border border-border'
+                              }`}
+                            >
+                              {p.workspacePhase === 'FYP_2' ? 'FYP II' : 'FYP I'}
+                            </span>
+                          )}
+                        </div>
+                      </td>
                       <td className="px-4 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <Button
@@ -271,6 +315,22 @@ export const AdminProposalsPage: React.FC = () => {
                             <Eye className="h-3.5 w-3.5" />
                             Details
                           </Button>
+                          {p.status === 'ACCEPTED' &&
+                            p.workspaceId &&
+                            p.workspacePhase !== 'FYP_2' && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setActionError(null);
+                                  setUnlockTarget(p);
+                                }}
+                                className="h-8 gap-1 text-xs text-emerald-700 hover:bg-emerald-50 border-emerald-300 dark:text-emerald-400 dark:border-emerald-500/30 dark:hover:bg-emerald-500/15"
+                              >
+                                <Unlock className="h-3.5 w-3.5" />
+                                Unlock FYP II
+                              </Button>
+                            )}
                           {p.status === 'ACCEPTED' && (
                             <Button
                               variant="outline"
@@ -353,38 +413,6 @@ export const AdminProposalsPage: React.FC = () => {
               </div>
             </div>
 
-            {/* AI Analysis View */}
-            {selectedProposal.aiAnalysis && (
-              <div className="rounded-xl border border-sky-100 bg-sky-50/70 dark:border-blue-500/20 dark:bg-blue-500/10 p-4 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sky-950 dark:text-blue-300 flex items-center gap-1.5">
-                    <Sparkles className="h-4 w-4 text-sky-600 dark:text-blue-400" />
-                    AI Supervisor Semantic Compatibility
-                  </span>
-                  <Badge variant="info">Score: {selectedProposal.aiAnalysis.matchingScore}%</Badge>
-                </div>
-
-                <p className="text-slate-700 leading-relaxed">
-                  {selectedProposal.aiAnalysis.summary}
-                </p>
-
-                <div className="flex flex-wrap gap-1 pt-1">
-                  {selectedProposal.aiAnalysis.keywords?.map((kw, i) => (
-                    <span
-                      key={i}
-                      className="rounded bg-white px-2 py-0.5 text-[10px] font-medium text-sky-800 border border-sky-200 dark:bg-[#1a1a1a] dark:text-blue-300 dark:border-blue-500/25"
-                    >
-                      #{kw}
-                    </span>
-                  ))}
-                </div>
-
-                <div className="rounded bg-white/90 p-2.5 border border-sky-200 text-slate-700 dark:bg-[#161616] dark:border-blue-500/20 dark:text-text mt-2">
-                  <strong>Rationale: </strong> {selectedProposal.aiAnalysis.matchingExplanation}
-                </div>
-              </div>
-            )}
-
             <div className="space-y-3 text-xs">
               <div>
                 <span className="font-semibold text-slate-700 uppercase tracking-wider text-[10px]">
@@ -416,6 +444,59 @@ export const AdminProposalsPage: React.FC = () => {
             <div className="flex justify-end pt-2">
               <Button onClick={() => setSelectedProposal(null)} size="sm">
                 Close Inspection
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* UNLOCK FYP II MODAL */}
+      {unlockTarget && unlockTarget.workspaceId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-bold text-heading flex items-center gap-2">
+                <Unlock className="h-5 w-5 text-main" />
+                Approve FYP I &amp; Unlock FYP II
+              </h3>
+              <button
+                type="button"
+                onClick={() => setUnlockTarget(null)}
+                className="text-text hover:text-heading cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <p className="text-text leading-relaxed">
+              Approve FYP I (7th Semester) completion for &ldquo;
+              <strong className="text-heading">{unlockTarget.title}</strong>&rdquo; and unlock{' '}
+              <strong className="text-heading">FYP II (8th Semester)</strong> milestones?
+            </p>
+
+            <div className="rounded-lg border border-main/25 bg-main/10 p-3 text-heading space-y-1">
+              <p className="font-semibold">What happens next:</p>
+              <p className="text-text">
+                Existing FYP I progress is preserved as read-only history, and students/supervisor gain access to official FYP II (8th Semester) deliverables.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setUnlockTarget(null)}
+                className="text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => unlockFyp2Mutation.mutate(unlockTarget.workspaceId!)}
+                disabled={unlockFyp2Mutation.isPending}
+                className="text-xs bg-main hover:bg-main-hover text-white"
+              >
+                {unlockFyp2Mutation.isPending ? 'Unlocking...' : 'Approve & Unlock FYP II'}
               </Button>
             </div>
           </div>

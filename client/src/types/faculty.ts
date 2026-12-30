@@ -1,8 +1,9 @@
 import { DegreeLevel } from './organization.js';
+import { ProfileForumPostItem } from './forum.js';
 
 export type VerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type EmploymentType = 'FULL_TIME' | 'PART_TIME' | 'VISITING' | 'ADJUNCT' | 'CONTRACT';
-export type ProfileVisibility = 'PUBLIC' | 'CAMPUS_ONLY' | 'PRIVATE';
+export type ProfileVisibility = 'PUBLIC' | 'PRIVATE';
 export type ProficiencyLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'EXPERT';
 export type PublicationType =
   | 'JOURNAL_ARTICLE'
@@ -24,7 +25,7 @@ export interface AcademicQualification {
 export interface TeacherProfile {
   id: string;
   _id?: string;
-  userId: string | { _id: string; id?: string; firstName: string; lastName: string; email: string; identifier?: string };
+  userId: string | { _id: string; id?: string; firstName: string; lastName: string; email?: string; identifier?: string; avatarUrl?: string };
   universityId: string;
   departmentId: string | { _id: string; id?: string; name: string; code: string; isActive?: boolean };
   designation: string;
@@ -48,6 +49,13 @@ export interface TeacherProfile {
   verificationNotes?: string;
   verifiedBy?: string | { _id: string; firstName: string; lastName: string };
   verifiedAt?: string;
+  isOwnProfile?: boolean;
+  isPrivateRestricted?: boolean;
+  expertise?: ResearchExpertise[];
+  publications?: ResearchPublication[];
+  projects?: ResearchProject[];
+  supervisor?: SupervisorProfile | null;
+  forumPosts?: ProfileForumPostItem[];
   createdAt?: string;
   updatedAt?: string;
 }
@@ -172,10 +180,12 @@ export interface SupervisorProfile {
   availableSlots?: number;
   supervisedCount?: number;
   verifiedPublicationsCount?: number;
+  isPrivateRestricted?: boolean;
   expertise?: Array<{ expertiseName: string; category: string; proficiencyLevel: ProficiencyLevel; researchKeywords?: string[] }>;
   publications?: ResearchPublication[];
   ongoingProjects?: ResearchProject[];
   featuredProjects?: ResearchProject[];
+  forumPosts?: ProfileForumPostItem[];
   preferredResearchTopics: string[];
   supervisorStatus: VerificationStatus;
   isActive: boolean;

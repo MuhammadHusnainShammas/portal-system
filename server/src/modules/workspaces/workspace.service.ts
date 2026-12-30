@@ -3,17 +3,21 @@ import {
   ProjectWorkspace,
   IProjectWorkspace,
   WorkspaceStatus,
+  FypWorkspacePhase,
   ProjectMilestoneStatus,
   buildStarterProjectData,
 } from '../../models/ProjectWorkspace.js';
-import { MilestoneTemplate, IMilestoneTemplate } from '../../models/MilestoneTemplate.js';
+import { MilestoneTemplate, IMilestoneTemplate, FypMilestonePhase } from '../../models/MilestoneTemplate.js';
 import { University } from '../../models/University.js';
 import { FYPProposal, ProposalStatus } from '../../models/FYPProposal.js';
+import { SupervisorProfile } from '../../models/SupervisorProfile.js';
+import { AcademicSemester, SemesterStatus } from '../../models/AcademicSemester.js';
 import { Milestone, IMilestone, MilestoneStatus } from '../../models/Milestone.js';
 import { Meeting, IMeeting, MeetingStatus } from '../../models/Meeting.js';
 import { AppError } from '../../utils/AppError.js';
 import { UserRole } from '../../constants/roles.js';
 import { FypChatService } from '../fypChat/fypChat.service.js';
+import { NotificationService } from '../notifications/notification.service.js';
 import {
   CreateMilestoneInput,
   SubmitMilestoneInput,
@@ -27,18 +31,7 @@ import {
 } from './workspace.validator.js';
 
 export class WorkspaceService {
-  private static async ensureDefaultMilestoneTemplates(universityId: Types.ObjectId): Promise<void> {
-    const uni = await University.findById(universityId).select('fypMilestonesInitialized').lean();
-    if (uni?.fypMilestonesInitialized) return;
-
-    const existingCount = await MilestoneTemplate.countDocuments({ universityId });
-    if (existingCount > 0) {
-      if (uni) {
-        await University.updateOne({ _id: universityId }, { $set: { fypMilestonesInitialized: true } });
-      }
-      return;
-    }
-
+  private static buildDefaultMilestonesForUniversity() {
     const now = new Date();
     const addDays = (days: number) => {
       const d = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
@@ -46,54 +39,168 @@ export class WorkspaceService {
       return d;
     };
 
-    const defaults = [
+    const fyp1 = [
       {
+        phase: 'FYP_1' as FypMilestonePhase,
         order: 1,
-        title: 'Project Registration & Team Confirmation',
+        title: 'Proposal Acceptance & Team Confirmation',
         description: 'Finalize FYP group formation, supervisor allocation, and approved topic scope.',
+        submitTo: 'Project Coordinator',
+        templateRef: '',
         dueDate: addDays(-7),
       },
       {
+        phase: 'FYP_1' as FypMilestonePhase,
         order: 2,
-        title: 'SRS & Architecture Documentation',
-        description: 'Complete Software Requirements Specification, use-case models, ERD, and API design.',
-        dueDate: addDays(14),
+        title: 'Chapters 1–4 Documentation',
+        description: 'Complete Chapters 1–4: Introduction, Literature Review, Methodology, and SRS / System Design.',
+        submitTo: 'Supervisor',
+        templateRef: '',
+        dueDate: addDays(21),
       },
       {
+        phase: 'FYP_1' as FypMilestonePhase,
         order: 3,
-        title: 'UI/UX Prototype & Core Module Setup',
-        description: 'Deliver wireframes, repository setup, authentication, and initial working modules.',
-        dueDate: addDays(35),
-      },
-      {
-        order: 4,
         title: 'Mid-Term Evaluation',
         description: 'Present functional prototype and interim progress report to the evaluation panel.',
-        dueDate: addDays(60),
+        submitTo: 'Evaluation Panel',
+        templateRef: '',
+        dueDate: addDays(50),
       },
       {
-        order: 5,
-        title: 'Full Development & System Testing',
-        description: 'Complete feature implementation, integration tests, security review, and bug fixes.',
-        dueDate: addDays(95),
-      },
-      {
-        order: 6,
-        title: 'Final Thesis & FYP Defense',
-        description: 'Submit final thesis documentation, source code archive, and complete final defense.',
-        dueDate: addDays(125),
+        phase: 'FYP_1' as FypMilestonePhase,
+        order: 4,
+        title: 'Final FYP-I Defense & Documentation',
+        description: 'Defend FYP-I progress, present architectural deliverables, and submit approved FYP-I report.',
+        submitTo: 'Exam Committee / Supervisors',
+        templateRef: '',
+        dueDate: addDays(85),
       },
     ];
 
-    await MilestoneTemplate.insertMany(
-      defaults.map((item) => ({
-        universityId,
-        ...item,
-        isActive: true,
-      }))
+    const fyp2 = [
+      {
+        phase: 'FYP_2' as FypMilestonePhase,
+        order: 1,
+        title: 'Monthly Attendance & Performance Report — Oct',
+        description: 'Submit monthly attendance and supervisor performance evaluation report for October.',
+        submitTo: 'Project Coordinator',
+        templateRef: 'Template-08',
+        dueDate: new Date(Date.UTC(2026, 9, 5, 18, 59, 59, 999)),
+      },
+      {
+        phase: 'FYP_2' as FypMilestonePhase,
+        order: 2,
+        title: 'Project Workshop',
+        description: 'Mandatory FYP-II project workshop and technical implementation progress review.',
+        submitTo: '',
+        templateRef: '',
+        dueDate: new Date(Date.UTC(2026, 9, 28, 18, 59, 59, 999)),
+      },
+      {
+        phase: 'FYP_2' as FypMilestonePhase,
+        order: 3,
+        title: 'Monthly Attendance & Performance Report — Nov',
+        description: 'Submit monthly attendance and supervisor performance evaluation report for November.',
+        submitTo: 'Project Coordinator',
+        templateRef: 'Template-08',
+        dueDate: new Date(Date.UTC(2026, 10, 1, 18, 59, 59, 999)),
+      },
+      {
+        phase: 'FYP_2' as FypMilestonePhase,
+        order: 4,
+        title: 'Report in Spiral Binding for Review Desk Check Committee',
+        description: 'Submit spiral-bound project report for Review Desk Check Committee inspection.',
+        submitTo: 'Project Coordinator',
+        templateRef: '',
+        dueDate: new Date(Date.UTC(2026, 10, 18, 18, 59, 59, 999)),
+      },
+      {
+        phase: 'FYP_2' as FypMilestonePhase,
+        order: 5,
+        title: 'Monthly Attendance & Performance Report — Dec',
+        description: 'Submit monthly attendance and supervisor performance evaluation report for December.',
+        submitTo: 'Project Coordinator',
+        templateRef: 'Template-08',
+        dueDate: new Date(Date.UTC(2026, 11, 1, 18, 59, 59, 999)),
+      },
+      {
+        phase: 'FYP_2' as FypMilestonePhase,
+        order: 6,
+        title: 'Complete Project Report — Soft Copy',
+        description: 'Submit complete FYP project report soft copy formatted using Template-05.',
+        submitTo: 'Project Coordinator',
+        templateRef: 'Template-05',
+        dueDate: new Date(Date.UTC(2026, 11, 3, 18, 59, 59, 999)),
+      },
+      {
+        phase: 'FYP_2' as FypMilestonePhase,
+        order: 7,
+        title: 'Final Project Assessment — Final Presentation & Final Report',
+        description: 'Assessment window: Jan 1–15, 2027. Deliver Final Presentation (Template-06) and submit Final Report (Template-05).',
+        submitTo: 'Exam Committee / Supervisors',
+        templateRef: 'Template-06 / Template-05',
+        dueDate: new Date(Date.UTC(2027, 0, 15, 18, 59, 59, 999)),
+      },
+      {
+        phase: 'FYP_2' as FypMilestonePhase,
+        order: 8,
+        title: 'Open House — Complete Software System',
+        description: 'Present complete software system with Banners, Posters, Brochure, Prototype, and Project Report.',
+        submitTo: 'Institute, Faculty, Students',
+        templateRef: '',
+        dueDate: new Date(Date.UTC(2027, 0, 17, 18, 59, 59, 999)),
+      },
+      {
+        phase: 'FYP_2' as FypMilestonePhase,
+        order: 9,
+        title: 'Complete Project Documentation (Hard Binding) + CD',
+        description: 'Submit final hard-bound project documentation along with CD containing Source Code and Appendixes PDF.',
+        submitTo: 'Project Coordinator',
+        templateRef: '',
+        dueDate: new Date(Date.UTC(2027, 0, 30, 18, 59, 59, 999)),
+      },
+    ];
+
+    return { fyp1, fyp2 };
+  }
+
+  private static async ensureDefaultMilestoneTemplates(universityId: Types.ObjectId): Promise<void> {
+    await MilestoneTemplate.updateMany(
+      { universityId, phase: { $exists: false } },
+      { $set: { phase: 'FYP_1' } }
     );
 
-    if (uni) {
+    const [fyp1Count, fyp2Count, uni] = await Promise.all([
+      MilestoneTemplate.countDocuments({ universityId, phase: 'FYP_1' }),
+      MilestoneTemplate.countDocuments({ universityId, phase: 'FYP_2' }),
+      University.findById(universityId).select('fypMilestonesInitialized').lean(),
+    ]);
+
+    if (fyp1Count > 0 && fyp2Count > 0) {
+      if (uni && !uni.fypMilestonesInitialized) {
+        await University.updateOne({ _id: universityId }, { $set: { fypMilestonesInitialized: true } });
+      }
+      return;
+    }
+
+    const { fyp1, fyp2 } = this.buildDefaultMilestonesForUniversity();
+    const toInsert = [
+      ...(!uni?.fypMilestonesInitialized && fyp1Count === 0 ? fyp1 : []),
+      ...(fyp2Count === 0 ? fyp2 : []),
+    ];
+
+    if (toInsert.length > 0) {
+      await MilestoneTemplate.insertMany(
+        toInsert.map((item) => ({
+          universityId,
+          ...item,
+          isActive: true,
+        }))
+      );
+    }
+
+    if (uni && !uni.fypMilestonesInitialized) {
       await University.updateOne({ _id: universityId }, { $set: { fypMilestonesInitialized: true } });
     }
   }
@@ -104,9 +211,12 @@ export class WorkspaceService {
   ): Array<{
     id: string;
     milestoneId: string;
+    phase: FypMilestonePhase;
     order: number;
     title: string;
     description: string;
+    submitTo: string;
+    templateRef: string;
     dueDate: string;
     isCompleted: boolean;
     completedAt?: string;
@@ -119,11 +229,13 @@ export class WorkspaceService {
       if (mId) completionMap.set(mId, entry);
     });
 
+    const isFyp2Unlocked = ws?.currentPhase === 'FYP_2';
     const nowMs = Date.now();
     return templates
-      .filter((t) => t.isActive !== false)
+      .filter((t) => t.isActive !== false && (isFyp2Unlocked || (t.phase || 'FYP_1') === 'FYP_1'))
       .sort(
         (a, b) =>
+          (a.phase === b.phase ? 0 : a.phase === 'FYP_1' ? -1 : 1) ||
           (a.order || 0) - (b.order || 0) ||
           new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime()
       )
@@ -141,9 +253,12 @@ export class WorkspaceService {
         return {
           id: mId,
           milestoneId: mId,
+          phase: (tpl.phase === 'FYP_2' ? 'FYP_2' : 'FYP_1') as FypMilestonePhase,
           order: tpl.order,
           title: tpl.title,
           description: tpl.description || '',
+          submitTo: tpl.submitTo || '',
+          templateRef: tpl.templateRef || '',
           dueDate: new Date(tpl.dueDate).toISOString(),
           isCompleted,
           completedAt: completion?.completedAt ? new Date(completion.completedAt).toISOString() : undefined,
@@ -160,10 +275,15 @@ export class WorkspaceService {
     );
     await this.ensureDefaultMilestoneTemplates(uniObjId);
     const templates = await MilestoneTemplate.find({ universityId: uniObjId, isActive: true })
-      .sort({ order: 1, dueDate: 1 })
+      .sort({ phase: 1, order: 1, dueDate: 1 })
       .lean();
 
     const json = typeof ws.toJSON === 'function' ? ws.toJSON() : { ...ws };
+    json.currentPhase = json.currentPhase === 'FYP_2' ? 'FYP_2' : 'FYP_1';
+    json.fyp1CompletedByAdmin =
+      json.currentPhase === 'FYP_2'
+        ? json.fyp1CompletedByAdmin !== false
+        : Boolean(json.fyp1CompletedByAdmin);
     json.projectMilestones = this.resolveMilestonesForWorkspace(ws, templates);
     delete json.checklistItems;
     return json;
@@ -284,6 +404,14 @@ export class WorkspaceService {
       throw new AppError('Unauthorized: Only team members can modify this project workspace', 403, 'FORBIDDEN');
     }
 
+    if (workspace.status === WorkspaceStatus.COMPLETED) {
+      throw new AppError(
+        'This FYP project is completed and read-only. Board tasks and milestones cannot be modified.',
+        403,
+        'WORKSPACE_READ_ONLY'
+      );
+    }
+
     return workspace;
   }
 
@@ -334,7 +462,7 @@ export class WorkspaceService {
           technologies: acceptedProposal.technologies || [],
         });
 
-        await ProjectWorkspace.findOneAndUpdate(
+        const upsertedWs = await ProjectWorkspace.findOneAndUpdate(
           { proposalId: acceptedProposal._id },
           {
             $setOnInsert: {
@@ -353,6 +481,19 @@ export class WorkspaceService {
           },
           { upsert: true, new: true }
         );
+
+        if (upsertedWs) {
+          await FypChatService.convertProposalToProjectConversation({
+            universityId: uniObjId,
+            submissionGroupId: acceptedProposal.submissionGroupId,
+            proposalId: acceptedProposal._id,
+            projectId: upsertedWs._id,
+            title: upsertedWs.title || acceptedProposal.title,
+            supervisorId: upsertedWs.supervisorId || acceptedProposal.targetTeacherId,
+            teamLeaderId: upsertedWs.studentId || acceptedProposal.studentId,
+            studentIds: acceptedMembers,
+          });
+        }
 
         workspace = await this.populateSharedWorkspace(
           ProjectWorkspace.findOne({
@@ -483,7 +624,7 @@ export class WorkspaceService {
   }
 
   /**
-   * Update workspace status
+   * Update workspace status (fixes save-on-plain-object bug & syncs proposal/chat completion)
    */
   public static async updateWorkspaceStatus(
     workspaceId: string,
@@ -492,15 +633,74 @@ export class WorkspaceService {
     callerRole: string,
     universityId: string
   ): Promise<IProjectWorkspace> {
-    const workspace = await this.getWorkspaceById(workspaceId, callerUserId, callerRole, universityId);
-
-    // Only supervisor or admin can change status
-    if (callerRole !== UserRole.ADMIN && workspace.supervisorId._id.toString() !== callerUserId) {
-      throw new AppError('Only the assigned supervisor or administrator can update workspace status', 403, 'FORBIDDEN');
+    if (!Types.ObjectId.isValid(workspaceId)) {
+      throw new AppError('Invalid workspace ID format', 400, 'INVALID_ID');
     }
 
+    const uniObjId = new Types.ObjectId(universityId);
+    const workspace = await ProjectWorkspace.findOne({
+      _id: new Types.ObjectId(workspaceId),
+      universityId: uniObjId,
+    });
+
+    if (!workspace) {
+      throw new AppError('Workspace not found in your university', 404, 'NOT_FOUND');
+    }
+
+    // Only supervisor or admin can change status
+    if (callerRole !== UserRole.ADMIN && workspace.supervisorId.toString() !== callerUserId) {
+      throw new AppError(
+        'Only the assigned supervisor or administrator can update workspace status',
+        403,
+        'FORBIDDEN'
+      );
+    }
+
+    const previousStatus = workspace.status;
     workspace.status = status;
     await workspace.save();
+
+    if (status === WorkspaceStatus.COMPLETED && previousStatus !== WorkspaceStatus.COMPLETED) {
+      const proposal = await FYPProposal.findOne({
+        _id: workspace.proposalId,
+        universityId: uniObjId,
+      });
+      if (proposal && proposal.status === ProposalStatus.ACCEPTED) {
+        proposal.status = ProposalStatus.COMPLETED;
+        await proposal.save();
+        if (proposal.targetTeacherId) {
+          await SupervisorProfile.updateOne(
+            {
+              userId: proposal.targetTeacherId,
+              universityId: uniObjId,
+              currentSupervisionLoad: { $gt: 0 },
+            },
+            { $inc: { currentSupervisionLoad: -1 } }
+          );
+        }
+      }
+    } else if (
+      previousStatus === WorkspaceStatus.COMPLETED &&
+      status !== WorkspaceStatus.COMPLETED
+    ) {
+      const proposal = await FYPProposal.findOne({
+        _id: workspace.proposalId,
+        universityId: uniObjId,
+      });
+      if (proposal && proposal.status === ProposalStatus.COMPLETED) {
+        proposal.status = ProposalStatus.ACCEPTED;
+        await proposal.save();
+        if (proposal.targetTeacherId) {
+          await SupervisorProfile.updateOne(
+            {
+              userId: proposal.targetTeacherId,
+              universityId: uniObjId,
+            },
+            { $inc: { currentSupervisionLoad: 1 } }
+          );
+        }
+      }
+    }
 
     await FypChatService.syncWorkspaceCompletionStatus({
       universityId,
@@ -508,7 +708,121 @@ export class WorkspaceService {
       isCompleted: status === WorkspaceStatus.COMPLETED,
     });
 
-    return workspace;
+    if (status === WorkspaceStatus.COMPLETED && previousStatus !== WorkspaceStatus.COMPLETED) {
+      void NotificationService.notifyUsers({
+        universityId,
+        recipientIds: [workspace.studentId, ...(workspace.members || [])],
+        actorId: callerUserId,
+        type: 'PROJECT_COMPLETED',
+        title: 'FYP Project Completed',
+        message: `Your project "${workspace.title || 'FYP Project'}" has been marked as COMPLETED.`,
+        link: '/student/project',
+        entityType: 'ProjectWorkspace',
+        entityId: workspace._id.toString(),
+      });
+    }
+
+    const populated = await this.populateSharedWorkspace(ProjectWorkspace.findById(workspace._id));
+    return this.serializeWorkspaceWithMilestones(populated);
+  }
+
+  /**
+   * Promote or change workspace FYP phase ('FYP_1' | 'FYP_2') — strictly ADMIN only
+   */
+  public static async updateWorkspacePhase(
+    workspaceId: string,
+    phase: FypWorkspacePhase,
+    callerUserId: string,
+    callerRole: string,
+    universityId: string
+  ): Promise<IProjectWorkspace> {
+    if (callerRole !== UserRole.ADMIN) {
+      throw new AppError(
+        'Only university administrators can approve FYP I completion and unlock FYP II.',
+        403,
+        'FORBIDDEN'
+      );
+    }
+
+    if (!Types.ObjectId.isValid(workspaceId)) {
+      throw new AppError('Invalid workspace ID format', 400, 'INVALID_ID');
+    }
+
+    const uniObjId = new Types.ObjectId(universityId);
+    const workspace = await ProjectWorkspace.findOne({
+      _id: new Types.ObjectId(workspaceId),
+      universityId: uniObjId,
+    });
+
+    if (!workspace) {
+      throw new AppError('Workspace not found in your university', 404, 'NOT_FOUND');
+    }
+
+    if (workspace.status === WorkspaceStatus.COMPLETED) {
+      throw new AppError(
+        'Cannot change phase on a completed project workspace',
+        400,
+        'WORKSPACE_READ_ONLY'
+      );
+    }
+
+    if (phase === 'FYP_2') {
+      const sem7 = await AcademicSemester.findOne({
+        universityId: uniObjId,
+        $or: [{ semesterNumber: 7 }, { name: /\b(sem(ester)?\s*7|7th)\b/i }],
+      })
+        .select('name academicYear status semesterNumber')
+        .lean();
+
+      if (sem7 && sem7.status !== SemesterStatus.COMPLETED) {
+        throw new AppError(
+          `Cannot unlock FYP II yet: "${sem7.name} ${sem7.academicYear}" (Semester 7) must be marked COMPLETED in Academic Semesters first.`,
+          400,
+          'SEMESTER_7_NOT_COMPLETED'
+        );
+      }
+
+      workspace.currentPhase = 'FYP_2';
+      workspace.fyp1CompletedByAdmin = true;
+      workspace.fyp1ApprovedAt = new Date();
+      workspace.fyp1ApprovedBy = new Types.ObjectId(callerUserId);
+    } else {
+      workspace.currentPhase = 'FYP_1';
+      workspace.fyp1CompletedByAdmin = false;
+      workspace.fyp1ApprovedAt = undefined;
+      workspace.fyp1ApprovedBy = undefined;
+    }
+
+    await workspace.save();
+
+    if (phase === 'FYP_2') {
+      const projName = workspace.title || 'FYP Project';
+      void NotificationService.notifyUsers({
+        universityId,
+        recipientIds: [workspace.studentId, ...(workspace.members || [])],
+        actorId: callerUserId,
+        type: 'FYP2_UNLOCKED',
+        title: 'FYP II (8th Semester) Unlocked!',
+        message: `Admin approved FYP I completion for "${projName}". FYP II milestones are now available.`,
+        link: '/student/project',
+        entityType: 'ProjectWorkspace',
+        entityId: workspace._id.toString(),
+      });
+      void NotificationService.notifyUsers({
+        universityId,
+        recipientIds: [workspace.supervisorId],
+        actorId: callerUserId,
+        type: 'FYP2_UNLOCKED',
+        title: 'FYP II Unlocked for Supervised Project',
+        message: `Admin unlocked FYP II (8th Semester) milestones for "${projName}".`,
+        link: `/teacher/projects/${workspace._id.toString()}`,
+        entityType: 'ProjectWorkspace',
+        entityId: workspace._id.toString(),
+      });
+    }
+
+    const populated = await this.populateSharedWorkspace(ProjectWorkspace.findById(workspace._id));
+    return this.serializeWorkspaceWithMilestones(populated);
   }
 
   // ============================================================
@@ -791,7 +1105,7 @@ export class WorkspaceService {
       filter.isActive = true;
     }
 
-    return MilestoneTemplate.find(filter).sort({ order: 1, dueDate: 1 });
+    return MilestoneTemplate.find(filter).sort({ phase: 1, order: 1, dueDate: 1 });
   }
 
   public static async createMilestoneTemplate(
@@ -802,9 +1116,10 @@ export class WorkspaceService {
     const uniObjId = new Types.ObjectId(universityId);
     await this.ensureDefaultMilestoneTemplates(uniObjId);
 
+    const phase: FypMilestonePhase = input.phase === 'FYP_2' ? 'FYP_2' : 'FYP_1';
     let nextOrder = input.order;
     if (!nextOrder) {
-      const last = await MilestoneTemplate.findOne({ universityId: uniObjId })
+      const last = await MilestoneTemplate.findOne({ universityId: uniObjId, phase })
         .sort({ order: -1 })
         .select('order')
         .lean();
@@ -813,8 +1128,11 @@ export class WorkspaceService {
 
     const template = await MilestoneTemplate.create({
       universityId: uniObjId,
+      phase,
       title: input.title,
       description: input.description || '',
+      submitTo: input.submitTo || '',
+      templateRef: input.templateRef || '',
       dueDate: input.dueDate,
       order: nextOrder,
       isActive: input.isActive !== undefined ? input.isActive : true,
@@ -843,8 +1161,11 @@ export class WorkspaceService {
       throw new AppError('Milestone template not found', 404, 'NOT_FOUND');
     }
 
+    if (input.phase !== undefined) template.phase = input.phase;
     if (input.title !== undefined) template.title = input.title;
     if (input.description !== undefined) template.description = input.description;
+    if (input.submitTo !== undefined) template.submitTo = input.submitTo;
+    if (input.templateRef !== undefined) template.templateRef = input.templateRef;
     if (input.dueDate !== undefined) template.dueDate = input.dueDate;
     if (input.order !== undefined) template.order = input.order;
     if (input.isActive !== undefined) template.isActive = input.isActive;
@@ -898,7 +1219,7 @@ export class WorkspaceService {
       )
     );
 
-    return MilestoneTemplate.find({ universityId: uniObjId }).sort({ order: 1, dueDate: 1 });
+    return MilestoneTemplate.find({ universityId: uniObjId }).sort({ phase: 1, order: 1, dueDate: 1 });
   }
 
   // ============================================================
@@ -937,6 +1258,26 @@ export class WorkspaceService {
       throw new AppError('Global FYP milestone not found or inactive', 404, 'NOT_FOUND');
     }
 
+    const workspacePhase: FypWorkspacePhase =
+      workspace.currentPhase === 'FYP_2' ? 'FYP_2' : 'FYP_1';
+    const templatePhase: FypMilestonePhase = template.phase === 'FYP_2' ? 'FYP_2' : 'FYP_1';
+
+    if (workspacePhase === 'FYP_1' && templatePhase === 'FYP_2') {
+      throw new AppError(
+        'FYP II (8th Semester) milestones are locked until the Administrator marks 7th Semester complete and approves FYP I completion.',
+        403,
+        'FYP_2_LOCKED'
+      );
+    }
+
+    if (workspacePhase === 'FYP_2' && templatePhase === 'FYP_1') {
+      throw new AppError(
+        'FYP I (7th Semester) milestones are read-only history after unlocking FYP II.',
+        403,
+        'FYP_1_READ_ONLY'
+      );
+    }
+
     const existing = workspace.completedMilestones || [];
     const filtered = existing.filter((entry) => entry.milestoneId.toString() !== milestoneId);
 
@@ -955,6 +1296,32 @@ export class WorkspaceService {
 
     workspace.completedMilestones = filtered;
     await workspace.save();
+
+    if (completed) {
+      const projName = workspace.title || 'FYP Project';
+      void NotificationService.notifyUsers({
+        universityId,
+        recipientIds: [workspace.supervisorId],
+        actorId: callerUserId,
+        type: 'MILESTONE_COMPLETED',
+        title: 'Project Milestone Completed',
+        message: `"${template.title}" was marked completed in "${projName}".`,
+        link: `/teacher/projects/${workspace._id.toString()}`,
+        entityType: 'ProjectWorkspace',
+        entityId: workspace._id.toString(),
+      });
+      void NotificationService.notifyUsers({
+        universityId,
+        recipientIds: [workspace.studentId, ...(workspace.members || [])],
+        actorId: callerUserId,
+        type: 'MILESTONE_COMPLETED',
+        title: 'Team Milestone Marked Done',
+        message: `A teammate marked "${template.title}" as completed in "${projName}".`,
+        link: '/student/project',
+        entityType: 'ProjectWorkspace',
+        entityId: workspace._id.toString(),
+      });
+    }
 
     const populated = await this.populateSharedWorkspace(ProjectWorkspace.findById(workspace._id));
     return this.serializeWorkspaceWithMilestones(populated);

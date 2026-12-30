@@ -148,8 +148,8 @@ const TeacherProfileSchema = new Schema<ITeacherProfile>(
     },
     profileVisibility: {
       type: String,
-      enum: Object.values(ProfileVisibility),
-      default: ProfileVisibility.CAMPUS_ONLY,
+      enum: [...Object.values(ProfileVisibility), 'CAMPUS_ONLY'],
+      default: ProfileVisibility.PUBLIC,
       index: true,
     },
     verificationStatus: {

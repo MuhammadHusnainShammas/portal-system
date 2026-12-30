@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { workspaceService } from '../../services/workspaceService.js';
-import { IMilestoneTemplate } from '../../types/workspace.js';
+import { FypPhase, IMilestoneTemplate } from '../../types/workspace.js';
 import { cn } from '../../utils/cn.js';
 
 const toDateInputValue = (iso?: string): string => {
@@ -40,10 +40,14 @@ const formatDateShort = (iso?: string): string => {
 export const AdminMilestonesManager: React.FC = () => {
   const queryClient = useQueryClient();
 
+  const [activePhase, setActivePhase] = useState<FypPhase>('FYP_1');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<IMilestoneTemplate | null>(null);
+  const [phase, setPhase] = useState<FypPhase>('FYP_1');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [submitTo, setSubmitTo] = useState('');
+  const [templateRef, setTemplateRef] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<IMilestoneTemplate | null>(null);
@@ -61,14 +65,24 @@ export const AdminMilestonesManager: React.FC = () => {
     queryFn: () => workspaceService.getMilestoneTemplates(),
   });
 
+  const phaseCounts = useMemo(
+    () => ({
+      FYP_1: templates.filter((t) => (t.phase || 'FYP_1') === 'FYP_1').length,
+      FYP_2: templates.filter((t) => t.phase === 'FYP_2').length,
+    }),
+    [templates]
+  );
+
   const sortedTemplates = useMemo(
     () =>
-      [...templates].sort(
-        (a, b) =>
-          (a.order || 0) - (b.order || 0) ||
-          new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime()
-      ),
-    [templates]
+      templates
+        .filter((t) => (t.phase || 'FYP_1') === activePhase)
+        .sort(
+          (a, b) =>
+            (a.order || 0) - (b.order || 0) ||
+            new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime()
+        ),
+    [templates, activePhase]
   );
 
   const invalidateAll = () => {
@@ -81,8 +95,11 @@ export const AdminMilestonesManager: React.FC = () => {
   const saveMutation = useMutation({
     mutationFn: async () => {
       const payload = {
+        phase,
         title: title.trim(),
         description: description.trim(),
+        submitTo: submitTo.trim(),
+        templateRef: templateRef.trim(),
         dueDate: toEndOfDayIso(dueDate),
         isActive,
       };
@@ -91,13 +108,15 @@ export const AdminMilestonesManager: React.FC = () => {
       }
       return workspaceService.createMilestoneTemplate({
         ...payload,
-        order: sortedTemplates.length + 1,
+        order:
+          templates.filter((t) => (t.phase || 'FYP_1') === phase).length + 1,
       });
     },
     onSuccess: () => {
       invalidateAll();
       setModalOpen(false);
       setEditing(null);
+      setActivePhase(phase);
       showToast('success', editing ? 'Global milestone updated.' : 'Global milestone created.');
     },
     onError: (err: any) => {
@@ -118,7 +137,8 @@ export const AdminMilestonesManager: React.FC = () => {
   });
 
   const reorderMutation = useMutation({
-    mutationFn: (orderedIds: string[]) => workspaceService.reorderMilestoneTemplates(orderedIds),
+    mutationFn: (orderedIds: string[]) =>
+      workspaceService.reorderMilestoneTemplates(orderedIds, activePhase),
     onSuccess: () => {
       invalidateAll();
       showToast('success', 'Milestone sequence updated.');
@@ -130,8 +150,11 @@ export const AdminMilestonesManager: React.FC = () => {
 
   const openCreate = () => {
     setEditing(null);
+    setPhase(activePhase);
     setTitle('');
     setDescription('');
+    setSubmitTo('');
+    setTemplateRef('');
     setDueDate(new Date().toISOString().split('T')[0]);
     setIsActive(true);
     setModalOpen(true);
@@ -139,8 +162,11 @@ export const AdminMilestonesManager: React.FC = () => {
 
   const openEdit = (tpl: IMilestoneTemplate) => {
     setEditing(tpl);
+    setPhase(tpl.phase || 'FYP_1');
     setTitle(tpl.title);
     setDescription(tpl.description || '');
+    setSubmitTo(tpl.submitTo || '');
+    setTemplateRef(tpl.templateRef || '');
     setDueDate(toDateInputValue(tpl.dueDate));
     setIsActive(tpl.isActive !== false);
     setModalOpen(true);
@@ -178,6 +204,47 @@ export const AdminMilestonesManager: React.FC = () => {
           <Plus className="h-3.5 w-3.5" />
           <span>Add Milestone</span>
         </button>
+      </div>
+
+      {/* Phase Switcher Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="FYP Phase Filter"
+          className="inline-flex rounded-xl border border-border bg-bg p-1"
+        >
+          {(
+            [
+              { id: 'FYP_1', label: 'FYP I (7th Semester)', count: phaseCounts.FYP_1 },
+              { id: 'FYP_2', label: 'FYP II (8th Semester)', count: phaseCounts.FYP_2 },
+            ] as const
+          ).map((tab) => {
+            const selected = activePhase === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActivePhase(tab.id)}
+                className={cn(
+                  'inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer',
+                  selected ? 'bg-card text-heading shadow-xs' : 'text-text hover:text-heading'
+                )}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={cn(
+                    'rounded-full px-2 py-0.5 text-[10px] font-bold',
+                    selected ? 'bg-main/15 text-main' : 'bg-card text-text'
+                  )}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Color Legend */}
@@ -272,10 +339,22 @@ export const AdminMilestonesManager: React.FC = () => {
                       </td>
 
                       <td className="px-4 py-3.5 max-w-md align-top">
-                        <p className="font-bold text-heading text-xs">{tpl.title}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-bold text-heading text-xs">{tpl.title}</p>
+                          {tpl.templateRef && (
+                            <span className="rounded-full bg-main/10 px-2 py-0.5 text-[10px] font-semibold text-main">
+                              {tpl.templateRef}
+                            </span>
+                          )}
+                        </div>
                         {tpl.description && (
                           <p className="mt-1 text-[11px] text-text leading-relaxed">
                             {tpl.description}
+                          </p>
+                        )}
+                        {tpl.submitTo && (
+                          <p className="mt-1 text-[10px] font-semibold text-heading/75">
+                            Submit to: {tpl.submitTo}
                           </p>
                         )}
                       </td>
@@ -372,12 +451,24 @@ export const AdminMilestonesManager: React.FC = () => {
 
             <div className="space-y-3 text-xs">
               <div>
+                <label className="mb-1 block font-semibold text-heading">FYP Phase *</label>
+                <select
+                  value={phase}
+                  onChange={(e) => setPhase(e.target.value as FypPhase)}
+                  className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-heading"
+                >
+                  <option value="FYP_1">FYP I (7th Semester)</option>
+                  <option value="FYP_2">FYP II (8th Semester)</option>
+                </select>
+              </div>
+
+              <div>
                 <label className="mb-1 block font-semibold text-heading">Milestone Title *</label>
                 <input
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. SRS & System Architecture"
+                  placeholder="e.g. Complete Project Report — Soft Copy"
                   className="h-9 w-full rounded-lg border border-border px-3 text-xs text-heading"
                 />
               </div>
@@ -391,6 +482,34 @@ export const AdminMilestonesManager: React.FC = () => {
                   placeholder="Explain deliverables or submission expectations for students..."
                   className="w-full rounded-lg border border-border p-2.5 text-xs text-heading"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block font-semibold text-heading">
+                    Submit To <span className="font-normal text-text">(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={submitTo}
+                    onChange={(e) => setSubmitTo(e.target.value)}
+                    placeholder="e.g. Project Coordinator"
+                    className="h-9 w-full rounded-lg border border-border px-3 text-xs text-heading"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-semibold text-heading">
+                    Template Ref <span className="font-normal text-text">(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={templateRef}
+                    onChange={(e) => setTemplateRef(e.target.value)}
+                    placeholder="e.g. Template-08"
+                    className="h-9 w-full rounded-lg border border-border px-3 text-xs text-heading"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

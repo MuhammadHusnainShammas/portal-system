@@ -39,6 +39,7 @@ interface ProjectCalendarViewProps {
   milestones: IProjectMilestoneItem[];
   tasks: IBoardTaskItem[];
   readOnly?: boolean;
+  milestonesReadOnly?: boolean;
   isTogglingMilestone?: boolean;
   onToggleMilestone: (milestoneId: string, nextCompleted: boolean) => void;
   onEditTask: (task: IBoardTaskItem) => void;
@@ -89,6 +90,7 @@ export const ProjectCalendarView: React.FC<ProjectCalendarViewProps> = ({
   milestones,
   tasks,
   readOnly = false,
+  milestonesReadOnly = false,
   isTogglingMilestone = false,
   onToggleMilestone,
   onEditTask,
@@ -557,6 +559,22 @@ export const ProjectCalendarView: React.FC<ProjectCalendarViewProps> = ({
                     <span className="font-bold text-heading">{formatDateFull(activeDetail.dueDate)}</span>
                   </div>
 
+                  {activeDetail.type === 'MILESTONE' && currentMs?.templateRef && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-text font-medium">Template Ref</span>
+                      <span className="rounded-full bg-main/10 px-2 py-0.5 text-[11px] font-bold text-main">
+                        {currentMs.templateRef}
+                      </span>
+                    </div>
+                  )}
+
+                  {activeDetail.type === 'MILESTONE' && currentMs?.submitTo && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-text font-medium">Submit To</span>
+                      <span className="font-bold text-heading text-right">{currentMs.submitTo}</span>
+                    </div>
+                  )}
+
                   {activeDetail.type === 'MILESTONE' && currentMs?.completedAt && (currentMs.isCompleted || currentMs.status === 'COMPLETED') && (
                     <div className="flex items-center justify-between">
                       <span className="text-success font-medium inline-flex items-center gap-1.5">
@@ -593,7 +611,7 @@ export const ProjectCalendarView: React.FC<ProjectCalendarViewProps> = ({
                     Close
                   </button>
 
-                  {!readOnly && activeDetail.type === 'MILESTONE' && currentMs && (
+                  {!readOnly && !milestonesReadOnly && activeDetail.type === 'MILESTONE' && currentMs && (
                     <button
                       type="button"
                       disabled={isTogglingMilestone}

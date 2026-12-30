@@ -62,6 +62,24 @@ export class WorkspaceController {
     }
   }
 
+  public static async updateWorkspacePhase(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const callerUserId = req.user!.userId;
+      const callerRole = req.user!.role;
+      const universityId = req.user!.universityId;
+      const workspace = await WorkspaceService.updateWorkspacePhase(
+        req.params.id,
+        req.body.phase,
+        callerUserId,
+        callerRole,
+        universityId
+      );
+      ApiResponse.success(res, 'Project workspace phase updated successfully', { workspace });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   // --- Milestones ---
 
   public static async createMilestone(req: Request, res: Response, next: NextFunction): Promise<void> {

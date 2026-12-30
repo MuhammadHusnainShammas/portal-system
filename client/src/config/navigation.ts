@@ -19,7 +19,6 @@ import {
   ShieldCheck,
   TrendingUp,
   UserCheck,
-  UserCog,
   Users,
 } from 'lucide-react';
 import { UserRole } from '../types/auth.js';
@@ -47,13 +46,12 @@ export const navigation: Record<UserRole, NavItem[]> = {
   ],
   TEACHER: [
     { label: 'Dashboard', path: '/teacher/dashboard', icon: LayoutDashboard },
-    { label: 'Update Profile', path: '/teacher/profile', icon: UserCog },
     { label: 'Research', path: '/teacher/research', icon: FlaskConical },
-    { label: 'Supervisor Intake', path: '/teacher/supervisor-intake', icon: Users },
     { label: 'Proposals', path: '/teacher/proposals', icon: FileText },
     { label: 'FYP Chats', path: '/teacher/fyp-chats', icon: MessageSquare },
     { label: 'Projects', path: '/teacher/projects', icon: FolderGit2 },
     { label: 'Academic Programs', path: '/teacher/academic-programs', icon: BookOpen },
+    { label: 'Forum', path: '/teacher/forum', icon: MessagesSquare },
     { label: 'Schedule', path: '/teacher/schedule', icon: Calendar },
     { label: 'Chatbot', path: '/teacher/chatbot', icon: Bot },
     { label: 'Settings', path: '/teacher/settings', icon: Settings },

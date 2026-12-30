@@ -65,7 +65,7 @@ export const runTeacherTests = async () => {
   const validProfile = createTeacherProfileSchema.safeParse({
     departmentId: '652f10b74d6c1b35b44e1111',
     designation: 'Associate Professor',
-    employeeId: 'FAC-CS-042',
+    employeeId: '10042',
     contactEmail: 'ayesha.malik@nust.edu.pk',
     contactNumber: '+92-51-9085-2144',
     yearsOfExperience: 8,
@@ -85,7 +85,7 @@ export const runTeacherTests = async () => {
   const invalidEmailProfile = createTeacherProfileSchema.safeParse({
     departmentId: '652f10b74d6c1b35b44e1111',
     designation: 'Lecturer',
-    employeeId: 'FAC-CS-043',
+    employeeId: '10043',
     contactEmail: 'invalid-email-address',
   });
   assert(!invalidEmailProfile.success, 'Teacher profile with invalid contact email is rejected', 'TEACHER_PROFILE');
@@ -93,7 +93,7 @@ export const runTeacherTests = async () => {
   const invalidGradYearProfile = createTeacherProfileSchema.safeParse({
     departmentId: '652f10b74d6c1b35b44e1111',
     designation: 'Lecturer',
-    employeeId: 'FAC-CS-043',
+    employeeId: '10043',
     contactEmail: 'test@nust.edu.pk',
     academicQualifications: [
       {

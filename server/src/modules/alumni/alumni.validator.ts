@@ -21,6 +21,7 @@ export const upsertAlumniProfileSchema = z.object({
     .trim()
     .min(2, 'Current role must be at least 2 characters')
     .max(100, 'Current role cannot exceed 100 characters'),
+  city: z.string().trim().max(80, 'City cannot exceed 80 characters').optional(),
   linkedInUrl: z
     .string()
     .trim()
@@ -28,6 +29,19 @@ export const upsertAlumniProfileSchema = z.object({
     .or(z.string().regex(/^https?:\/\/(www\.)?linkedin\.com\//i, 'Must be a valid LinkedIn URL'))
     .optional()
     .or(z.literal('')),
+  githubUrl: z
+    .string()
+    .trim()
+    .url('Please provide a valid GitHub URL')
+    .optional()
+    .or(z.literal('')),
+  portfolioUrl: z
+    .string()
+    .trim()
+    .url('Please provide a valid Portfolio URL')
+    .optional()
+    .or(z.literal('')),
+  isAvailableForMentorship: z.boolean().default(false),
   isPublic: z.boolean().default(true),
   bio: z.string().trim().max(1000, 'Bio cannot exceed 1000 characters').optional(),
   skills: z.array(z.string().trim()).default([]),

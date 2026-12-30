@@ -74,6 +74,29 @@ export const registerSchema = z
   .refine((data) => data.password === data.confirmPassword, {
     message: 'Passwords do not match',
     path: ['confirmPassword'],
+  })
+  .superRefine((data, ctx) => {
+    if (data.role === UserRole.STUDENT) {
+      const roll = (data.rollNumber || data.identifier || '').trim();
+      if (!/^\d{5}$/.test(roll)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['rollNumber'],
+          message: 'Student roll number must be exactly 5 digits (e.g., 27194)',
+        });
+      }
+    }
+
+    if (data.role === UserRole.TEACHER) {
+      const empId = (data.universityId || data.identifier || '').trim();
+      if (!/^\d{5}$/.test(empId)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['universityId'],
+          message: 'Employee ID must be exactly 5 digits (e.g., 12345)',
+        });
+      }
+    }
   });
 
 export const loginSchema = z.object({

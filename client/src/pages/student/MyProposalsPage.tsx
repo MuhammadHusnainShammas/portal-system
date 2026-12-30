@@ -21,6 +21,8 @@ import { proposalService } from '../../services/proposalService.js';
 import { getStudentProfilePath } from '../../services/studentService.js';
 import { IFYPProposal, ProposalStatus } from '../../types/proposal.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
+import { getStudentSemesterNumber } from '../../utils/studentSemester.js';
+import { SemesterEligibilityBanner } from '../../components/student/SemesterEligibilityBanner.js';
 import { SearchInput } from '../../components/shared/SearchInput.js';
 import { CountFilterTabs } from '../../components/student/CountFilterTabs.js';
 import { FormModal } from '../../components/shared/FormModal.js';
@@ -106,6 +108,8 @@ export const MyProposalsPage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuthStore();
+  const studentSemesterNumber = getStudentSemesterNumber(currentUser);
+  const isSemester7 = studentSemesterNumber === 7;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('NEWEST');
@@ -492,26 +496,31 @@ export const MyProposalsPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={Boolean(acceptedProjectProposal) || hasActivePendingBatch}
-          onClick={() => navigate('/student/proposals/new')}
-          title={
-            acceptedProjectProposal
-              ? 'Locked: you are already part of an accepted FYP project'
-              : hasActivePendingBatch
-                ? 'You already have an active proposal batch under review'
-                : 'Create a new FYP proposal batch'
-          }
-          className={cn(
-            'inline-flex h-10 items-center gap-2 rounded-lg bg-main px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-main-hover cursor-pointer self-start sm:self-auto',
-            DISABLED_BTN_CLASSES
-          )}
-        >
-          <Plus className="h-4 w-4" />
-          <span>Create New Proposal</span>
-        </button>
+        {isSemester7 && (
+          <button
+            type="button"
+            disabled={Boolean(acceptedProjectProposal) || hasActivePendingBatch}
+            onClick={() => navigate('/student/proposals/new')}
+            title={
+              acceptedProjectProposal
+                ? 'Locked: you are already part of an accepted FYP project'
+                : hasActivePendingBatch
+                  ? 'You already have an active proposal batch under review'
+                  : 'Create a new FYP proposal batch'
+            }
+            className={cn(
+              'inline-flex h-10 items-center gap-2 rounded-lg bg-main px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-main-hover cursor-pointer self-start sm:self-auto',
+              DISABLED_BTN_CLASSES
+            )}
+          >
+            <Plus className="h-4 w-4" />
+            <span>Create New Proposal</span>
+          </button>
+        )}
       </div>
+
+      {/* Semester Eligibility Info Banner (Semesters 1-6 or Semester 8+) */}
+      {!isSemester7 && <SemesterEligibilityBanner semesterNumber={studentSemesterNumber} />}
 
       {/* Post-Acceptance Project Lock Banner */}
       {acceptedProjectProposal && (
@@ -564,7 +573,8 @@ export const MyProposalsPage: React.FC = () => {
 
           <button
             type="button"
-            disabled={sendToSupervisorMutation.isPending}
+            disabled={!isSemester7 || sendToSupervisorMutation.isPending}
+            title={!isSemester7 ? 'FYP proposals are only open to 7th Semester students' : undefined}
             onClick={() => sendToSupervisorMutation.mutate(batch.primary.id)}
             className={cn(
               'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-main px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-main-hover cursor-pointer',
@@ -685,7 +695,7 @@ export const MyProposalsPage: React.FC = () => {
                 ? 'Submit 1–3 FYP proposals to your chosen faculty supervisor.'
                 : 'Try clearing your search query or switching filter tabs.'}
           </p>
-          {activeTab !== 'TEAM_INVITES' && proposals.length === 0 && (
+          {activeTab !== 'TEAM_INVITES' && proposals.length === 0 && isSemester7 && (
             <button
               type="button"
               onClick={() => navigate('/student/proposals/new')}
@@ -750,11 +760,15 @@ export const MyProposalsPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    disabled={respondInviteMutation.isPending}
+                    disabled={!isSemester7 || respondInviteMutation.isPending}
+                    title={!isSemester7 ? 'Only 7th Semester students can accept FYP team invitations' : undefined}
                     onClick={() =>
                       respondInviteMutation.mutate({ proposalId: firstItem.id, decision: 'ACCEPT' })
                     }
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-main px-3 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer"
+                    className={cn(
+                      'inline-flex h-8 items-center gap-1.5 rounded-lg bg-main px-3 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer',
+                      DISABLED_BTN_CLASSES
+                    )}
                   >
                     <UserPlus className="h-3.5 w-3.5" />
                     <span>Accept Invite</span>
@@ -777,8 +791,12 @@ export const MyProposalsPage: React.FC = () => {
                 {gate.isCreator && batch.batchStatus === 'AWAITING_TEAM_APPROVAL' && (
                   <button
                     type="button"
-                    disabled={!gate.allAccepted || sendToSupervisorMutation.isPending}
-                    title={gate.waitingHint || 'Send batch to supervisor'}
+                    disabled={!isSemester7 || !gate.allAccepted || sendToSupervisorMutation.isPending}
+                    title={
+                      !isSemester7
+                        ? 'FYP proposals are only open to 7th Semester students'
+                        : gate.waitingHint || 'Send batch to supervisor'
+                    }
                     onClick={() => sendToSupervisorMutation.mutate(firstItem.id)}
                     className={cn(
                       'inline-flex h-8 items-center gap-1.5 rounded-lg bg-main px-3 text-xs font-semibold text-white hover:bg-main-hover cursor-pointer',
@@ -790,7 +808,7 @@ export const MyProposalsPage: React.FC = () => {
                   </button>
                 )}
 
-                {canEditBatch && (
+                {canEditBatch && isSemester7 && (
                   <button
                     type="button"
                     onClick={() => navigate(`/student/proposals/${firstItem.id}/edit`)}
@@ -801,7 +819,7 @@ export const MyProposalsPage: React.FC = () => {
                   </button>
                 )}
 
-                {!acceptedProjectProposal && (
+                {!acceptedProjectProposal && isSemester7 && (
                   <button
                     type="button"
                     disabled={duplicateBatchMutation.isPending}

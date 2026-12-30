@@ -1,12 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { Bell, Calendar, CheckCircle2, ChevronDown, LogOut, Menu, Moon, Sun, User, UserCog, Users } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bell, CheckCheck, ChevronDown, LogOut, Menu, Moon, Sun, User, UserCog } from 'lucide-react';
 import { navigation } from '../../config/navigation.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
 import { useThemeStore } from '../../store/themeStore.js';
 import { authService } from '../../services/authService.js';
-import { proposalService } from '../../services/proposalService.js';
+import {
+  notificationService,
+  NotificationListResponse,
+  PortalNotification,
+} from '../../services/notificationService.js';
 import { socketClient } from '../../services/socketClient.js';
 
 const getActiveRouteTitle = (pathname: string, role?: 'ADMIN' | 'TEACHER' | 'STUDENT'): string => {
@@ -29,11 +33,14 @@ const getActiveRouteTitle = (pathname: string, role?: 'ADMIN' | 'TEACHER' | 'STU
   if (/^\/admin\/students\/[^/]+\/edit$/.test(pathname)) {
     return 'Edit Student Profile';
   }
-  if (pathname === '/student/profile/edit') {
+  if (pathname === '/student/profile/edit' || pathname === '/teacher/profile/edit') {
     return 'Update Profile';
   }
   if (pathname === '/student/profile' || pathname === '/teacher/profile') {
     return 'My Profile';
+  }
+  if (pathname.startsWith('/teachers/')) {
+    return 'Teacher Profile';
   }
   if (pathname.startsWith('/students/') || pathname.startsWith('/teacher/students/')) {
     return 'Student Profile';
@@ -102,6 +109,18 @@ const getActiveRouteTitle = (pathname: string, role?: 'ADMIN' | 'TEACHER' | 'STU
   return 'Dashboard';
 };
 
+const formatRelativeTime = (isoDate: string): string => {
+  const diffSeconds = Math.max(0, Math.floor((Date.now() - new Date(isoDate).getTime()) / 1000));
+  if (diffSeconds < 60) return 'Just now';
+  const diffMinutes = Math.floor(diffSeconds / 60);
+  if (diffMinutes < 60) return `${diffMinutes}m ago`;
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return new Date(isoDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+
 interface HeaderProps {
   onOpenMobileMenu?: () => void;
 }
@@ -109,7 +128,8 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, clearAuth } = useAuthStore();
+  const queryClient = useQueryClient();
+  const { user, accessToken, clearAuth } = useAuthStore();
   const { theme, toggleTheme } = useThemeStore();
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -140,61 +160,95 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
     };
   }, []);
 
-  const isStudent = user?.role === 'STUDENT';
-
-  const { data: myProposals = [] } = useQuery({
-    queryKey: ['myProposals'],
-    queryFn: () => proposalService.getMyProposals(),
-    enabled: Boolean(isStudent),
-    refetchInterval: isStudent ? 15000 : false,
+  const { data: notificationData, isLoading: notificationsLoading } = useQuery({
+    queryKey: ['notifications', user?.id],
+    queryFn: () => notificationService.listNotifications({ limit: 20 }),
+    enabled: Boolean(user?.id && accessToken),
   });
 
-  const { data: myTeamInvites = [] } = useQuery({
-    queryKey: ['myTeamInvites'],
-    queryFn: () => proposalService.getMyTeamInvites(),
-    enabled: Boolean(isStudent),
-    refetchInterval: isStudent ? 15000 : false,
+  const markReadMutation = useMutation({
+    mutationFn: (notificationId: string) => notificationService.markAsRead(notificationId),
+    onSuccess: (data, notificationId) => {
+      queryClient.setQueryData<NotificationListResponse>(['notifications', user?.id], (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          unreadCount: data.unreadCount,
+          notifications: prev.notifications.map((item) =>
+            item.id === notificationId ? data.notification : item
+          ),
+        };
+      });
+    },
   });
 
-  const studentNotifications = useMemo(() => {
-    if (!isStudent || !user?.id) return [];
-    const items: Array<{ id: string; kind: 'ready' | 'invite'; title: string; subtitle: string }> =
-      [];
+  const markAllReadMutation = useMutation({
+    mutationFn: () => notificationService.markAllAsRead(),
+    onSuccess: () => {
+      queryClient.setQueryData<NotificationListResponse>(['notifications', user?.id], (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          unreadCount: 0,
+          notifications: prev.notifications.map((item) => ({
+            ...item,
+            isRead: true,
+            readAt: item.readAt ?? new Date().toISOString(),
+          })),
+        };
+      });
+    },
+  });
 
-    myProposals.forEach((p) => {
-      const ownerId = p.studentId?.id || p.studentId?._id;
-      const invites = p.invitedStudents || [];
-      if (
-        p.status === 'AWAITING_TEAM_APPROVAL' &&
-        ownerId === user.id &&
-        invites.length > 0 &&
-        invites.every((i) => i.status === 'ACCEPTED')
-      ) {
-        items.push({
-          id: `ready-${p.id}`,
-          kind: 'ready',
-          title: 'All teammates have accepted!',
-          subtitle: `You can now send "${p.title}" to the supervisor.`,
-        });
-      }
-    });
+  useEffect(() => {
+    if (!user?.id || !accessToken) return;
+    const sock = socketClient.connect();
+    if (!sock) return;
 
-    myTeamInvites.forEach((inv) => {
-      const mine = (inv.invitedStudents || []).find(
-        (entry) => (entry.studentId?.id || entry.studentId?._id) === user.id
-      );
-      if (mine?.status === 'PENDING') {
-        items.push({
-          id: `invite-${inv.id}`,
-          kind: 'invite',
-          title: 'Pending FYP Team Invitation',
-          subtitle: `${inv.studentId?.firstName || 'A classmate'} invited you to join "${inv.title}".`,
-        });
-      }
-    });
+    const handleNewNotification = (payload: { notification?: PortalNotification }) => {
+      const incoming = payload?.notification;
+      if (!incoming?.id) return;
 
-    return items;
-  }, [isStudent, user?.id, myProposals, myTeamInvites]);
+      queryClient.setQueryData<NotificationListResponse>(['notifications', user.id], (prev) => {
+        if (!prev) {
+          return {
+            notifications: [incoming],
+            unreadCount: incoming.isRead ? 0 : 1,
+            page: 1,
+            limit: 20,
+            total: 1,
+            totalPages: 1,
+          };
+        }
+
+        if (prev.notifications.some((item) => item.id === incoming.id)) {
+          return prev;
+        }
+
+        return {
+          ...prev,
+          notifications: [incoming, ...prev.notifications].slice(0, 20),
+          unreadCount: incoming.isRead ? prev.unreadCount : prev.unreadCount + 1,
+          total: prev.total + 1,
+        };
+      });
+    };
+
+    const handleConnect = () => {
+      void queryClient.invalidateQueries({ queryKey: ['notifications', user.id] });
+    };
+
+    sock.on('notification:new', handleNewNotification);
+    sock.on('connect', handleConnect);
+
+    return () => {
+      sock.off('notification:new', handleNewNotification);
+      sock.off('connect', handleConnect);
+    };
+  }, [user?.id, accessToken, queryClient]);
+
+  const notifications = notificationData?.notifications ?? [];
+  const unreadCount = notificationData?.unreadCount ?? 0;
 
   const pageTitle = useMemo(
     () => getActiveRouteTitle(location.pathname, user?.role),
@@ -217,14 +271,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
     user?.role === 'STUDENT'
       ? '/student/profile/edit'
       : user?.role === 'TEACHER'
-        ? '/teacher/profile'
+        ? '/teacher/profile/edit'
         : '/admin/settings';
-  const schedulePath =
-    user?.role === 'TEACHER'
-      ? '/teacher/schedule'
-      : user?.role === 'ADMIN'
-        ? '/admin/todo-calendar'
-        : '/student/todo-calendar';
 
   const handleLogout = async () => {
     setProfileMenuOpen(false);
@@ -234,6 +282,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
       console.error('Logout error:', error);
     } finally {
       socketClient.disconnect();
+      queryClient.removeQueries({ queryKey: ['notifications'] });
       clearAuth();
       navigate('/login');
     }
@@ -278,59 +327,74 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu }) => {
           <button
             type="button"
             onClick={() => setNotifOpen((prev) => !prev)}
-            aria-label="Notifications & Academic Deadlines"
-            title="Notifications & Academic Deadlines"
+            aria-label="Notifications"
+            title="Notifications"
             className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-bg text-text transition-colors hover:bg-border hover:text-heading cursor-pointer"
           >
             <Bell className="h-4 w-4" />
-            {studentNotifications.length > 0 ? (
+            {unreadCount > 0 && (
               <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-main px-1 text-[10px] font-bold text-white">
-                {studentNotifications.length}
+                {unreadCount > 9 ? '9+' : unreadCount}
               </span>
-            ) : (
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-pending" />
             )}
           </button>
 
           {notifOpen && (
-            <div className="absolute right-0 mt-2 w-80 rounded-xl border border-border bg-card p-3 shadow-xl z-40">
+            <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-border bg-card p-3 shadow-xl z-40">
               <div className="flex items-center justify-between border-b border-border pb-2">
                 <p className="text-xs font-bold text-heading">Notifications</p>
-                <Link
-                  to={schedulePath}
-                  onClick={() => setNotifOpen(false)}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-main hover:underline"
-                >
-                  <Calendar className="h-3 w-3" />
-                  Todo Calendar
-                </Link>
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={markAllReadMutation.isPending}
+                    onClick={() => markAllReadMutation.mutate()}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-main hover:underline disabled:opacity-50 cursor-pointer"
+                  >
+                    <CheckCheck className="h-3.5 w-3.5" />
+                    Mark all read
+                  </button>
+                )}
               </div>
 
-              {studentNotifications.length === 0 ? (
-                <p className="py-4 text-center text-xs text-text">
-                  No unread proposal or team notifications.
-                </p>
+              {notificationsLoading && notifications.length === 0 ? (
+                <p className="py-6 text-center text-xs text-text">Loading notifications...</p>
+              ) : notifications.length === 0 ? (
+                <p className="py-6 text-center text-xs text-text">No notifications yet</p>
               ) : (
-                <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">
-                  {studentNotifications.map((item) => (
+                <div className="mt-2 max-h-80 space-y-1.5 overflow-y-auto pr-0.5">
+                  {notifications.map((item) => (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => {
+                        if (!item.isRead) {
+                          markReadMutation.mutate(item.id);
+                        }
                         setNotifOpen(false);
-                        navigate('/student/proposals');
+                        if (item.link) {
+                          navigate(item.link);
+                        }
                       }}
-                      className="flex w-full items-start gap-2.5 rounded-lg border border-border bg-bg/50 p-2.5 text-left transition-colors hover:bg-bg cursor-pointer"
+                      className={`flex w-full items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
+                        !item.isRead
+                          ? 'border-main/30 bg-main/5 hover:bg-main/10'
+                          : 'border-border bg-bg/40 hover:bg-bg'
+                      }`}
                     >
-                      {item.kind === 'ready' ? (
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                      ) : (
-                        <Users className="mt-0.5 h-4 w-4 shrink-0 text-main" />
-                      )}
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-heading">{item.title}</p>
-                        <p className="mt-0.5 text-[11px] text-text leading-snug">
-                          {item.subtitle}
+                      <span
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                          !item.isRead ? 'bg-main' : 'bg-transparent'
+                        }`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-bold text-heading">{item.title}</p>
+                          <span className="shrink-0 text-[10px] text-text">
+                            {formatRelativeTime(item.createdAt)}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 line-clamp-2 text-[11px] text-text leading-snug">
+                          {item.message}
                         </p>
                       </div>
                     </button>

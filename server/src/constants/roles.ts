@@ -8,6 +8,7 @@ export enum AccountStatus {
   ACTIVE = 'ACTIVE',
   PENDING = 'PENDING',
   SUSPENDED = 'SUSPENDED',
+  GRADUATED = 'GRADUATED',
 }
 
 export const ALLOWED_PUBLIC_REGISTRATION_ROLES = [

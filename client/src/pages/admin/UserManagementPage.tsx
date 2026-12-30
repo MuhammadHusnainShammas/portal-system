@@ -14,6 +14,7 @@ import {
   Clock, 
   UserCheck, 
   UserX,
+  XCircle,
   Filter,
   RefreshCw,
   Mail,
@@ -31,6 +32,7 @@ export const UserManagementPage: React.FC = () => {
   const [approvalFilter, setApprovalFilter] = useState<string>('ALL');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
+  const [userToReject, setUserToReject] = useState<User | null>(null);
 
   // Fetch users with filters
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
@@ -65,6 +67,39 @@ export const UserManagementPage: React.FC = () => {
         type: 'error',
         message: err.response?.data?.message || err.message || 'Failed to approve user',
       });
+    },
+  });
+
+  // Reject Pending User Mutation
+  const rejectMutation = useMutation({
+    mutationFn: (target: User) => userService.rejectUser(target.id),
+    onSuccess: (_data, target) => {
+      queryClient.setQueriesData<UserListResponse>({ queryKey: ['adminUsers'] }, (old) => {
+        if (!old) return old;
+        const nextUsers = old.users.filter((usr) => usr.id !== target.id);
+        const removed = old.users.length - nextUsers.length;
+        return {
+          ...old,
+          users: nextUsers,
+          meta: old.meta
+            ? { ...old.meta, total: Math.max(0, old.meta.total - removed) }
+            : old.meta,
+        };
+      });
+      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+      setFeedback({
+        type: 'success',
+        message: `Rejected pending registration for ${target.firstName} ${target.lastName} (${target.email}).`,
+      });
+      setUserToReject(null);
+      setTimeout(() => setFeedback(null), 5000);
+    },
+    onError: (err: any) => {
+      setFeedback({
+        type: 'error',
+        message: err.response?.data?.message || err.message || 'Failed to reject user',
+      });
+      setUserToReject(null);
     },
   });
 
@@ -384,15 +419,30 @@ export const UserManagementPage: React.FC = () => {
 
                     <td className="py-3 px-4 text-right">
                       {!u.isApproved ? (
-                        <Button
-                          size="sm"
-                          onClick={() => approveMutation.mutate(u.id)}
-                          disabled={approveMutation.isPending}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm flex items-center gap-1.5 ml-auto"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>{approveMutation.isPending ? 'Approving...' : 'Approve'}</span>
-                        </Button>
+                        <div className="flex items-center justify-end gap-2">
+                          <Button
+                            size="sm"
+                            onClick={() => approveMutation.mutate(u.id)}
+                            disabled={approveMutation.isPending || rejectMutation.isPending}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm flex items-center gap-1.5"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>{approveMutation.isPending ? 'Approving...' : 'Approve'}</span>
+                          </Button>
+                          {u.id !== currentUser?.id && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setUserToReject(u)}
+                              disabled={approveMutation.isPending || rejectMutation.isPending}
+                              className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:border-rose-300 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/15 font-semibold text-xs flex items-center gap-1.5"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              <span>Reject</span>
+                            </Button>
+                          )}
+                        </div>
                       ) : (
                         <div className="flex items-center justify-end gap-2.5">
                           <span className="text-xs text-slate-500 dark:text-slate-400 font-medium inline-flex items-center gap-1">
@@ -420,6 +470,67 @@ export const UserManagementPage: React.FC = () => {
           </table>
         </div>
       </Card>
+
+      {/* Reject Pending User Confirmation Modal */}
+      <FormModal
+        isOpen={Boolean(userToReject)}
+        onClose={() => !rejectMutation.isPending && setUserToReject(null)}
+        title="Reject Pending Registration"
+        subtitle="Decline portal access and remove this unapproved registration request."
+        maxWidthClass="max-w-md"
+        icon={
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-50 text-rose-600 dark:border dark:border-rose-500/20 dark:bg-rose-500/15 dark:text-rose-400">
+            <XCircle className="h-5 w-5" />
+          </div>
+        }
+      >
+        {userToReject && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-border bg-bg/60 p-3.5 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold text-heading">
+                  {userToReject.firstName} {userToReject.lastName}
+                </p>
+                <Badge
+                  variant={getRoleBadgeVariant(userToReject.role) as any}
+                  className="text-[10px] py-0 px-1.5"
+                >
+                  {userToReject.role}
+                </Badge>
+              </div>
+              <p className="text-xs text-text flex items-center gap-1.5">
+                <Mail className="h-3.5 w-3.5 shrink-0" />
+                <span>{userToReject.email}</span>
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 dark:border-rose-500/25 dark:bg-rose-500/15 dark:text-rose-300">
+              Rejecting this registration will decline the request and delete the pending account record so it no longer appears in User Approvals.
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 border-t border-border pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setUserToReject(null)}
+                disabled={rejectMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={rejectMutation.isPending}
+                onClick={() => rejectMutation.mutate(userToReject)}
+                className="inline-flex items-center gap-1.5"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                <span>{rejectMutation.isPending ? 'Rejecting...' : 'Confirm Reject'}</span>
+              </Button>
+            </div>
+          </div>
+        )}
+      </FormModal>
 
       {/* Remove User Confirmation Modal */}
       <FormModal

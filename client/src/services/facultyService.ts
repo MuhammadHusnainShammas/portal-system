@@ -10,6 +10,7 @@ import {
   EligibleFacultyOption,
   CreateSupervisorInput,
 } from '../types/faculty.js';
+import { ProfileForumPostItem } from '../types/forum.js';
 
 interface ApiResponse<T> {
   success: boolean;
@@ -31,6 +32,7 @@ export const facultyService = {
     expertiseCount: number;
     publicationsCount: number;
     projectsCount: number;
+    forumPosts: ProfileForumPostItem[];
   }> => {
     const res = await apiClient.get<ApiResponse<{
       profile: TeacherProfile | null;
@@ -38,14 +40,17 @@ export const facultyService = {
       expertiseCount: number;
       publicationsCount: number;
       projectsCount: number;
+      forumPosts?: ProfileForumPostItem[];
     }>>('/teacher-profiles/me');
 
-    return res.data.data || {
-      profile: null,
-      supervisor: null,
-      expertiseCount: 0,
-      publicationsCount: 0,
-      projectsCount: 0,
+    const payload = res.data.data;
+    return {
+      profile: payload?.profile ?? null,
+      supervisor: payload?.supervisor ?? null,
+      expertiseCount: payload?.expertiseCount ?? 0,
+      publicationsCount: payload?.publicationsCount ?? 0,
+      projectsCount: payload?.projectsCount ?? 0,
+      forumPosts: payload?.forumPosts ?? [],
     };
   },
 
@@ -67,8 +72,8 @@ export const facultyService = {
     return res.data.data.profile;
   },
 
-  getTeacherProfileById: async (id: string): Promise<any> => {
-    const res = await apiClient.get<ApiResponse<{ profile: any }>>(`/teacher-profiles/${id}`);
+  getTeacherProfileById: async (id: string): Promise<TeacherProfile> => {
+    const res = await apiClient.get<ApiResponse<{ profile: TeacherProfile }>>(`/teacher-profiles/${id}`);
     if (!res.data.data) throw new Error(res.data.message || 'Teacher profile not found');
     return res.data.data.profile;
   },
@@ -379,4 +384,15 @@ export const facultyService = {
     if (!res.data.data) throw new Error(res.data.message || 'Failed to create supervisor');
     return res.data.data.supervisor;
   },
+};
+
+export const getTeacherProfilePath = (
+  viewerRole: string | undefined,
+  teacherUserId: string,
+  viewerUserId?: string
+): string => {
+  if (viewerRole === 'TEACHER' && viewerUserId && viewerUserId === teacherUserId) {
+    return '/teacher/profile';
+  }
+  return `/teachers/${teacherUserId}`;
 };

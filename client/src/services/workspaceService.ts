@@ -4,6 +4,7 @@ import {
   IMilestone,
   IMilestoneTemplate,
   IMeeting,
+  FypPhase,
   WorkspaceStatus,
   CreateMilestoneInput,
   SubmitMilestoneInput,
@@ -85,6 +86,14 @@ export const workspaceService = {
     return res.data.data!.workspace;
   },
 
+  updateWorkspacePhase: async (id: string, phase: FypPhase): Promise<IProjectWorkspace> => {
+    const res = await apiClient.patch<ApiResponse<{ workspace: IProjectWorkspace }>>(
+      `/workspaces/${id}/phase`,
+      { phase }
+    );
+    return res.data.data!.workspace;
+  },
+
   // --- Admin-Managed Global FYP Milestone Templates ---
 
   getMilestoneTemplates: async (): Promise<IMilestoneTemplate[]> => {
@@ -95,8 +104,11 @@ export const workspaceService = {
   },
 
   createMilestoneTemplate: async (payload: {
+    phase: FypPhase;
     title: string;
     description?: string;
+    submitTo?: string;
+    templateRef?: string;
     dueDate: string;
     order?: number;
     isActive?: boolean;
@@ -111,8 +123,11 @@ export const workspaceService = {
   updateMilestoneTemplate: async (
     templateId: string,
     payload: {
+      phase?: FypPhase;
       title?: string;
       description?: string;
+      submitTo?: string;
+      templateRef?: string;
       dueDate?: string;
       order?: number;
       isActive?: boolean;
@@ -129,10 +144,13 @@ export const workspaceService = {
     await apiClient.delete(`/workspaces/milestone-templates/${templateId}`);
   },
 
-  reorderMilestoneTemplates: async (orderedIds: string[]): Promise<IMilestoneTemplate[]> => {
+  reorderMilestoneTemplates: async (
+    orderedIds: string[],
+    phase?: FypPhase
+  ): Promise<IMilestoneTemplate[]> => {
     const res = await apiClient.patch<ApiResponse<{ templates: IMilestoneTemplate[] }>>(
       '/workspaces/milestone-templates/reorder',
-      { orderedIds }
+      { orderedIds, ...(phase ? { phase } : {}) }
     );
     return res.data.data?.templates || [];
   },

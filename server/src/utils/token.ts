@@ -13,7 +13,7 @@ export interface AccessTokenPayload {
 export class TokenUtil {
   public static generateAccessToken(payload: AccessTokenPayload): string {
     return jwt.sign(payload, ENV.JWT_ACCESS_SECRET, {
-      expiresIn: '15m',
+      expiresIn: ENV.JWT_ACCESS_EXPIRY as jwt.SignOptions['expiresIn'],
     });
   }
 

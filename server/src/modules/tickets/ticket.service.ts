@@ -9,6 +9,7 @@ import {
 import { User } from '../../models/User.js';
 import { validateAvatarInput } from '../../utils/avatarValidation.js';
 import { CreateStudentTicketInput, UpdateTicketStatusInput } from './ticket.validator.js';
+import { NotificationService } from '../notifications/notification.service.js';
 
 const POPULATE_STUDENT_FIELDS =
   'firstName lastName email role identifier avatarUrl departmentName programName semesterLabel';
@@ -89,7 +90,20 @@ export class TicketService {
     });
 
     await created.populate('userId', POPULATE_STUDENT_FIELDS);
-    return this.serializeTicket(created);
+    const serialized = this.serializeTicket(created);
+
+    void NotificationService.notifyAdmins({
+      universityId,
+      actorId: studentUserId,
+      type: 'TICKET_UPDATE',
+      title: 'New Support Ticket',
+      message: `${serialized.student.name} opened a ticket: "${created.subject}".`,
+      link: '/admin/tickets',
+      entityType: 'SupportTicket',
+      entityId: created._id.toString(),
+    });
+
+    return serialized;
   }
 
   public static async getMyTickets(universityId: string, studentUserId: string) {
@@ -226,6 +240,19 @@ export class TicketService {
 
     await ticket.save();
     await ticket.populate('userId', POPULATE_STUDENT_FIELDS);
+
+    void NotificationService.notifyUsers({
+      universityId,
+      recipientIds: [ticket.userId],
+      actorId: adminId,
+      type: 'TICKET_UPDATE',
+      title: 'Support Ticket Updated',
+      message: `Your support ticket "${ticket.subject}" is now ${ticket.status.replace('_', ' ')}.`,
+      link: '/student/support',
+      entityType: 'SupportTicket',
+      entityId: ticket._id.toString(),
+    });
+
     return this.serializeTicket(ticket);
   }
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CalendarEventType } from '../../models/CalendarEvent.js';
+import { CalendarAudience, CalendarEventType } from '../../models/CalendarEvent.js';
 
 export const createCalendarEventSchema = z.object({
   title: z
@@ -13,6 +13,7 @@ export const createCalendarEventSchema = z.object({
   eventType: z
     .nativeEnum(CalendarEventType)
     .default(CalendarEventType.TODO),
+  audience: z.nativeEnum(CalendarAudience).default(CalendarAudience.ADMIN),
   isCompleted: z.boolean().default(false),
   relatedCourseId: z.string().trim().optional(),
   relatedWorkspaceId: z.string().trim().optional(),
@@ -24,6 +25,7 @@ export const updateCalendarEventSchema = z.object({
   eventDate: z.coerce.date().optional(),
   endTime: z.coerce.date().optional(),
   eventType: z.nativeEnum(CalendarEventType).optional(),
+  audience: z.nativeEnum(CalendarAudience).optional(),
   isCompleted: z.boolean().optional(),
   relatedCourseId: z.string().trim().optional(),
   relatedWorkspaceId: z.string().trim().optional(),
@@ -31,6 +33,7 @@ export const updateCalendarEventSchema = z.object({
 
 export const queryCalendarEventsSchema = z.object({
   eventType: z.nativeEnum(CalendarEventType).optional(),
+  audience: z.nativeEnum(CalendarAudience).optional(),
   isCompleted: z
     .string()
     .optional()
@@ -47,6 +50,10 @@ export const queryCalendarEventsSchema = z.object({
 export const monthParamsSchema = z.object({
   year: z.coerce.number().int().min(2000).max(2100),
   month: z.coerce.number().int().min(1).max(12),
+});
+
+export const monthQuerySchema = z.object({
+  audience: z.nativeEnum(CalendarAudience).optional(),
 });
 
 export type CreateCalendarEventInput = z.infer<typeof createCalendarEventSchema>;

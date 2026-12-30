@@ -7,6 +7,7 @@ import {
   updateCalendarEventSchema,
   queryCalendarEventsSchema,
   monthParamsSchema,
+  monthQuerySchema,
 } from './calendar.validator.js';
 
 const router = Router();
@@ -43,13 +44,13 @@ router.get(
 router.get(
   '/month/:year/:month',
   authenticateToken,
-  validateRequest({ params: monthParamsSchema }),
+  validateRequest({ params: monthParamsSchema, query: monthQuerySchema }),
   CalendarController.getEventsForMonth
 );
 router.get(
   '/events/month/:year/:month',
   authenticateToken,
-  validateRequest({ params: monthParamsSchema }),
+  validateRequest({ params: monthParamsSchema, query: monthQuerySchema }),
   CalendarController.getEventsForMonth
 );
 

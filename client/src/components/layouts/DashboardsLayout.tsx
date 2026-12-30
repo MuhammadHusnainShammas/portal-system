@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { AlertCircle } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore.js';
+import { authService } from '../../services/authService.js';
+import { socketClient } from '../../services/socketClient.js';
 import { Header } from '../shared/Header.js';
 import { Sidebar } from '../shared/Sidebar.js';
 
@@ -10,9 +13,28 @@ interface DashboardsLayoutProps {
 }
 
 export const DashboardsLayout: React.FC<DashboardsLayoutProps> = ({ children }) => {
-  const { user } = useAuthStore();
+  const { user, accessToken, updateUser } = useAuthStore();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const { data: freshMeData } = useQuery({
+    queryKey: ['authMe', user?.id],
+    queryFn: () => authService.getMe(),
+    enabled: Boolean(user?.id && accessToken),
+    staleTime: 60_000,
+  });
+
+  useEffect(() => {
+    if (freshMeData?.user) {
+      updateUser(freshMeData.user);
+    }
+  }, [freshMeData, updateUser]);
+
+  useEffect(() => {
+    if (user && accessToken) {
+      socketClient.connect();
+    }
+  }, [user, accessToken]);
 
   // Close mobile drawer automatically on route change
   useEffect(() => {
@@ -64,7 +86,7 @@ export const DashboardsLayout: React.FC<DashboardsLayoutProps> = ({ children }) 
                 Please complete your profile setup to unlock all faculty features.
               </p>
               <Link
-                to="/teacher/profile"
+                to="/teacher/profile/edit"
                 className="inline-flex h-8 items-center justify-center rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
               >
                 Set Up Profile

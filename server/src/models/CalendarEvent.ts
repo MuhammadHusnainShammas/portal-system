@@ -7,6 +7,13 @@ export enum CalendarEventType {
   EXAM = 'EXAM',
 }
 
+export enum CalendarAudience {
+  ADMIN = 'admin',
+  STUDENTS = 'students',
+  TEACHERS = 'teachers',
+  BOTH = 'both',
+}
+
 export interface ICalendarEvent extends Document {
   _id: Types.ObjectId;
   userId: Types.ObjectId;
@@ -16,6 +23,7 @@ export interface ICalendarEvent extends Document {
   eventDate: Date;
   endTime?: Date;
   eventType: CalendarEventType;
+  audience: CalendarAudience;
   isCompleted: boolean;
   relatedCourseId?: Types.ObjectId;
   relatedWorkspaceId?: Types.ObjectId;
@@ -63,6 +71,12 @@ const CalendarEventSchema = new Schema<ICalendarEvent>(
       default: CalendarEventType.TODO,
       index: true,
     },
+    audience: {
+      type: String,
+      enum: Object.values(CalendarAudience),
+      default: CalendarAudience.ADMIN,
+      index: true,
+    },
     isCompleted: {
       type: Boolean,
       default: false,
@@ -86,6 +100,7 @@ const CalendarEventSchema = new Schema<ICalendarEvent>(
 
 CalendarEventSchema.index({ userId: 1, eventDate: 1 });
 CalendarEventSchema.index({ universityId: 1, userId: 1, eventDate: 1 });
+CalendarEventSchema.index({ universityId: 1, audience: 1, eventDate: 1 });
 CalendarEventSchema.index({ userId: 1, isCompleted: 1 });
 
 export const CalendarEvent: Model<ICalendarEvent> =

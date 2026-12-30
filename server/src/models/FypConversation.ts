@@ -102,7 +102,7 @@ const FypConversationSchema = new Schema<IFypConversation>(
     lastMessageText: {
       type: String,
       trim: true,
-      maxlength: 500,
+      maxlength: 2000, // Accommodates AES-256-GCM encrypted preview envelope
     },
     lastMessageSenderId: {
       type: Schema.Types.ObjectId,

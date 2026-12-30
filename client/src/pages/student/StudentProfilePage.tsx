@@ -3,12 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
-  ArrowBigUp,
   ArrowLeft,
-  BookOpen,
   Building2,
   Calendar,
-  Clock,
   Edit3,
   ExternalLink,
   Github,
@@ -18,18 +15,16 @@ import {
   Linkedin,
   Lock,
   Mail,
-  MessageSquare,
-  MessagesSquare,
   Phone,
   User,
 } from 'lucide-react';
 import { studentService } from '../../services/studentService.js';
 import { useAuthStore } from '../../store/useAuthStore.js';
-import { FLAIR_BADGE_CLASSES, formatRelativeTime, getForumBasePath } from '../../components/forum/forumUi.js';
+import { getForumBasePath } from '../../components/forum/forumUi.js';
 import { UserAvatar } from '../../components/shared/UserAvatar.js';
 import { StudentBlockToggle } from '../../components/shared/StudentBlockToggle.js';
 import { FeedbackBanner } from '../../components/shared/FeedbackBanner.js';
-import { cn } from '../../utils/cn.js';
+import { ProfileForumPostsCard } from '../../components/shared/ProfileForumPostsCard.js';
 
 const isSafeExternalUrl = (url?: string): boolean => {
   if (!url) return false;
@@ -270,65 +265,11 @@ export const StudentProfilePage: React.FC = () => {
           </div>
 
           {/* 2. Forum Posts Card */}
-          <div className="rounded-xl border border-border bg-card p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <MessagesSquare className="h-4 w-4 text-main" />
-                <h2 className="text-base font-bold text-heading">Forum Posts</h2>
-              </div>
-              <span className="rounded-full bg-bg px-2.5 py-0.5 text-xs font-semibold text-text">
-                {profile.forumPosts?.length || 0}
-              </span>
-            </div>
-
-            {!profile.forumPosts || profile.forumPosts.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border bg-bg/50 p-8 text-center">
-                <BookOpen className="mx-auto mb-2 h-8 w-8 text-text/50" />
-                <p className="text-sm font-medium text-heading">No Forum Posts Yet</p>
-                <p className="mt-1 text-xs text-text">
-                  Discussions started by this student in the campus forum will appear here.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {profile.forumPosts.map((post) => (
-                  <Link
-                    key={post.id}
-                    to={`${forumBase}/${post.id}`}
-                    className="block rounded-xl border-2 border-border bg-card p-4 transition-colors hover:border-main/50"
-                  >
-                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                      <span
-                        className={cn(
-                          'rounded-full border px-2.5 py-0.5 text-[10px] font-bold',
-                          FLAIR_BADGE_CLASSES[post.flair]
-                        )}
-                      >
-                        {post.flair}
-                      </span>
-                    </div>
-                    <h3 className="text-sm font-bold text-heading hover:text-main">
-                      {post.title}
-                    </h3>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-4 text-xs text-text">
-                      <span className="inline-flex items-center gap-1 font-medium">
-                        <ArrowBigUp className="h-3.5 w-3.5 text-main" />
-                        {post.score} score
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <MessageSquare className="h-3.5 w-3.5" />
-                        {post.replyCount} {post.replyCount === 1 ? 'reply' : 'replies'}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5" />
-                        {formatRelativeTime(post.createdAt)}
-                      </span>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
+          <ProfileForumPostsCard
+            posts={profile.forumPosts}
+            forumBasePath={forumBase}
+            emptyDescription="Discussions started by this student in the campus forum will appear here."
+          />
         </div>
 
         {/* RIGHT COLUMN (~35% -> 4 cols on lg) */}

@@ -33,6 +33,7 @@ import { adminStudentRoutes } from '../modules/adminStudents/adminStudent.route.
 import { adminLogRoutes } from '../modules/adminLogs/adminLog.route.js';
 import analyticsRoutes from '../modules/analytics/analytics.route.js';
 import fypChatRoutes from '../modules/fypChat/fypChat.route.js';
+import { notificationRoutes } from '../modules/notifications/notification.route.js';
 
 const router = Router();
 
@@ -107,5 +108,8 @@ router.use('/students', studentRoutes);
 
 // FYP Group Chat (Students & Supervisors only)
 router.use('/fyp-chat', fypChatRoutes);
+
+// Real-Time Notifications (All Authenticated Roles)
+router.use('/notifications', notificationRoutes);
 
 export const apiRouter = router;

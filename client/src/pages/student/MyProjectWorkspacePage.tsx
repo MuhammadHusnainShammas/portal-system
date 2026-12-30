@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { FileText, FolderGit2, Users } from 'lucide-react';
+import { CheckCircle2, FileText, FolderGit2, Users } from 'lucide-react';
 import { workspaceService } from '../../services/workspaceService.js';
 import { SharedProjectWorkspace } from '../../components/workspace/SharedProjectWorkspace.js';
 
@@ -78,5 +78,19 @@ export const MyProjectWorkspacePage: React.FC = () => {
     );
   }
 
-  return <SharedProjectWorkspace workspace={workspace} readOnly={false} />;
+  const isCompleted = workspace.status === 'COMPLETED';
+
+  return (
+    <div className="space-y-4">
+      {isCompleted && (
+        <div className="mx-auto flex max-w-7xl items-center gap-2.5 rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-xs font-semibold text-success">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>
+            Project Completed — Read Only. Milestones and Kanban tasks are locked because this FYP has been marked completed.
+          </span>
+        </div>
+      )}
+      <SharedProjectWorkspace workspace={workspace} readOnly={isCompleted} />
+    </div>
+  );
 };

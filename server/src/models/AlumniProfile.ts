@@ -8,7 +8,11 @@ export interface IAlumniProfile extends Document {
   degreeCompleted: string;
   currentCompany: string;
   currentRole: string;
+  city?: string;
   linkedInUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  isAvailableForMentorship: boolean;
   isPublic: boolean;
   bio?: string;
   skills: string[];
@@ -54,9 +58,27 @@ const AlumniProfileSchema = new Schema<IAlumniProfile>(
       required: [true, 'Current role or job title is required'],
       trim: true,
     },
+    city: {
+      type: String,
+      trim: true,
+      maxlength: [80, 'City cannot exceed 80 characters'],
+    },
     linkedInUrl: {
       type: String,
       trim: true,
+    },
+    githubUrl: {
+      type: String,
+      trim: true,
+    },
+    portfolioUrl: {
+      type: String,
+      trim: true,
+    },
+    isAvailableForMentorship: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
     isPublic: {
       type: Boolean,

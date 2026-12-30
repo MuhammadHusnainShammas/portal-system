@@ -8,13 +8,20 @@ export interface IAlumniProfile {
     lastName: string;
     email: string;
     identifier?: string;
+    avatarUrl?: string;
+    status?: string;
+    isProfilePublic?: boolean;
   } | string;
   universityId: string;
   graduationYear: number;
   degreeCompleted: string;
   currentCompany: string;
   currentRole: string;
+  city?: string;
   linkedInUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  isAvailableForMentorship?: boolean;
   isPublic: boolean;
   bio?: string;
   skills: string[];
@@ -51,7 +58,11 @@ export interface UpsertAlumniProfilePayload {
   degreeCompleted: string;
   currentCompany: string;
   currentRole: string;
+  city?: string;
   linkedInUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  isAvailableForMentorship?: boolean;
   isPublic?: boolean;
   bio?: string;
   skills?: string[];
@@ -89,6 +100,7 @@ export interface QueryJobsParams {
 
 export interface AlumniListResponse {
   alumni: IAlumniProfile[];
+  availableCohortYears?: number[];
   total: number;
   page: number;
   totalPages: number;

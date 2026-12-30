@@ -77,6 +77,9 @@ export const ForumPostDetailPage: React.FC = () => {
   const invalidateForum = () => {
     queryClient.invalidateQueries({ queryKey: ['forumPost', id] });
     queryClient.invalidateQueries({ queryKey: ['forumPosts'] });
+    queryClient.invalidateQueries({ queryKey: ['myTeacherProfile'] });
+    queryClient.invalidateQueries({ queryKey: ['teacherProfileView'] });
+    queryClient.invalidateQueries({ queryKey: ['studentProfile'] });
   };
 
   const postVoteMutation = useMutation({
@@ -86,6 +89,8 @@ export const ForumPostDetailPage: React.FC = () => {
         old ? { ...old, post: { ...old.post, ...res } } : old
       );
       queryClient.invalidateQueries({ queryKey: ['forumPosts'] });
+      queryClient.invalidateQueries({ queryKey: ['myTeacherProfile'] });
+      queryClient.invalidateQueries({ queryKey: ['studentProfile'] });
     },
   });
 
@@ -93,6 +98,9 @@ export const ForumPostDetailPage: React.FC = () => {
     mutationFn: () => forumService.deletePost(id!),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['forumPosts'] });
+      queryClient.invalidateQueries({ queryKey: ['myTeacherProfile'] });
+      queryClient.invalidateQueries({ queryKey: ['teacherProfileView'] });
+      queryClient.invalidateQueries({ queryKey: ['studentProfile'] });
       navigate(basePath);
     },
   });
